@@ -1,0 +1,2220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SudokuSolver &amp; Nonogram — Puzzle Solver</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        @keyframes shakeFlash {
+            0%, 100% { background-color: #fecaca; transform: translateX(0); }
+            25% { background-color: #fca5a5; transform: translateX(-3px); }
+            75% { background-color: #fca5a5; transform: translateX(3px); }
+        }
+        .cell-invalid-flash {
+            animation: shakeFlash 0.4s ease-in-out;
+        }
+        .banner-info {
+            background-color: #eef2ff;
+            color: #3730a3;
+            border-color: #c7d2fe;
+        }
+        .banner-success {
+            background-color: #ecfdf5;
+            color: #065f46;
+            border-color: #a7f3d0;
+        }
+        .banner-warning {
+            background-color: #fffbeb;
+            color: #92400e;
+            border-color: #fde68a;
+        }
+        .banner-error {
+            background-color: #fff1f2;
+            color: #9f1239;
+            border-color: #fecdd3;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- HEADER -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-50">
+        <div class="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2 shrink-0">
+                <svg class="w-8 h-8 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path>
+                </svg>
+                <h1 class="text-lg sm:text-xl font-bold text-slate-800 tracking-tight">Puzzle<span class="text-indigo-600">Solver</span></h1>
+            </div>
+
+            <!-- Puzzle Mode Switcher -->
+            <div class="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200" role="tablist" aria-label="Puzzle solver mode">
+                <button id="btn-mode-killer" type="button"
+                        class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm">
+                    Killer Sudoku
+                </button>
+                <button id="btn-mode-classic" type="button"
+                        class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900">
+                    Classic Sudoku
+                </button>
+                <button id="btn-mode-nonogram" type="button"
+                        class="px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900">
+                    Nonogram
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN -->
+    <main class="flex-1 w-full max-w-5xl mx-auto p-4 sm:p-5 lg:p-6 flex flex-col gap-4 lg:gap-5">
+
+        <!-- TOP BAR: Compact Image Upload Dropzone -->
+        <section id="upload-section">
+            <label id="dropzone-label" for="upload-image"
+                   class="group w-full bg-white rounded-2xl border-2 border-dashed border-slate-300 hover:border-indigo-500 px-4 py-3 sm:px-5 sm:py-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 cursor-pointer transition-all hover:bg-indigo-50/40 shadow-sm">
+                <div class="flex items-center gap-3.5 text-center sm:text-left">
+                    <div class="shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white flex items-center justify-center transition-colors">
+                        <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 id="upload-title" class="text-sm sm:text-base font-bold text-slate-800">Upload a Killer Sudoku Screenshot</h3>
+                        <p id="upload-subtitle" class="text-xs sm:text-sm text-slate-500">
+                            Drop a screenshot anywhere, paste (<kbd class="px-1.5 py-0.5 text-[11px] bg-slate-100 border border-slate-300 rounded">Ctrl+V</kbd>), or browse &middot; JPG, PNG, WEBP
+                        </p>
+                    </div>
+                </div>
+
+                <span class="shrink-0 inline-flex items-center gap-2 bg-indigo-600 group-hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors whitespace-nowrap">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                    </svg>
+                    Upload Image
+                </span>
+
+                <input type="file" id="upload-image" class="hidden" accept="image/*">
+            </label>
+
+            <!-- Image Upload Error Banner (immediately below the upload bar) -->
+            <div id="upload-error-banner" class="hidden banner-error mt-2.5 rounded-xl px-4 py-3 text-sm font-medium border flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5">
+                    <span>❌</span>
+                    <span id="upload-error-text"></span>
+                </div>
+                <button id="btn-close-upload-error" type="button" class="text-current opacity-60 hover:opacity-100 text-lg leading-none">&times;</button>
+            </div>
+        </section>
+
+        <!-- Status / Error Banner -->
+        <div id="status-banner" class="hidden rounded-xl px-4 py-3 text-sm font-medium border flex items-center justify-between gap-3 transition-all">
+            <div class="flex items-center gap-2.5">
+                <span id="status-icon"></span>
+                <span id="status-text"></span>
+            </div>
+            <button id="btn-close-banner" type="button" class="text-current opacity-60 hover:opacity-100 text-lg leading-none">&times;</button>
+        </div>
+
+        <!-- MAIN WORKSPACE: Sudoku Board & Tools -->
+        <div id="sudoku-workspace" class="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-5 lg:gap-6">
+
+            <!-- LEFT COLUMN: Sudoku Board -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 flex flex-col">
+                <div class="flex justify-between items-start gap-3 mb-4">
+                    <div>
+                        <h2 class="text-lg font-semibold text-slate-800">Sudoku Board (9&times;9)</h2>
+                        <p id="board-hint" class="text-xs text-slate-500 mt-0.5">Click once to select a cell; click twice to select its entire cage.</p>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button id="btn-new-puzzle-top" type="button" class="hidden text-sm font-semibold px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-sm whitespace-nowrap">
+                            Solve New
+                        </button>
+                        <button id="btn-clear-board" type="button" class="text-sm text-slate-500 hover:text-red-500 transition-colors px-2 py-1 whitespace-nowrap">
+                            Clear Board
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Board Container -->
+                <div class="w-full flex-1 flex flex-col items-center justify-center bg-slate-50 rounded-xl border border-slate-100 p-2 sm:p-4">
+                    <div class="w-full max-w-[450px] aspect-square bg-slate-800 border-4 border-slate-800 shadow-md relative select-none">
+                        <div id="sudoku-board" class="w-full h-full grid grid-cols-9 grid-rows-9 gap-px bg-slate-800"></div>
+                        <svg id="cage-svg" viewBox="0 0 900 900" class="absolute inset-0 w-full h-full pointer-events-none z-20"></svg>
+
+                        <!-- Loading Overlay -->
+                        <div id="board-loading" class="hidden absolute inset-0 bg-white/85 backdrop-blur-[2px] z-30 flex flex-col items-center justify-center gap-3 p-4 text-center">
+                            <svg class="w-10 h-10 text-indigo-600 animate-spin" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            <p id="loading-label" class="text-sm font-semibold text-slate-700">Analyzing puzzle and finding solution...</p>
+                        </div>
+                    </div>
+
+                    <!-- Solution Color Legend -->
+                    <div id="solution-legend" class="hidden mt-3 flex flex-wrap items-center justify-center gap-4 text-xs font-medium text-slate-600">
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="w-3 h-3 rounded-sm bg-slate-900 inline-block"></span>
+                            Given
+                        </span>
+                        <span class="inline-flex items-center gap-1.5">
+                            <span class="w-3 h-3 rounded-sm bg-indigo-600 inline-block"></span>
+                            Solved
+                        </span>
+                        <span id="solve-meta-badge" class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200"></span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- RIGHT COLUMN: Setup Tools -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 flex flex-col gap-5">
+                <div>
+                    <h2 class="text-lg font-semibold text-slate-800 mb-1">Setup Tools</h2>
+                    <p id="tool-subtitle" class="text-sm text-slate-500">Select a cell to enter a digit, or click twice on a caged cell to select the whole cage and set its sum.</p>
+                </div>
+
+                <!-- Cage Sum Input -->
+                <div id="cage-sum-section" class="bg-slate-50 p-4 rounded-xl border border-slate-200">
+                    <div class="flex items-center justify-between mb-2">
+                        <label for="cage-sum-input" class="block text-sm font-medium text-slate-700">Cage Sum</label>
+                        <span id="cage-selection-badge" class="text-xs font-medium text-slate-400">No cage selected</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <input id="cage-sum-input" type="number" min="1" max="45" placeholder="e.g. 15"
+                               class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all bg-white disabled:bg-slate-100 disabled:text-slate-400"
+                               disabled>
+                        <button id="btn-assign-sum" type="button" disabled
+                                class="bg-slate-800 hover:bg-slate-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg font-medium transition-colors whitespace-nowrap">
+                            Set Sum
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Number Pad 1-9 / Confirm & Cancel during Draw Cage mode -->
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <label id="keypad-label" class="block text-sm font-medium text-slate-700">Enter or Clear Digit</label>
+                        <button id="btn-erase-digit" type="button" class="text-xs font-medium text-slate-500 hover:text-rose-600 transition-colors">
+                            Erase
+                        </button>
+                    </div>
+
+                    <!-- Mode 1: Number Pad 1-9 -->
+                    <div id="numpad-grid" class="grid grid-cols-3 gap-2 sm:gap-3">
+                        <button type="button" data-digit="1" class="numpad-btn aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xl font-semibold rounded-xl transition-all shadow-sm">1</button>
+                        <button type="button" data-digit="2" class="numpad-btn aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xl font-semibold rounded-xl transition-all shadow-sm">2</button>
+                        <button type="button" data-digit="3" class="numpad-btn aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xl font-semibold rounded-xl transition-all shadow-sm">3</button>
+                        <button type="button" data-digit="4" class="numpad-btn aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xl font-semibold rounded-xl transition-all shadow-sm">4</button>
+                        <button type="button" data-digit="5" class="numpad-btn aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xl font-semibold rounded-xl transition-all shadow-sm">5</button>
+                        <button type="button" data-digit="6" class="numpad-btn aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xl font-semibold rounded-xl transition-all shadow-sm">6</button>
+                        <button type="button" data-digit="7" class="numpad-btn aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xl font-semibold rounded-xl transition-all shadow-sm">7</button>
+                        <button type="button" data-digit="8" class="numpad-btn aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xl font-semibold rounded-xl transition-all shadow-sm">8</button>
+                        <button type="button" data-digit="9" class="numpad-btn aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xl font-semibold rounded-xl transition-all shadow-sm">9</button>
+                    </div>
+
+                    <!-- Mode 2: Confirm (✓), Cancel (✕), and Stop during Draw Cage -->
+                    <div id="draw-actions-panel" class="hidden flex flex-col gap-3 py-2">
+                        <div id="draw-actions-grid" class="grid grid-cols-2 gap-3">
+                            <button id="btn-confirm-draw" type="button" title="Confirm current cage"
+                                    class="h-24 sm:h-28 w-full bg-emerald-50 border-2 border-emerald-500 hover:bg-emerald-600 hover:text-white text-emerald-700 rounded-2xl transition-all shadow-sm flex flex-col items-center justify-center gap-1.5 font-bold">
+                                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path>
+                                </svg>
+                                <span class="text-sm">Confirm</span>
+                            </button>
+                            <button id="btn-cancel-draw" type="button" title="Cancel current cage draft"
+                                    class="h-24 sm:h-28 w-full bg-rose-50 border-2 border-rose-500 hover:bg-rose-600 hover:text-white text-rose-700 rounded-2xl transition-all shadow-sm flex flex-col items-center justify-center gap-1.5 font-bold">
+                                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"></path>
+                                </svg>
+                                <span class="text-sm">Cancel</span>
+                            </button>
+                        </div>
+                        <button id="btn-stop-draw" type="button" title="Exit Draw Cage mode"
+                                class="w-full py-3.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-semibold transition-all shadow-sm flex items-center justify-center gap-2">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"></path>
+                            </svg>
+                            <span>Stop</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Cage Actions & Solve Button -->
+                <div id="actions-footer" class="mt-auto grid grid-cols-2 gap-3 pt-4 border-t border-slate-100">
+                    <button id="btn-draw-cage" type="button"
+                            class="col-span-1 bg-indigo-100 hover:bg-indigo-200 disabled:opacity-50 disabled:cursor-not-allowed text-indigo-700 font-medium py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
+                        </svg>
+                        <span>Draw Cage</span>
+                    </button>
+                    <button id="btn-delete-cage" type="button" disabled
+                            class="col-span-1 bg-rose-100 hover:bg-rose-200 disabled:opacity-45 disabled:cursor-not-allowed text-rose-700 font-medium py-3 px-4 rounded-xl transition-colors">
+                        Delete Cage
+                    </button>
+                    <button id="btn-solve-manual" type="button"
+                            class="col-span-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-4 px-4 rounded-xl transition-all shadow-md shadow-indigo-200 text-lg mt-1 flex items-center justify-center gap-2">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                        </svg>
+                        <span>Solve Puzzle</span>
+                    </button>
+                    <button id="btn-new-puzzle" type="button"
+                            class="hidden col-span-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-4 px-4 rounded-xl transition-all shadow-md shadow-emerald-200 text-lg mt-1 flex items-center justify-center gap-2">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                        </svg>
+                        <span>Solve New</span>
+                    </button>
+                </div>
+            </section>
+        </div>
+
+        <!-- MAIN WORKSPACE: Nonogram Board & Controls -->
+        <div id="nonogram-workspace" class="hidden grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-5 lg:gap-6 items-start">
+
+            <!-- LEFT COLUMN: Nonogram Board + Size Selector immediately below -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 flex flex-col gap-4">
+                <div class="flex justify-between items-start gap-3">
+                    <div>
+                        <h2 id="nonogram-board-title" class="text-lg font-semibold text-slate-800">Nonogram Board (10&times;10)</h2>
+                        <p id="nonogram-board-hint" class="text-xs text-slate-500 mt-0.5">
+                            Enter space-separated clues per row/column. Leave empty or enter 0 for blank lines.
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <button id="btn-nonogram-new-top" type="button" class="hidden text-sm font-semibold px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-sm whitespace-nowrap">
+                            Solve New
+                        </button>
+                        <button id="btn-nonogram-clear" type="button" class="text-sm text-slate-500 hover:text-red-500 transition-colors px-2 py-1 whitespace-nowrap">
+                            Clear Board
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Scrollable Nonogram Board Area -->
+                <div class="w-full bg-slate-50 rounded-xl border border-slate-100 p-3 sm:p-4 relative flex flex-col items-center justify-center">
+                    <div id="nonogram-board-scroll" class="w-full max-h-[640px] overflow-auto flex justify-center">
+                        <div id="nonogram-board-grid" class="inline-block select-none"></div>
+                    </div>
+
+                    <!-- Loading Overlay for Nonogram -->
+                    <div id="nonogram-loading" class="hidden absolute inset-0 bg-white/85 backdrop-blur-[2px] z-30 rounded-xl flex flex-col items-center justify-center gap-3 p-4 text-center">
+                        <svg class="w-10 h-10 text-indigo-600 animate-spin" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                        <p id="nonogram-loading-label" class="text-sm font-semibold text-slate-700">Analyzing Nonogram image and solving...</p>
+                    </div>
+                </div>
+
+                <!-- Grid Size Selector immediately below the board -->
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="text-xs font-semibold text-slate-600 mr-1">Grid Size:</span>
+                        <button type="button" data-size="5x5" class="nono-preset-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:border-indigo-500 hover:text-indigo-700 transition-colors">5&times;5</button>
+                        <button type="button" data-size="10x10" class="nono-preset-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:border-indigo-500 hover:text-indigo-700 transition-colors">10&times;10</button>
+                        <button type="button" data-size="15x15" class="nono-preset-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:border-indigo-500 hover:text-indigo-700 transition-colors">15&times;15</button>
+                        <button type="button" data-size="20x20" class="nono-preset-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:border-indigo-500 hover:text-indigo-700 transition-colors">20&times;20</button>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <label for="nonogram-rows-input" class="text-xs font-medium text-slate-600">Rows</label>
+                        <input id="nonogram-rows-input" type="number" min="1" max="50" value="10"
+                               class="w-16 px-2 py-1 text-xs font-semibold text-center bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <span class="text-xs font-bold text-slate-400">&times;</span>
+                        <label for="nonogram-cols-input" class="text-xs font-medium text-slate-600">Cols</label>
+                        <input id="nonogram-cols-input" type="number" min="1" max="50" value="10"
+                               class="w-16 px-2 py-1 text-xs font-semibold text-center bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <button id="btn-nonogram-resize" type="button"
+                                class="px-3 py-1 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-white transition-colors">
+                            Apply
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- RIGHT COLUMN: Solve Button & Result Information -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 flex flex-col gap-5">
+                <div>
+                    <h2 class="text-lg font-semibold text-slate-800 mb-1">Solve &amp; Results</h2>
+                    <p class="text-sm text-slate-500">Click Solve when clues are ready, or upload a screenshot at the top to extract and solve automatically.</p>
+                </div>
+
+                <!-- Solve Action Buttons -->
+                <div class="flex flex-col gap-2.5">
+                    <button id="btn-nonogram-solve" type="button"
+                            class="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-4 px-4 rounded-xl transition-all shadow-md shadow-indigo-200 text-lg flex items-center justify-center gap-2">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                        </svg>
+                        <span>Solve Puzzle</span>
+                    </button>
+                    <button id="btn-nonogram-new" type="button"
+                            class="hidden w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 px-4 rounded-xl transition-all shadow-md shadow-emerald-200 text-base flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                        </svg>
+                        <span>Solve New</span>
+                    </button>
+                </div>
+
+                <!-- Validation & Result Info Card -->
+                <div class="bg-slate-50 rounded-xl border border-slate-200 p-4 flex flex-col gap-3">
+                    <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-200">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Puzzle Status</span>
+                        <span id="nonogram-status-badge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700">Input Ready</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 text-sm">
+                        <div class="bg-white rounded-lg border border-slate-200 p-2.5">
+                            <div class="text-[11px] font-medium text-slate-400">Solve Time</div>
+                            <div id="nonogram-solve-time" class="text-base font-bold text-slate-800 mt-0.5">&mdash;</div>
+                        </div>
+                        <div class="bg-white rounded-lg border border-slate-200 p-2.5">
+                            <div class="text-[11px] font-medium text-slate-400">Solver Steps</div>
+                            <div id="nonogram-solve-steps" class="text-base font-bold text-slate-800 mt-0.5">&mdash;</div>
+                        </div>
+                    </div>
+
+                    <!-- Row vs Col Total Black Cells Indicator -->
+                    <div class="bg-white rounded-lg border border-slate-200 p-3 flex items-center justify-between gap-2">
+                        <div>
+                            <div class="text-[11px] font-medium text-slate-400">Clue Cell Totals (Rows / Cols)</div>
+                            <div id="nonogram-sum-text" class="text-sm font-bold text-slate-800 mt-0.5">0 / 0</div>
+                        </div>
+                        <span id="nonogram-sum-badge" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Matched</span>
+                    </div>
+
+                    <!-- Detailed Result / Validation Message -->
+                    <div id="nonogram-result-msg" class="text-xs leading-relaxed text-slate-600 bg-white rounded-lg border border-slate-200 p-3">
+                        Enter clues for each row and column, then click Solve Puzzle.
+                    </div>
+                </div>
+
+                <!-- Keyboard & Color Legend -->
+                <div class="mt-auto text-xs text-slate-500 bg-slate-50/70 rounded-xl border border-slate-200/80 p-3.5 flex flex-col gap-2">
+                    <div class="font-semibold text-slate-700">Tips &amp; Highlights</div>
+                    <ul class="space-y-1 list-disc list-inside">
+                        <li>Leave empty or type <code class="px-1 bg-slate-200/70 rounded">0</code> for a row/column with 0 filled cells.</li>
+                        <li>Press <kbd class="px-1 bg-white border border-slate-300 rounded">Tab</kbd> / <kbd class="px-1 bg-white border border-slate-300 rounded">Enter</kbd> or Arrow keys to navigate clues.</li>
+                        <li><span class="inline-block w-2.5 h-2.5 rounded-sm bg-rose-400 align-middle mr-1"></span>Red border: clue sum + gaps exceeds line length.</li>
+                        <li><span class="inline-block w-2.5 h-2.5 rounded-sm bg-amber-400 align-middle mr-1"></span>Yellow highlight: uncertain OCR read &mdash; verify before solving.</li>
+                        <li>Press <kbd class="px-1 bg-white border border-slate-300 rounded">Space</kbd> to go to the next number cell in the vertical direction.</li>
+                    </ul>
+                </div>
+            </section>
+        </div>
+
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="bg-white border-t border-slate-200 mt-auto">
+        <div class="max-w-5xl mx-auto p-4 text-center text-sm text-slate-500">
+            &copy; 2026 PuzzleSolver &middot; Killer Sudoku, Classic Sudoku &amp; Nonogram Solver.
+        </div>
+    </footer>
+
+    <script>
+        // ======================== TRẠNG THÁI ỨNG DỤNG ========================
+        const state = {
+            gameMode: 'killer',     // 'killer' | 'classic' | 'nonogram'
+            givenGrid: createEmptyGrid(),
+            solutionGrid: null,
+            cages: [],              // [{ id, sum: number|null, cells: [[r, c], ...] }]
+            nextCageId: 1,
+            selectedCell: null,     // { r, c } | null
+            selectedCageId: null,   // number | null
+            isDrawingMode: false,
+            drawingCells: [],       // [[r, c], ...]
+            drawingSum: null,       // number | null
+            expandingCageId: null,  // number | null
+            cagesSnapshot: null,
+            isSolvedView: false,
+            isLoading: false,
+            nonogram: {
+                rows: 10,
+                cols: 10,
+                rowTexts: Array(10).fill(''),
+                colTexts: Array(10).fill(''),
+                uncertainRows: new Set(),
+                uncertainCols: new Set(),
+                serverInvalidRows: new Set(),
+                serverInvalidCols: new Set(),
+                solutionGrid: null,
+                isSolved: false,
+                solveMs: null,
+                steps: null,
+                statusText: 'Input Ready',
+                statusKind: 'neutral',
+                resultMessage: 'Enter clues for each row and column, then click Solve Puzzle.',
+            },
+        };
+
+        // ======================== THAM CHIẾU DOM ========================
+        const boardEl = document.getElementById('sudoku-board');
+        const cageSvgEl = document.getElementById('cage-svg');
+        const loadingOverlayEl = document.getElementById('board-loading');
+        const loadingLabelEl = document.getElementById('loading-label');
+        const statusBannerEl = document.getElementById('status-banner');
+        const statusIconEl = document.getElementById('status-icon');
+        const statusTextEl = document.getElementById('status-text');
+        const btnCloseBannerEl = document.getElementById('btn-close-banner');
+
+        const sudokuWorkspaceEl = document.getElementById('sudoku-workspace');
+        const nonogramWorkspaceEl = document.getElementById('nonogram-workspace');
+        const btnModeKillerEl = document.getElementById('btn-mode-killer');
+        const btnModeClassicEl = document.getElementById('btn-mode-classic');
+        const btnModeNonogramEl = document.getElementById('btn-mode-nonogram');
+        const cageSumSectionEl = document.getElementById('cage-sum-section');
+        const toolSubtitleEl = document.getElementById('tool-subtitle');
+        const uploadTitleEl = document.getElementById('upload-title');
+        const uploadSubtitleEl = document.getElementById('upload-subtitle');
+        const uploadErrorBannerEl = document.getElementById('upload-error-banner');
+        const uploadErrorTextEl = document.getElementById('upload-error-text');
+        const btnCloseUploadErrorEl = document.getElementById('btn-close-upload-error');
+
+        const cageSumInputEl = document.getElementById('cage-sum-input');
+        const btnAssignSumEl = document.getElementById('btn-assign-sum');
+        const cageSelectionBadgeEl = document.getElementById('cage-selection-badge');
+        const numpadGridEl = document.getElementById('numpad-grid');
+        const drawActionsPanelEl = document.getElementById('draw-actions-panel');
+        const drawActionsGridEl = document.getElementById('draw-actions-grid');
+        const actionsFooterEl = document.getElementById('actions-footer');
+        const keypadLabelEl = document.getElementById('keypad-label');
+        const btnEraseDigitEl = document.getElementById('btn-erase-digit');
+
+        const btnDrawCageEl = document.getElementById('btn-draw-cage');
+        const btnConfirmDrawEl = document.getElementById('btn-confirm-draw');
+        const btnCancelDrawEl = document.getElementById('btn-cancel-draw');
+        const btnStopDrawEl = document.getElementById('btn-stop-draw');
+        const btnDeleteCageEl = document.getElementById('btn-delete-cage');
+        const btnSolveManualEl = document.getElementById('btn-solve-manual');
+        const btnNewPuzzleEl = document.getElementById('btn-new-puzzle');
+        const btnNewPuzzleTopEl = document.getElementById('btn-new-puzzle-top');
+        const btnClearBoardEl = document.getElementById('btn-clear-board');
+
+        const solutionLegendEl = document.getElementById('solution-legend');
+        const solveMetaBadgeEl = document.getElementById('solve-meta-badge');
+        const uploadInputEl = document.getElementById('upload-image');
+        const dropzoneLabelEl = document.getElementById('dropzone-label');
+        const boardHintEl = document.getElementById('board-hint');
+
+        const nonogramBoardTitleEl = document.getElementById('nonogram-board-title');
+        const nonogramBoardGridEl = document.getElementById('nonogram-board-grid');
+        const nonogramLoadingEl = document.getElementById('nonogram-loading');
+        const nonogramLoadingLabelEl = document.getElementById('nonogram-loading-label');
+        const nonogramRowsInputEl = document.getElementById('nonogram-rows-input');
+        const nonogramColsInputEl = document.getElementById('nonogram-cols-input');
+        const btnNonogramResizeEl = document.getElementById('btn-nonogram-resize');
+        const btnNonogramSolveEl = document.getElementById('btn-nonogram-solve');
+        const btnNonogramNewEl = document.getElementById('btn-nonogram-new');
+        const btnNonogramNewTopEl = document.getElementById('btn-nonogram-new-top');
+        const btnNonogramClearEl = document.getElementById('btn-nonogram-clear');
+        const nonogramStatusBadgeEl = document.getElementById('nonogram-status-badge');
+        const nonogramSolveTimeEl = document.getElementById('nonogram-solve-time');
+        const nonogramSolveStepsEl = document.getElementById('nonogram-solve-steps');
+        const nonogramSumTextEl = document.getElementById('nonogram-sum-text');
+        const nonogramSumBadgeEl = document.getElementById('nonogram-sum-badge');
+        const nonogramResultMsgEl = document.getElementById('nonogram-result-msg');
+
+        let nonogramRowInputs = [];
+        let nonogramColInputs = [];
+        let nonogramPlayCells = [];
+
+        const cellElements = Array.from({ length: 9 }, () => Array(9).fill(null));
+
+        // ======================== TIỆN ÍCH DỮ LIỆU ========================
+        function createEmptyGrid() {
+            return Array.from({ length: 9 }, () => Array(9).fill(0));
+        }
+
+        function cloneCages(cages) {
+            return cages.map(c => ({
+                id: c.id,
+                sum: c.sum,
+                cells: c.cells.map(([r, col]) => [r, col]),
+            }));
+        }
+
+        function findCageByCell(r, c, cagesList = state.cages) {
+            return cagesList.find(cage => cage.cells.some(([cr, cc]) => cr === r && cc === c)) || null;
+        }
+
+        function findCageById(id, cagesList = state.cages) {
+            return cagesList.find(cage => cage.id === id) || null;
+        }
+
+        function getCageHead(cells) {
+            if (!cells || cells.length === 0) return null;
+            return cells.slice().sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]))[0];
+        }
+
+        function showBanner(type, message) {
+            const styles = {
+                info: 'banner-info',
+                success: 'banner-success',
+                warning: 'banner-warning',
+                error: 'banner-error',
+            };
+            const icons = {
+                info: 'ℹ️',
+                success: '✅',
+                warning: '⚠️',
+                error: '❌',
+            };
+            statusBannerEl.className = `rounded-xl px-4 py-3 text-sm font-medium border flex items-center justify-between gap-3 ${styles[type] || styles.info}`;
+            statusIconEl.textContent = icons[type] || icons.info;
+            statusTextEl.textContent = message;
+            statusBannerEl.classList.remove('hidden');
+        }
+
+        function hideBanner() {
+            statusBannerEl.classList.add('hidden');
+        }
+
+        function showUploadError(message) {
+            uploadErrorTextEl.textContent = message;
+            uploadErrorBannerEl.classList.remove('hidden');
+            uploadErrorBannerEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function hideUploadError() {
+            uploadErrorBannerEl.classList.add('hidden');
+        }
+
+        function switchGameMode(newMode) {
+            if (state.isLoading || state.gameMode === newMode) return;
+            state.gameMode = newMode;
+            hideBanner();
+            hideUploadError();
+            if (newMode === 'nonogram') {
+                renderNonogramAll();
+                updateControlsUI();
+            } else {
+                resetToNewPuzzle();
+            }
+        }
+
+        function setLoading(isLoading, label = 'Processing...') {
+            state.isLoading = isLoading;
+            if (state.gameMode === 'nonogram') {
+                nonogramLoadingLabelEl.textContent = label;
+                nonogramLoadingEl.classList.toggle('hidden', !isLoading);
+                loadingOverlayEl.classList.add('hidden');
+            } else {
+                loadingLabelEl.textContent = label;
+                loadingOverlayEl.classList.toggle('hidden', !isLoading);
+                nonogramLoadingEl.classList.add('hidden');
+            }
+            updateControlsUI();
+        }
+
+        // ======================== KHỞI TẠO LƯỚI 9x9 ========================
+        function initBoardDOM() {
+            boardEl.innerHTML = '';
+            for (let r = 0; r < 9; r++) {
+                for (let c = 0; c < 9; c++) {
+                    const cell = document.createElement('div');
+                    cell.dataset.r = r;
+                    cell.dataset.c = c;
+
+                    let baseClass = 'relative flex items-center justify-center text-xl sm:text-2xl cursor-pointer transition-colors bg-white ';
+                    if (r % 3 === 2 && r !== 8) baseClass += 'border-b-2 border-b-slate-800 ';
+                    if (c % 3 === 2 && c !== 8) baseClass += 'border-r-2 border-r-slate-800 ';
+                    cell.className = baseClass;
+
+                    const digitSpan = document.createElement('span');
+                    digitSpan.className = 'z-10 leading-none select-none pointer-events-none';
+                    cell.appendChild(digitSpan);
+
+                    cell.addEventListener('click', () => handleCellClick(r, c));
+                    boardEl.appendChild(cell);
+                    cellElements[r][c] = cell;
+                }
+            }
+        }
+
+        // ======================== VẼ GIAO DIỆN BẢNG & SVG NÉT ĐỨT ========================
+        function renderAll() {
+            renderBoardCells();
+            renderCagesSVG();
+            updateControlsUI();
+        }
+
+        function renderBoardCells() {
+            const drawingSet = new Set(state.drawingCells.map(([r, c]) => `${r},${c}`));
+            const selectedCage = state.selectedCageId !== null ? findCageById(state.selectedCageId) : null;
+            const selectedCageSet = new Set(selectedCage ? selectedCage.cells.map(([r, c]) => `${r},${c}`) : []);
+
+            for (let r = 0; r < 9; r++) {
+                for (let c = 0; c < 9; c++) {
+                    const cellEl = cellElements[r][c];
+                    const span = cellEl.firstElementChild;
+                    const key = `${r},${c}`;
+
+                    // Reset các màu nền động
+                    cellEl.classList.remove(
+                        'bg-white', 'bg-indigo-100', 'bg-indigo-200', 'bg-emerald-100',
+                        'bg-amber-100', 'bg-slate-100', 'hover:bg-indigo-50',
+                        'ring-2', 'ring-inset', 'ring-indigo-500', 'ring-emerald-500'
+                    );
+
+                    const isSelectedSingle = state.selectedCell && state.selectedCell.r === r && state.selectedCell.c === c && state.selectedCageId === null;
+                    const isInSelectedCage = selectedCageSet.has(key);
+                    const isDrawingCell = drawingSet.has(key);
+
+                    if (state.isDrawingMode && isDrawingCell) {
+                        cellEl.classList.add('bg-emerald-100', 'ring-2', 'ring-inset', 'ring-emerald-500');
+                    } else if (isInSelectedCage) {
+                        cellEl.classList.add('bg-indigo-200');
+                    } else if (isSelectedSingle) {
+                        cellEl.classList.add('bg-indigo-100', 'ring-2', 'ring-inset', 'ring-indigo-500');
+                    } else {
+                        cellEl.classList.add('bg-white', 'hover:bg-indigo-50');
+                    }
+
+                    const givenVal = state.givenGrid[r][c];
+                    const solvedVal = state.solutionGrid ? state.solutionGrid[r][c] : 0;
+
+                    span.classList.remove('text-slate-900', 'text-indigo-600', 'font-extrabold', 'font-semibold', 'font-bold');
+                    if (givenVal > 0) {
+                        span.textContent = String(givenVal);
+                        span.classList.add('text-slate-900', 'font-extrabold');
+                    } else if (solvedVal > 0) {
+                        span.textContent = String(solvedVal);
+                        span.classList.add('text-indigo-600', 'font-semibold');
+                    } else {
+                        span.textContent = '';
+                    }
+                }
+            }
+        }
+
+        function renderCagesSVG() {
+            const S = 100;
+            const d = 7.5; // Thụt vào bên trong mỗi vùng để 2 vùng chung biên có 2 đường nét đứt tách biệt
+
+            if (state.gameMode === 'classic') {
+                cageSvgEl.innerHTML = '';
+                return;
+            }
+
+            // Xây dựng danh sách vùng cần vẽ (bao gồm vùng đang tô trực tiếp nếu có)
+            const renderList = [];
+            for (const cage of state.cages) {
+                if (state.isDrawingMode && state.expandingCageId === cage.id) {
+                    continue; // Vùng đang mở rộng sẽ được vẽ bằng state.drawingCells
+                }
+                renderList.push({
+                    id: cage.id,
+                    sum: cage.sum,
+                    cells: cage.cells,
+                    isDrawing: false,
+                    isSelected: state.selectedCageId === cage.id,
+                });
+            }
+
+            if (state.isDrawingMode && state.drawingCells.length > 0) {
+                renderList.push({
+                    id: state.expandingCageId || -1,
+                    sum: state.drawingSum,
+                    cells: state.drawingCells,
+                    isDrawing: true,
+                    isSelected: false,
+                });
+            }
+
+            const svgNS = 'http://www.w3.org/2000/svg';
+            cageSvgEl.innerHTML = '';
+
+            // Mask để số mini ở góc trên-trái chen giữa nét đứt, tự động ngắt đoạn đường nét đứt ngay chỗ con số
+            const defs = document.createElementNS(svgNS, 'defs');
+            const mask = document.createElementNS(svgNS, 'mask');
+            mask.setAttribute('id', 'cage-line-mask');
+
+            const maskBg = document.createElementNS(svgNS, 'rect');
+            maskBg.setAttribute('x', '0');
+            maskBg.setAttribute('y', '0');
+            maskBg.setAttribute('width', '900');
+            maskBg.setAttribute('height', '900');
+            maskBg.setAttribute('fill', 'white');
+            mask.appendChild(maskBg);
+
+            const linesGroup = document.createElementNS(svgNS, 'g');
+            linesGroup.setAttribute('mask', 'url(#cage-line-mask)');
+
+            const labelsGroup = document.createElementNS(svgNS, 'g');
+
+            for (const cage of renderList) {
+                if (!cage.cells || cage.cells.length === 0) continue;
+
+                const cellSet = new Set(cage.cells.map(([r, c]) => `${r},${c}`));
+                const has = (r, c) => cellSet.has(`${r},${c}`);
+
+                let strokeColor = '#475569';
+                let strokeWidth = '2.4';
+                if (cage.isDrawing) {
+                    strokeColor = '#059669';
+                    strokeWidth = '3.2';
+                } else if (cage.isSelected) {
+                    strokeColor = '#4f46e5';
+                    strokeWidth = '3.2';
+                }
+
+                const pathParts = [];
+                for (const [r, c] of cage.cells) {
+                    const x0 = c * S;
+                    const x1 = (c + 1) * S;
+                    const y0 = r * S;
+                    const y1 = (r + 1) * S;
+
+                    // Cạnh Trên
+                    if (!has(r - 1, c)) {
+                        const lx = has(r, c - 1) ? (has(r - 1, c - 1) ? x0 - d : x0) : (x0 + d);
+                        const rx = has(r, c + 1) ? (has(r - 1, c + 1) ? x1 + d : x1) : (x1 - d);
+                        pathParts.push(`M${lx},${y0 + d} L${rx},${y0 + d}`);
+                    }
+                    // Cạnh Dưới
+                    if (!has(r + 1, c)) {
+                        const lx = has(r, c - 1) ? (has(r + 1, c - 1) ? x0 - d : x0) : (x0 + d);
+                        const rx = has(r, c + 1) ? (has(r + 1, c + 1) ? x1 + d : x1) : (x1 - d);
+                        pathParts.push(`M${lx},${y1 - d} L${rx},${y1 - d}`);
+                    }
+                    // Cạnh Trái
+                    if (!has(r, c - 1)) {
+                        const ty = has(r - 1, c) ? (has(r - 1, c - 1) ? y0 - d : y0) : (y0 + d);
+                        const by = has(r + 1, c) ? (has(r + 1, c - 1) ? y1 + d : y1) : (y1 - d);
+                        pathParts.push(`M${x0 + d},${ty} L${x0 + d},${by}`);
+                    }
+                    // Cạnh Phải
+                    if (!has(r, c + 1)) {
+                        const ty = has(r - 1, c) ? (has(r - 1, c + 1) ? y0 - d : y0) : (y0 + d);
+                        const by = has(r + 1, c) ? (has(r + 1, c + 1) ? y1 + d : y1) : (y1 - d);
+                        pathParts.push(`M${x1 - d},${ty} L${x1 - d},${by}`);
+                    }
+                }
+
+                const path = document.createElementNS(svgNS, 'path');
+                path.setAttribute('d', pathParts.join(' '));
+                path.setAttribute('fill', 'none');
+                path.setAttribute('stroke', strokeColor);
+                path.setAttribute('stroke-width', strokeWidth);
+                path.setAttribute('stroke-dasharray', '8,5');
+                path.setAttribute('stroke-linecap', 'butt');
+                linesGroup.appendChild(path);
+
+                // Vẽ số mini chen giữa đường nét đứt tại góc trên-trái của ô đầu vùng (head)
+                const head = getCageHead(cage.cells);
+                if (head) {
+                    const [hr, hc] = head;
+                    const hasSum = cage.sum !== null && cage.sum !== undefined && cage.sum > 0;
+                    const labelStr = hasSum ? String(cage.sum) : '?';
+                    const cutWidth = labelStr.length >= 2 ? 33 : 21;
+
+                    // Khoét trống đường nét đứt ở góc trên-trái ô head
+                    const hole = document.createElementNS(svgNS, 'rect');
+                    hole.setAttribute('x', String(hc * S + 2));
+                    hole.setAttribute('y', String(hr * S + 2));
+                    hole.setAttribute('width', String(cutWidth));
+                    hole.setAttribute('height', '24');
+                    hole.setAttribute('rx', '3');
+                    hole.setAttribute('fill', 'black');
+                    mask.appendChild(hole);
+
+                    const textEl = document.createElementNS(svgNS, 'text');
+                    textEl.setAttribute('x', String(hc * S + 6));
+                    textEl.setAttribute('y', String(hr * S + 21));
+                    textEl.setAttribute('font-family', 'Inter, sans-serif');
+                    textEl.setAttribute('font-size', '21');
+                    textEl.setAttribute('font-weight', '700');
+                    textEl.setAttribute('fill', hasSum ? (cage.isSelected ? '#3730a3' : '#1e293b') : '#94a3b8');
+                    textEl.textContent = labelStr;
+                    labelsGroup.appendChild(textEl);
+                }
+            }
+
+            defs.appendChild(mask);
+            cageSvgEl.appendChild(defs);
+            cageSvgEl.appendChild(linesGroup);
+            cageSvgEl.appendChild(labelsGroup);
+        }
+
+        function updateControlsUI() {
+            const locked = state.isLoading;
+            const isClassic = state.gameMode === 'classic';
+            const isNonogram = state.gameMode === 'nonogram';
+
+            // Header mode buttons
+            const activeModeCls = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm';
+            const inactiveModeCls = 'px-3 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900';
+            btnModeKillerEl.className = state.gameMode === 'killer' ? activeModeCls : inactiveModeCls;
+            btnModeClassicEl.className = isClassic ? activeModeCls : inactiveModeCls;
+            btnModeNonogramEl.className = isNonogram ? activeModeCls : inactiveModeCls;
+
+            sudokuWorkspaceEl.classList.toggle('hidden', isNonogram);
+            nonogramWorkspaceEl.classList.toggle('hidden', !isNonogram);
+
+            if (isNonogram) {
+                uploadTitleEl.textContent = 'Upload a Nonogram Screenshot';
+                uploadSubtitleEl.innerHTML = 'Drop a screenshot anywhere, paste (<kbd class="px-1.5 py-0.5 text-[11px] bg-slate-100 border border-slate-300 rounded">Ctrl+V</kbd>), or browse &middot; JPG, PNG, WEBP';
+                btnNonogramSolveEl.disabled = locked;
+                btnNonogramResizeEl.disabled = locked;
+                btnNonogramClearEl.disabled = locked;
+                btnNonogramNewEl.classList.toggle('hidden', !state.nonogram.isSolved);
+                btnNonogramNewTopEl.classList.toggle('hidden', !state.nonogram.isSolved);
+                return;
+            }
+
+            // Ẩn/hiện khu vực vùng (Cage Sum, Tô vùng, Xóa vùng) theo chế độ
+            cageSumSectionEl.classList.toggle('hidden', isClassic);
+            btnDrawCageEl.classList.toggle('hidden', isClassic);
+            btnDeleteCageEl.classList.toggle('hidden', isClassic);
+
+            // Toggle number pad <-> Confirm / Cancel / Stop panel, and hide footer buttons during draw mode
+            const showDrawActions = !isClassic && state.isDrawingMode;
+            numpadGridEl.classList.toggle('hidden', showDrawActions);
+            drawActionsPanelEl.classList.toggle('hidden', !showDrawActions);
+            actionsFooterEl.classList.toggle('hidden', showDrawActions);
+            btnEraseDigitEl.classList.toggle('hidden', showDrawActions || state.isSolvedView);
+            keypadLabelEl.textContent = showDrawActions
+                ? 'Cage Actions'
+                : 'Enter or Clear Digit';
+
+            // Cage Sum is editable both when selecting a whole cage OR while actively drawing a cage
+            const canAssignSum = !isClassic && !locked && !state.isSolvedView && (
+                (state.isDrawingMode && state.drawingCells.length > 0) ||
+                (!state.isDrawingMode && state.selectedCageId !== null)
+            );
+            cageSumInputEl.disabled = !canAssignSum;
+            btnAssignSumEl.disabled = !canAssignSum;
+
+            if (state.isDrawingMode) {
+                const count = state.drawingCells.length;
+                if (count > 0) {
+                    cageSelectionBadgeEl.textContent = `Drawing cage (${count} ${count === 1 ? 'cell' : 'cells'}) — enter sum`;
+                    cageSelectionBadgeEl.className = 'text-xs font-semibold text-emerald-700';
+                } else {
+                    cageSelectionBadgeEl.textContent = 'Select cells to start a cage';
+                    cageSelectionBadgeEl.className = 'text-xs font-medium text-slate-500';
+                }
+            } else if (state.selectedCageId !== null) {
+                const selectedCage = findCageById(state.selectedCageId);
+                if (selectedCage) {
+                    const count = selectedCage.cells.length;
+                    cageSelectionBadgeEl.textContent = `Cage selected (${count} ${count === 1 ? 'cell' : 'cells'})`;
+                    cageSelectionBadgeEl.className = 'text-xs font-semibold text-indigo-600';
+                }
+            } else if (state.selectedCell) {
+                cageSelectionBadgeEl.textContent = `Cell (${state.selectedCell.r + 1}, ${state.selectedCell.c + 1}) — click again to select cage`;
+                cageSelectionBadgeEl.className = 'text-xs font-medium text-slate-500';
+            } else {
+                cageSelectionBadgeEl.textContent = 'No cage selected';
+                cageSelectionBadgeEl.className = 'text-xs font-medium text-slate-400';
+            }
+
+            // Delete Cage works when either a cage or a caged cell is selected
+            const activeCageForDelete = state.selectedCageId !== null
+                ? findCageById(state.selectedCageId)
+                : (state.selectedCell ? findCageByCell(state.selectedCell.r, state.selectedCell.c) : null);
+
+            btnDrawCageEl.disabled = locked || state.isDrawingMode || state.isSolvedView;
+            btnDeleteCageEl.disabled = locked || state.isDrawingMode || state.isSolvedView || !activeCageForDelete;
+
+            // Solve / Solve New visibility
+            btnSolveManualEl.classList.toggle('hidden', state.isSolvedView);
+            btnSolveManualEl.disabled = locked || state.isDrawingMode;
+            btnNewPuzzleEl.classList.toggle('hidden', !state.isSolvedView);
+            btnNewPuzzleTopEl.classList.toggle('hidden', !state.isSolvedView);
+            btnClearBoardEl.classList.toggle('hidden', state.isSolvedView);
+            solutionLegendEl.classList.toggle('hidden', !state.isSolvedView);
+
+            if (isClassic) {
+                toolSubtitleEl.textContent = 'Select a cell to enter the given digits, or upload a Classic Sudoku screenshot above.';
+                uploadTitleEl.textContent = 'Upload a Classic Sudoku Screenshot';
+                uploadSubtitleEl.innerHTML = 'Drop a screenshot anywhere, paste (<kbd class="px-1.5 py-0.5 text-[11px] bg-slate-100 border border-slate-300 rounded">Ctrl+V</kbd>), or browse &middot; JPG, PNG, WEBP';
+                boardHintEl.textContent = state.isSolvedView
+                    ? 'Full solution displayed. Click "Solve New" to enter or upload another puzzle.'
+                    : 'Select a cell on the board and use your keyboard or the number pad to enter given digits.';
+            } else {
+                toolSubtitleEl.textContent = 'Select a cell to enter a digit, or click twice on a caged cell to select the whole cage and set its sum.';
+                uploadTitleEl.textContent = 'Upload a Killer Sudoku Screenshot';
+                uploadSubtitleEl.innerHTML = 'Drop a screenshot anywhere, paste (<kbd class="px-1.5 py-0.5 text-[11px] bg-slate-100 border border-slate-300 rounded">Ctrl+V</kbd>), or browse &middot; JPG, PNG, WEBP';
+                boardHintEl.textContent = state.isDrawingMode
+                    ? 'Draw Cage mode: Click adjacent cells to add, click a selected cell again to remove it, then press ✓.'
+                    : (state.isSolvedView
+                        ? 'Full solution displayed. Click "Solve New" to enter or upload another puzzle.'
+                        : 'Click once to select a cell and enter digits; click twice to select the whole cage.');
+            }
+        }
+
+        // ======================== TƯƠNG TÁC BẢNG & TÔ VÙNG ========================
+        function handleCellClick(r, c) {
+            if (state.isLoading) return;
+
+            if (state.isDrawingMode) {
+                handleDrawModeCellClick(r, c);
+                return;
+            }
+
+            if (state.isSolvedView) {
+                return;
+            }
+
+            if (state.gameMode === 'classic') {
+                state.selectedCell = { r, c };
+                state.selectedCageId = null;
+                renderAll();
+                return;
+            }
+
+            const cage = findCageByCell(r, c);
+            const clickedSameSingleCell =
+                state.selectedCell &&
+                state.selectedCell.r === r &&
+                state.selectedCell.c === c &&
+                state.selectedCageId === null;
+
+            if (clickedSameSingleCell && cage) {
+                // Nhấn lần 2 vào chính ô đó khi đang thuộc 1 vùng -> Chọn cả vùng
+                state.selectedCageId = cage.id;
+                cageSumInputEl.value = cage.sum !== null && cage.sum > 0 ? String(cage.sum) : '';
+                renderAll();
+                cageSumInputEl.focus();
+                cageSumInputEl.select();
+            } else {
+                // Nhấn lần 1 -> Chọn 1 ô đơn lẻ (nút Gán tổng tự động bị khóa)
+                state.selectedCell = { r, c };
+                state.selectedCageId = null;
+                cageSumInputEl.value = '';
+                renderAll();
+            }
+        }
+
+        function isCellsConnected(cells) {
+            if (!cells || cells.length <= 1) return true;
+            const cellMap = new Map(cells.map(([r, c]) => [`${r},${c}`, [r, c]]));
+            const visited = new Set();
+            const queue = [cells[0]];
+            visited.add(`${cells[0][0]},${cells[0][1]}`);
+
+            while (queue.length > 0) {
+                const [cr, cc] = queue.shift();
+                const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+                for (const [dr, dc] of dirs) {
+                    const nKey = `${cr + dr},${cc + dc}`;
+                    if (cellMap.has(nKey) && !visited.has(nKey)) {
+                        visited.add(nKey);
+                        queue.push(cellMap.get(nKey));
+                    }
+                }
+            }
+            return visited.size === cells.length;
+        }
+
+        function handleDrawModeCellClick(r, c) {
+            // 1. First cell in this drawing session
+            if (state.drawingCells.length === 0) {
+                const existingCage = findCageByCell(r, c);
+                if (existingCage) {
+                    // Start from an existing cage -> edit/expand it
+                    state.expandingCageId = existingCage.id;
+                    state.drawingCells = existingCage.cells.map(([cr, cc]) => [cr, cc]);
+                    state.drawingSum = (existingCage.sum !== null && existingCage.sum > 0) ? existingCage.sum : null;
+                    cageSumInputEl.value = state.drawingSum !== null ? String(state.drawingSum) : '';
+                    showBanner('info', `Editing existing cage (${state.drawingCells.length} ${state.drawingCells.length === 1 ? 'cell' : 'cells'}). Click adjacent cells to add, click a highlighted cell to remove, or enter Cage Sum.`);
+                } else {
+                    state.expandingCageId = null;
+                    state.drawingCells = [[r, c]];
+                    state.drawingSum = null;
+                    cageSumInputEl.value = '';
+                    showBanner('info', 'Drawing a new cage. Click adjacent cells to add, enter Cage Sum anytime, then press ✓.');
+                }
+                renderAll();
+                return;
+            }
+
+            // Clicking an already-selected cell removes it from the cage
+            const alreadyInDrawing = state.drawingCells.some(([dr, dc]) => dr === r && dc === c);
+            if (alreadyInDrawing) {
+                const remaining = state.drawingCells.filter(([dr, dc]) => !(dr === r && dc === c));
+                if (remaining.length === 0) {
+                    state.drawingCells = [];
+                    state.expandingCageId = null;
+                    state.drawingSum = null;
+                    cageSumInputEl.value = '';
+                    showBanner('info', 'Removed the last cell. Click any cell to start drawing a cage.');
+                    renderAll();
+                    return;
+                }
+                if (!isCellsConnected(remaining)) {
+                    const badEl = cellElements[r][c];
+                    badEl.classList.remove('cell-invalid-flash');
+                    void badEl.offsetWidth;
+                    badEl.classList.add('cell-invalid-flash');
+                    setTimeout(() => badEl.classList.remove('cell-invalid-flash'), 420);
+                    showBanner('warning', 'Cannot remove a bridge cell as it would split the cage! Remove from the outer ends instead.');
+                    return;
+                }
+                state.drawingCells = remaining;
+                showBanner('info', `Removed cell (${r + 1}, ${c + 1}) from the cage (${remaining.length} ${remaining.length === 1 ? 'cell' : 'cells'} left).`);
+                renderAll();
+                return;
+            }
+
+            // 2. Check 4-way adjacency with the current cage cells
+            const isAdjacent = state.drawingCells.some(
+                ([dr, dc]) => Math.abs(dr - r) + Math.abs(dc - c) === 1
+            );
+            if (!isAdjacent) {
+                const badEl = cellElements[r][c];
+                badEl.classList.remove('cell-invalid-flash');
+                void badEl.offsetWidth;
+                badEl.classList.add('cell-invalid-flash');
+                setTimeout(() => badEl.classList.remove('cell-invalid-flash'), 420);
+                showBanner('warning', `Cell (${r + 1}, ${c + 1}) is not adjacent to the current cage. It has been deselected — keep drawing.`);
+                return;
+            }
+
+            // 3. Check overlap with any other existing cage (sharing a border is allowed)
+            const overlappingCage = findCageByCell(r, c);
+            if (overlappingCage && overlappingCage.id !== state.expandingCageId) {
+                abortInvalidDraw('Invalid: The cage being drawn overlaps an existing cage. Reverted to previous state.');
+                return;
+            }
+
+            // 4. Valid -> add cell and update dashed border
+            state.drawingCells.push([r, c]);
+            renderAll();
+        }
+
+        function startDrawMode() {
+            if (state.isLoading || state.isSolvedView) return;
+            state.cagesSnapshot = cloneCages(state.cages);
+            state.isDrawingMode = true;
+            state.drawingCells = [];
+            state.drawingSum = null;
+            state.expandingCageId = null;
+            state.selectedCell = null;
+            state.selectedCageId = null;
+            cageSumInputEl.value = '';
+            showBanner('info', 'Draw Cage mode: Click adjacent cells to form a cage, optionally enter Cage Sum, press ✓ to save and continue, or Stop when done.');
+            renderAll();
+        }
+
+        function confirmDrawMode() {
+            if (!state.isDrawingMode) return;
+
+            if (state.drawingCells.length === 0) {
+                showBanner('info', 'Click cells on the board to draw a cage, or press Stop to exit.');
+                return;
+            }
+
+            // Read & validate optional sum entered while drawing
+            const rawSum = cageSumInputEl.value.trim();
+            let finalSum = null;
+            if (rawSum !== '') {
+                const parsed = Number(rawSum);
+                if (!Number.isInteger(parsed) || parsed < 1 || parsed > 45) {
+                    showBanner('warning', 'Cage sum must be an integer between 1 and 45.');
+                    cageSumInputEl.focus();
+                    return;
+                }
+                finalSum = parsed;
+            }
+
+            // Final overlap safety check
+            for (const [r, c] of state.drawingCells) {
+                const existing = findCageByCell(r, c, state.cagesSnapshot || state.cages);
+                if (existing && existing.id !== state.expandingCageId) {
+                    abortInvalidDraw('Invalid: The drawn cage overlaps an existing cage. Reverted to previous state.');
+                    return;
+                }
+            }
+
+            let savedCount = state.drawingCells.length;
+            if (state.expandingCageId !== null) {
+                const target = findCageById(state.expandingCageId);
+                if (target) {
+                    target.cells = state.drawingCells.map(([r, c]) => [r, c]);
+                    target.sum = finalSum;
+                    savedCount = target.cells.length;
+                }
+            } else {
+                const newCage = {
+                    id: state.nextCageId++,
+                    sum: finalSum,
+                    cells: state.drawingCells.map(([r, c]) => [r, c]),
+                };
+                state.cages.push(newCage);
+                savedCount = newCage.cells.length;
+            }
+
+            // Stay in Draw Cage mode so user can immediately draw the next cage
+            state.cagesSnapshot = cloneCages(state.cages);
+            state.drawingCells = [];
+            state.drawingSum = null;
+            state.expandingCageId = null;
+            cageSumInputEl.value = '';
+            const sumInfo = finalSum !== null ? ` (sum = ${finalSum})` : '';
+            showBanner('success', `Saved ${savedCount}-cell cage${sumInfo}. Click cells to draw the next cage, or press Stop.`);
+            renderAll();
+        }
+
+        function abortInvalidDraw(message) {
+            if (state.cagesSnapshot) {
+                state.cages = cloneCages(state.cagesSnapshot);
+            }
+            state.drawingCells = [];
+            state.drawingSum = null;
+            state.expandingCageId = null;
+            state.selectedCell = null;
+            state.selectedCageId = null;
+            cageSumInputEl.value = '';
+            showBanner('error', message);
+            renderAll();
+        }
+
+        function cancelDrawMode() {
+            if (!state.isDrawingMode) return;
+            if (state.cagesSnapshot) {
+                state.cages = cloneCages(state.cagesSnapshot);
+            }
+            state.drawingCells = [];
+            state.drawingSum = null;
+            state.expandingCageId = null;
+            cageSumInputEl.value = '';
+            showBanner('info', 'Discarded current cage draft. Click cells to draw again, or press Stop to exit.');
+            renderAll();
+        }
+
+        function stopDrawMode() {
+            if (!state.isDrawingMode) return;
+            if (state.cagesSnapshot) {
+                state.cages = cloneCages(state.cagesSnapshot);
+            }
+            state.isDrawingMode = false;
+            state.drawingCells = [];
+            state.drawingSum = null;
+            state.expandingCageId = null;
+            state.cagesSnapshot = null;
+            cageSumInputEl.value = '';
+            hideBanner();
+            renderAll();
+        }
+
+        function assignCageSum() {
+            if (state.isSolvedView) return;
+
+            const raw = cageSumInputEl.value.trim();
+            const val = Number(raw);
+            if (!Number.isInteger(val) || val < 1 || val > 45) {
+                showBanner('warning', 'Cage sum must be an integer between 1 and 45.');
+                cageSumInputEl.focus();
+                return;
+            }
+
+            if (state.isDrawingMode) {
+                if (state.drawingCells.length === 0) return;
+                state.drawingSum = val;
+                showBanner('success', `Set sum = ${val} for current cage. Click more cells or press ✓ to save.`);
+                renderAll();
+                return;
+            }
+
+            if (state.selectedCageId === null) return;
+            const cage = findCageById(state.selectedCageId);
+            if (!cage) return;
+
+            cage.sum = val;
+            showBanner('success', `Assigned sum = ${val} to the ${cage.cells.length}-cell cage.`);
+            renderAll();
+        }
+
+        function deleteSelectedCage() {
+            if (state.isDrawingMode || state.isSolvedView) return;
+            let targetId = state.selectedCageId;
+            if (targetId === null && state.selectedCell) {
+                const c = findCageByCell(state.selectedCell.r, state.selectedCell.c);
+                if (c) targetId = c.id;
+            }
+            if (targetId === null) return;
+
+            state.cages = state.cages.filter(c => c.id !== targetId);
+            state.selectedCageId = null;
+            cageSumInputEl.value = '';
+            showBanner('info', 'Deleted the selected cage.');
+            renderAll();
+        }
+
+        function setDigitOnSelectedCell(digit) {
+            if (state.isDrawingMode || state.isSolvedView || !state.selectedCell) return;
+            const { r, c } = state.selectedCell;
+            state.givenGrid[r][c] = digit;
+            renderAll();
+        }
+
+        function resetToNewPuzzle() {
+            state.givenGrid = createEmptyGrid();
+            state.solutionGrid = null;
+            state.cages = [];
+            state.nextCageId = 1;
+            state.selectedCell = null;
+            state.selectedCageId = null;
+            state.isDrawingMode = false;
+            state.drawingCells = [];
+            state.drawingSum = null;
+            state.expandingCageId = null;
+            state.cagesSnapshot = null;
+            state.isSolvedView = false;
+            cageSumInputEl.value = '';
+            uploadInputEl.value = '';
+            solveMetaBadgeEl.textContent = '';
+            hideBanner();
+            hideUploadError();
+            renderAll();
+        }
+
+        // ======================== NONOGRAM LOGIC & UI ========================
+        function parseNonogramLineText(rawText) {
+            const tokens = String(rawText || '').trim().split(/[\s,]+/).filter(Boolean);
+            if (tokens.length === 0) {
+                return { validFormat: true, clues: [] };
+            }
+            for (const tok of tokens) {
+                if (!/^\d+$/.test(tok)) {
+                    return { validFormat: false, clues: [] };
+                }
+            }
+            const clues = tokens.map(Number).filter(n => n > 0);
+            return { validFormat: true, clues };
+        }
+
+        function getNonogramCellSizePx(rows, cols) {
+            const maxDim = Math.max(rows, cols);
+            if (maxDim <= 5) return { cell: 46, rowHdr: 120, colHdr: 112, fontCls: 'text-sm' };
+            if (maxDim <= 10) return { cell: 34, rowHdr: 132, colHdr: 118, fontCls: 'text-xs' };
+            if (maxDim <= 15) return { cell: 26, rowHdr: 146, colHdr: 126, fontCls: 'text-[11px]' };
+            if (maxDim <= 25) return { cell: 20, rowHdr: 158, colHdr: 132, fontCls: 'text-[10px]' };
+            return { cell: 17, rowHdr: 164, colHdr: 136, fontCls: 'text-[9px]' };
+        }
+
+        function autoSizeColTextarea(ta, maxH) {
+            if (!ta) return;
+            ta.style.height = 'auto';
+            const h = Math.max(18, Math.min(maxH, ta.scrollHeight));
+            ta.style.height = h + 'px';
+        }
+
+        function applyNonogramClueStyle(el, isInvalid, isUncertain) {
+            el.classList.remove(
+                'border-slate-300', 'bg-white', 'text-slate-800',
+                'border-rose-500', 'bg-rose-50', 'text-rose-900', 'ring-1', 'ring-rose-300',
+                'border-amber-400', 'bg-amber-50', 'text-amber-900', 'ring-amber-300'
+            );
+            if (isInvalid) {
+                el.classList.add('border-rose-500', 'bg-rose-50', 'text-rose-900', 'ring-1', 'ring-rose-300');
+            } else if (isUncertain) {
+                el.classList.add('border-amber-400', 'bg-amber-50', 'text-amber-900', 'ring-1', 'ring-amber-300');
+            } else {
+                el.classList.add('border-slate-300', 'bg-white', 'text-slate-800');
+            }
+        }
+
+        function validateNonogramState(updateStatusMessage = true) {
+            const ng = state.nonogram;
+            const invalidRows = new Set(ng.serverInvalidRows);
+            const invalidCols = new Set(ng.serverInvalidCols);
+            const parsedRows = [];
+            const parsedCols = [];
+            let rowTotal = 0;
+            let colTotal = 0;
+
+            for (let r = 0; r < ng.rows; r++) {
+                const parsed = parseNonogramLineText(ng.rowTexts[r]);
+                parsedRows.push(parsed.clues);
+                if (!parsed.validFormat) {
+                    invalidRows.add(r);
+                } else {
+                    const sum = parsed.clues.reduce((a, b) => a + b, 0);
+                    rowTotal += sum;
+                    const minSpan = parsed.clues.length > 0 ? sum + parsed.clues.length - 1 : 0;
+                    if (minSpan > ng.cols) {
+                        invalidRows.add(r);
+                    }
+                }
+            }
+
+            for (let c = 0; c < ng.cols; c++) {
+                const parsed = parseNonogramLineText(ng.colTexts[c]);
+                parsedCols.push(parsed.clues);
+                if (!parsed.validFormat) {
+                    invalidCols.add(c);
+                } else {
+                    const sum = parsed.clues.reduce((a, b) => a + b, 0);
+                    colTotal += sum;
+                    const minSpan = parsed.clues.length > 0 ? sum + parsed.clues.length - 1 : 0;
+                    if (minSpan > ng.rows) {
+                        invalidCols.add(c);
+                    }
+                }
+            }
+
+            // Apply real-time visual borders to row and col clue inputs
+            for (let r = 0; r < ng.rows; r++) {
+                const inp = nonogramRowInputs[r];
+                if (inp) applyNonogramClueStyle(inp, invalidRows.has(r), ng.uncertainRows.has(r));
+            }
+            for (let c = 0; c < ng.cols; c++) {
+                const wrap = nonogramColInputs[c] && nonogramColInputs[c].parentElement;
+                if (wrap) applyNonogramClueStyle(wrap, invalidCols.has(c), ng.uncertainCols.has(c));
+            }
+
+            // Update sum comparison UI
+            nonogramSumTextEl.textContent = `${rowTotal} / ${colTotal}`;
+            const sumsMatch = rowTotal === colTotal;
+            nonogramSumBadgeEl.textContent = sumsMatch ? 'Matched' : 'Mismatch';
+            nonogramSumBadgeEl.className = sumsMatch
+                ? 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200'
+                : 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200';
+
+            if (updateStatusMessage && !ng.isSolved) {
+                if (invalidRows.size > 0 || invalidCols.size > 0) {
+                    ng.statusText = 'Invalid Clues';
+                    ng.statusKind = 'error';
+                    ng.resultMessage = 'One or more rows/columns have clues whose sum + minimum gaps exceed the board size (highlighted in red).';
+                } else if (ng.uncertainRows.size > 0 || ng.uncertainCols.size > 0) {
+                    ng.statusText = 'Needs Review';
+                    ng.statusKind = 'warning';
+                    ng.resultMessage = 'Some clues had low OCR confidence (highlighted in yellow). Please verify and correct them before clicking Solve.';
+                } else if (!sumsMatch) {
+                    ng.statusText = 'Sum Mismatch';
+                    ng.statusKind = 'warning';
+                    ng.resultMessage = `Total black cells in rows (${rowTotal}) must equal total in columns (${colTotal}) before solving.`;
+                } else {
+                    ng.statusText = 'Input Ready';
+                    ng.statusKind = 'neutral';
+                    ng.resultMessage = rowTotal > 0
+                        ? 'Clues look valid and sums match. Click Solve Puzzle to find the solution.'
+                        : 'Enter clues for each row and column, then click Solve Puzzle.';
+                }
+                renderNonogramResultPanel();
+            }
+
+            return {
+                isValid: invalidRows.size === 0 && invalidCols.size === 0 && sumsMatch,
+                parsedRows,
+                parsedCols,
+                invalidRows,
+                invalidCols,
+                rowTotal,
+                colTotal,
+            };
+        }
+
+        function renderNonogramResultPanel() {
+            const ng = state.nonogram;
+            nonogramSolveTimeEl.textContent = ng.solveMs !== null ? `${ng.solveMs} ms` : '—';
+            nonogramSolveStepsEl.textContent = ng.steps !== null ? `${ng.steps} steps` : '—';
+            nonogramResultMsgEl.textContent = ng.resultMessage;
+
+            const badgeStyles = {
+                neutral: 'bg-slate-200 text-slate-700',
+                success: 'bg-emerald-100 text-emerald-800',
+                warning: 'bg-amber-100 text-amber-800',
+                error: 'bg-rose-100 text-rose-800',
+            };
+            nonogramStatusBadgeEl.className = `px-2.5 py-0.5 rounded-full text-xs font-semibold ${badgeStyles[ng.statusKind] || badgeStyles.neutral}`;
+            nonogramStatusBadgeEl.textContent = ng.statusText;
+        }
+
+        function renderNonogramPlayGrid() {
+            const ng = state.nonogram;
+            for (let r = 0; r < ng.rows; r++) {
+                for (let c = 0; c < ng.cols; c++) {
+                    const cell = nonogramPlayCells[r] && nonogramPlayCells[r][c];
+                    if (!cell) continue;
+                    const val = ng.solutionGrid && ng.solutionGrid[r] ? ng.solutionGrid[r][c] : null;
+                    cell.classList.remove('bg-white', 'bg-slate-800', 'text-slate-300');
+                    if (val === 1) {
+                        cell.classList.add('bg-slate-800');
+                        cell.textContent = '';
+                    } else if (val === 0) {
+                        cell.classList.add('bg-white', 'text-slate-300');
+                        cell.textContent = '·';
+                    } else {
+                        cell.classList.add('bg-white');
+                        cell.textContent = '';
+                    }
+                }
+            }
+        }
+
+        function handleNonogramClueKeydown(e, axis, index) {
+            const ng = state.nonogram;
+            const el = e.currentTarget;
+
+            if (axis === 'col' && e.key === ' ') {
+                e.preventDefault();
+                const start = el.selectionStart || 0;
+                const end = el.selectionEnd || 0;
+                const before = el.value.slice(0, start);
+                const after = el.value.slice(end);
+                if (before.length > 0 && !before.endsWith('\n')) {
+                    el.value = before + '\n' + after;
+                    el.selectionStart = el.selectionEnd = start + 1;
+                    el.dispatchEvent(new Event('input'));
+                }
+                return;
+            }
+
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (axis === 'col') {
+                    if (index + 1 < ng.cols && nonogramColInputs[index + 1]) {
+                        nonogramColInputs[index + 1].focus();
+                    } else if (nonogramRowInputs[0]) {
+                        nonogramRowInputs[0].focus();
+                    }
+                } else {
+                    if (index + 1 < ng.rows && nonogramRowInputs[index + 1]) {
+                        nonogramRowInputs[index + 1].focus();
+                    } else if (nonogramColInputs[0]) {
+                        nonogramColInputs[0].focus();
+                    }
+                }
+                return;
+            }
+
+            if (axis === 'row') {
+                if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    if (index > 0 && nonogramRowInputs[index - 1]) {
+                        nonogramRowInputs[index - 1].focus();
+                    } else if (nonogramColInputs[0]) {
+                        nonogramColInputs[0].focus();
+                    }
+                } else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    if (index + 1 < ng.rows && nonogramRowInputs[index + 1]) {
+                        nonogramRowInputs[index + 1].focus();
+                    }
+                } else if (e.key === 'ArrowRight') {
+                    if (el.selectionStart === el.value.length && el.selectionEnd === el.value.length && nonogramColInputs[0]) {
+                        e.preventDefault();
+                        nonogramColInputs[0].focus();
+                    }
+                }
+            } else {
+                const pos = el.selectionStart || 0;
+                const endPos = el.selectionEnd || 0;
+                if (e.key === 'ArrowLeft' && pos === 0 && endPos === 0) {
+                    e.preventDefault();
+                    if (index > 0 && nonogramColInputs[index - 1]) {
+                        nonogramColInputs[index - 1].focus();
+                    } else if (nonogramRowInputs[0]) {
+                        nonogramRowInputs[0].focus();
+                    }
+                } else if (e.key === 'ArrowRight' && pos === el.value.length && endPos === el.value.length) {
+                    e.preventDefault();
+                    if (index + 1 < ng.cols && nonogramColInputs[index + 1]) {
+                        nonogramColInputs[index + 1].focus();
+                    }
+                } else if (e.key === 'ArrowDown' && el.value.indexOf('\n', pos) === -1) {
+                    e.preventDefault();
+                    if (nonogramRowInputs[0]) {
+                        nonogramRowInputs[0].focus();
+                    }
+                } else if (e.key === 'ArrowUp' && el.value.lastIndexOf('\n', Math.max(0, pos - 1)) === -1) {
+                    e.preventDefault();
+                    if (nonogramRowInputs[ng.rows - 1]) {
+                        nonogramRowInputs[ng.rows - 1].focus();
+                    }
+                }
+            }
+        }
+
+        function buildNonogramBoardDOM() {
+            const ng = state.nonogram;
+            const { cell, rowHdr, colHdr, fontCls } = getNonogramCellSizePx(ng.rows, ng.cols);
+
+            nonogramBoardTitleEl.textContent = `Nonogram Board (${ng.rows}\u00d7${ng.cols})`;
+            nonogramRowsInputEl.value = String(ng.rows);
+            nonogramColsInputEl.value = String(ng.cols);
+
+            document.querySelectorAll('.nono-preset-btn').forEach(btn => {
+                const isCur = btn.dataset.size === `${ng.rows}x${ng.cols}`;
+                btn.className = isCur
+                    ? 'nono-preset-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-indigo-600 bg-indigo-50 text-indigo-700 transition-colors'
+                    : 'nono-preset-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:border-indigo-500 hover:text-indigo-700 transition-colors';
+            });
+
+            nonogramBoardGridEl.innerHTML = '';
+            nonogramRowInputs = [];
+            nonogramColInputs = [];
+            nonogramPlayCells = Array.from({ length: ng.rows }, () => Array(ng.cols).fill(null));
+
+            const outerGrid = document.createElement('div');
+            outerGrid.style.display = 'grid';
+            outerGrid.style.gridTemplateColumns = `${rowHdr}px ${ng.cols * cell + 4}px`;
+            outerGrid.style.gridTemplateRows = `${colHdr}px ${ng.rows * cell + 4}px`;
+            outerGrid.style.gap = '4px';
+
+            // 1) Top-left corner info box
+            const corner = document.createElement('div');
+            corner.className = 'flex items-end justify-end p-2 text-xs font-bold text-slate-400 bg-slate-100/70 rounded-lg border border-slate-200';
+            corner.textContent = `${ng.rows}\u00d7${ng.cols}`;
+            outerGrid.appendChild(corner);
+
+            // 2) Column clue headers row (aligned at bottom)
+            const colHdrRow = document.createElement('div');
+            colHdrRow.style.display = 'grid';
+            colHdrRow.style.gridTemplateColumns = `repeat(${ng.cols}, ${cell}px)`;
+            colHdrRow.style.paddingLeft = '2px';
+            colHdrRow.style.paddingRight = '2px';
+
+            for (let c = 0; c < ng.cols; c++) {
+                const wrap = document.createElement('div');
+                const borderRightCls = ((c + 1) % 5 === 0 && c < ng.cols - 1) ? 'border-r-2 border-r-slate-400' : '';
+                wrap.className = `h-full flex flex-col justify-end border border-slate-300 bg-white rounded-t-sm overflow-hidden transition-colors ${borderRightCls}`;
+
+                const ta = document.createElement('textarea');
+                ta.rows = 1;
+                ta.value = ng.colTexts[c] || '';
+                ta.dataset.clueAxis = 'col';
+                ta.dataset.clueIndex = String(c);
+                ta.placeholder = '';
+                ta.className = `w-full bg-transparent text-center font-bold leading-tight resize-none overflow-hidden outline-none px-0.5 py-0.5 mt-auto ${fontCls}`;
+                ta.addEventListener('input', () => {
+                    ng.colTexts[c] = ta.value;
+                    ng.uncertainCols.delete(c);
+                    ng.serverInvalidCols.delete(c);
+                    if (ng.isSolved) {
+                        ng.isSolved = false;
+                        ng.solutionGrid = null;
+                        renderNonogramPlayGrid();
+                        updateControlsUI();
+                    }
+                    autoSizeColTextarea(ta, colHdr - 4);
+                    validateNonogramState(true);
+                });
+                ta.addEventListener('paste', (e) => {
+                    e.preventDefault();
+                    const text = (e.clipboardData || window.clipboardData).getData('text') || '';
+                    ta.value = text.trim().split(/[\s,]+/).filter(Boolean).join('\n');
+                    ta.dispatchEvent(new Event('input'));
+                });
+                ta.addEventListener('keydown', (e) => handleNonogramClueKeydown(e, 'col', c));
+
+                wrap.appendChild(ta);
+                colHdrRow.appendChild(wrap);
+                nonogramColInputs.push(ta);
+            }
+            outerGrid.appendChild(colHdrRow);
+
+            // 3) Row clue headers column (horizontal, right-aligned)
+            const rowHdrCol = document.createElement('div');
+            rowHdrCol.style.display = 'grid';
+            rowHdrCol.style.gridTemplateRows = `repeat(${ng.rows}, ${cell}px)`;
+            rowHdrCol.style.paddingTop = '2px';
+            rowHdrCol.style.paddingBottom = '2px';
+
+            for (let r = 0; r < ng.rows; r++) {
+                const inp = document.createElement('input');
+                inp.type = 'text';
+                inp.value = ng.rowTexts[r] || '';
+                inp.dataset.clueAxis = 'row';
+                inp.dataset.clueIndex = String(r);
+                const borderBotCls = ((r + 1) % 5 === 0 && r < ng.rows - 1) ? 'border-b-2 border-b-slate-400' : '';
+                inp.className = `w-full h-full border border-slate-300 bg-white rounded-l-sm text-right font-bold px-1.5 outline-none focus:ring-2 focus:ring-indigo-400 transition-colors ${fontCls} ${borderBotCls}`;
+                inp.addEventListener('input', () => {
+                    ng.rowTexts[r] = inp.value;
+                    ng.uncertainRows.delete(r);
+                    ng.serverInvalidRows.delete(r);
+                    if (ng.isSolved) {
+                        ng.isSolved = false;
+                        ng.solutionGrid = null;
+                        renderNonogramPlayGrid();
+                        updateControlsUI();
+                    }
+                    validateNonogramState(true);
+                });
+                inp.addEventListener('keydown', (e) => handleNonogramClueKeydown(e, 'row', r));
+                rowHdrCol.appendChild(inp);
+                nonogramRowInputs.push(inp);
+            }
+            outerGrid.appendChild(rowHdrCol);
+
+            // 4) Play grid (R x C) with bold 5x5 divider lines
+            const playGrid = document.createElement('div');
+            playGrid.className = 'border-2 border-slate-800 bg-white';
+            playGrid.style.display = 'grid';
+            playGrid.style.gridTemplateColumns = `repeat(${ng.cols}, ${cell}px)`;
+            playGrid.style.gridTemplateRows = `repeat(${ng.rows}, ${cell}px)`;
+
+            for (let r = 0; r < ng.rows; r++) {
+                for (let c = 0; c < ng.cols; c++) {
+                    const div = document.createElement('div');
+                    let cls = `flex items-center justify-center font-bold transition-colors ${fontCls} `;
+                    if (c < ng.cols - 1) {
+                        cls += ((c + 1) % 5 === 0) ? 'border-r-2 border-r-slate-800 ' : 'border-r border-r-slate-300 ';
+                    }
+                    if (r < ng.rows - 1) {
+                        cls += ((r + 1) % 5 === 0) ? 'border-b-2 border-b-slate-800 ' : 'border-b border-b-slate-300 ';
+                    }
+                    div.className = cls;
+                    playGrid.appendChild(div);
+                    nonogramPlayCells[r][c] = div;
+                }
+            }
+            outerGrid.appendChild(playGrid);
+            nonogramBoardGridEl.appendChild(outerGrid);
+
+            requestAnimationFrame(() => {
+                nonogramColInputs.forEach(ta => autoSizeColTextarea(ta, colHdr - 4));
+            });
+        }
+
+        function renderNonogramAll() {
+            buildNonogramBoardDOM();
+            renderNonogramPlayGrid();
+            validateNonogramState(!state.nonogram.isSolved);
+            renderNonogramResultPanel();
+            updateControlsUI();
+        }
+
+        function resizeNonogramGrid(newRows, newCols) {
+            const r = Number(newRows);
+            const c = Number(newCols);
+            if (!Number.isInteger(r) || !Number.isInteger(c) || r < 1 || r > 50 || c < 1 || c > 50) {
+                showBanner('warning', 'Grid dimensions must be between 1 and 50 for both rows and columns.');
+                return;
+            }
+            const ng = state.nonogram;
+            const nextRows = Array.from({ length: r }, (_, i) => ng.rowTexts[i] || '');
+            const nextCols = Array.from({ length: c }, (_, i) => ng.colTexts[i] || '');
+            ng.rows = r;
+            ng.cols = c;
+            ng.rowTexts = nextRows;
+            ng.colTexts = nextCols;
+            ng.uncertainRows.clear();
+            ng.uncertainCols.clear();
+            ng.serverInvalidRows.clear();
+            ng.serverInvalidCols.clear();
+            ng.solutionGrid = null;
+            ng.isSolved = false;
+            ng.solveMs = null;
+            ng.steps = null;
+            hideBanner();
+            renderNonogramAll();
+        }
+
+        function resetNonogramBoard() {
+            const ng = state.nonogram;
+            ng.rowTexts = Array(ng.rows).fill('');
+            ng.colTexts = Array(ng.cols).fill('');
+            ng.uncertainRows.clear();
+            ng.uncertainCols.clear();
+            ng.serverInvalidRows.clear();
+            ng.serverInvalidCols.clear();
+            ng.solutionGrid = null;
+            ng.isSolved = false;
+            ng.solveMs = null;
+            ng.steps = null;
+            ng.statusText = 'Input Ready';
+            ng.statusKind = 'neutral';
+            ng.resultMessage = 'Enter clues for each row and column, then click Solve Puzzle.';
+            uploadInputEl.value = '';
+            hideBanner();
+            hideUploadError();
+            renderNonogramAll();
+        }
+
+        async function handleNonogramImageFile(file) {
+            hideBanner();
+            hideUploadError();
+            setLoading(true, 'Extracting Nonogram clues and solving...');
+
+            try {
+                const base64 = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(file);
+                });
+
+                const res = await fetch('/api/nonogram/solve-image', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image_base64: base64 }),
+                });
+                const data = await res.json();
+
+                if (!res.ok || !data.success) {
+                    showUploadError(data.error || 'Could not detect a Nonogram puzzle in this image.');
+                    return;
+                }
+
+                const ng = state.nonogram;
+                ng.rows = data.rows;
+                ng.cols = data.cols;
+                ng.rowTexts = (data.row_clues || []).map(arr => arr.join(' '));
+                ng.colTexts = (data.col_clues || []).map(arr => arr.join('\n'));
+                ng.uncertainRows = new Set(data.uncertain_rows || []);
+                ng.uncertainCols = new Set(data.uncertain_cols || []);
+                ng.serverInvalidRows = new Set(data.invalid_rows || []);
+                ng.serverInvalidCols = new Set(data.invalid_cols || []);
+
+                if (data.auto_solved && data.solution_grid) {
+                    ng.solutionGrid = data.solution_grid;
+                    ng.isSolved = true;
+                    ng.solveMs = data.solve_ms;
+                    ng.steps = data.steps;
+                    ng.statusText = 'Solved';
+                    ng.statusKind = 'success';
+                    ng.resultMessage = `Extracted ${ng.rows}\u00d7${ng.cols} puzzle cleanly and solved in ${data.solve_ms} ms (${data.steps} steps).`;
+                    showBanner('success', `Nonogram solved from image in ${data.solve_ms} ms (${data.steps} steps)!`);
+                } else {
+                    ng.solutionGrid = null;
+                    ng.isSolved = false;
+                    ng.solveMs = data.solve_ms ? data.solve_ms : null;
+                    ng.steps = data.steps ? data.steps : null;
+                    ng.statusText = (ng.uncertainRows.size || ng.uncertainCols.size) ? 'Needs Review' : 'Check Clues';
+                    ng.statusKind = (ng.serverInvalidRows.size || ng.serverInvalidCols.size) ? 'error' : 'warning';
+                    ng.resultMessage = data.warning || 'Please inspect the highlighted clues and click Solve Puzzle.';
+                    showBanner('warning', ng.resultMessage);
+                }
+                renderNonogramAll();
+            } catch (err) {
+                showUploadError('Unable to process the Nonogram image right now. Please try again.');
+            } finally {
+                uploadInputEl.value = '';
+                setLoading(false);
+            }
+        }
+
+        async function solveNonogramManual() {
+            if (state.isLoading) return;
+            const ng = state.nonogram;
+            const check = validateNonogramState(false);
+
+            if (!check.isValid) {
+                const msg = check.invalidRows.size > 0 || check.invalidCols.size > 0
+                    ? 'Cannot solve: one or more clue inputs exceed their row/column length (highlighted in red).'
+                    : `Cannot solve: row clue total (${check.rowTotal}) does not match column clue total (${check.colTotal}).`;
+                ng.statusText = 'Validation Error';
+                ng.statusKind = 'error';
+                ng.resultMessage = msg;
+                renderNonogramResultPanel();
+                showBanner('error', msg);
+                return;
+            }
+
+            hideBanner();
+            hideUploadError();
+            setLoading(true, 'Solving Nonogram puzzle...');
+
+            try {
+                const res = await fetch('/api/nonogram/solve-manual', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        rows: ng.rows,
+                        cols: ng.cols,
+                        row_clues: check.parsedRows,
+                        col_clues: check.parsedCols,
+                    }),
+                });
+                const data = await res.json();
+
+                if (!res.ok || !data.success || !data.solution_grid) {
+                    ng.serverInvalidRows = new Set(data.invalid_rows || []);
+                    ng.serverInvalidCols = new Set(data.invalid_cols || []);
+                    ng.solutionGrid = null;
+                    ng.isSolved = false;
+                    ng.solveMs = data.solve_ms ?? null;
+                    ng.steps = data.steps ?? null;
+                    ng.statusText = 'No Solution';
+                    ng.statusKind = 'error';
+                    ng.resultMessage = data.error || 'No valid solution exists for the current clues.';
+                    validateNonogramState(false);
+                    renderNonogramResultPanel();
+                    updateControlsUI();
+                    showBanner('error', ng.resultMessage);
+                    return;
+                }
+
+                ng.uncertainRows.clear();
+                ng.uncertainCols.clear();
+                ng.serverInvalidRows.clear();
+                ng.serverInvalidCols.clear();
+                ng.solutionGrid = data.solution_grid;
+                ng.isSolved = true;
+                ng.solveMs = data.solve_ms;
+                ng.steps = data.steps;
+                ng.statusText = 'Solved';
+                ng.statusKind = 'success';
+                ng.resultMessage = `Solved ${ng.rows}\u00d7${ng.cols} puzzle in ${data.solve_ms} ms (${data.steps} steps).`;
+
+                renderNonogramPlayGrid();
+                validateNonogramState(false);
+                renderNonogramResultPanel();
+                updateControlsUI();
+                showBanner('success', `Nonogram solved in ${data.solve_ms} ms (${data.steps} steps)!`);
+            } catch (err) {
+                showBanner('error', 'Unable to solve the Nonogram puzzle right now. Please try again.');
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        // ======================== API CALLS: IMAGE & MANUAL SOLVING ========================
+        async function handleImageFile(file) {
+            if (!file) return;
+            if (!file.type.startsWith('image/')) {
+                showUploadError('Please select a valid image file (PNG, JPG, or WEBP).');
+                return;
+            }
+
+            if (state.gameMode === 'nonogram') {
+                await handleNonogramImageFile(file);
+                return;
+            }
+
+            if (state.isDrawingMode) {
+                stopDrawMode();
+            }
+
+            hideBanner();
+            hideUploadError();
+            setLoading(
+                true,
+                state.gameMode === 'classic'
+                    ? 'Detecting Sudoku grid and solving...'
+                    : 'Detecting cages, sum clues, and solving...'
+            );
+
+            try {
+                const base64 = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => resolve(reader.result);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(file);
+                });
+
+                const res = await fetch('/api/solve-image', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image_base64: base64, mode: state.gameMode }),
+                });
+
+                const data = await res.json();
+
+                if (!res.ok || !data.success) {
+                    if (data.given_grid) {
+                        state.givenGrid = data.given_grid;
+                        state.cages = Array.isArray(data.cages)
+                            ? data.cages.map((c, idx) => ({
+                                id: c.id ?? idx + 1,
+                                sum: c.sum ?? null,
+                                cells: c.cells,
+                            }))
+                            : [];
+                        state.nextCageId = state.cages.reduce((m, c) => Math.max(m, c.id), 0) + 1;
+                        state.solutionGrid = null;
+                        state.isSolvedView = false;
+                        renderAll();
+                    }
+                    showUploadError(data.error || 'Could not solve the puzzle from this image.');
+                    return;
+                }
+
+                state.givenGrid = data.given_grid;
+                state.solutionGrid = data.solution_grid;
+                state.cages = Array.isArray(data.cages)
+                    ? data.cages.map((c, idx) => ({
+                        id: c.id ?? idx + 1,
+                        sum: c.sum ?? null,
+                        cells: c.cells,
+                    }))
+                    : [];
+                state.nextCageId = state.cages.reduce((m, c) => Math.max(m, c.id), 0) + 1;
+                state.selectedCell = null;
+                state.selectedCageId = null;
+                state.isSolvedView = true;
+
+                const metaText = state.gameMode === 'classic'
+                    ? `Solved in ${data.solve_ms} ms · ${data.num_givens} givens`
+                    : `Solved in ${data.solve_ms} ms · Total ${data.total_cage_sum}/405`;
+                solveMetaBadgeEl.textContent = metaText;
+                hideUploadError();
+                showBanner('success', `Puzzle solved from image (${metaText})!`);
+                renderAll();
+            } catch (err) {
+                showUploadError('Unable to process the image right now. Please try again.');
+            } finally {
+                uploadInputEl.value = '';
+                setLoading(false);
+            }
+        }
+
+        async function solveManualPuzzle() {
+            if (state.isLoading || state.isDrawingMode) return;
+
+            hideBanner();
+            hideUploadError();
+            setLoading(true, 'Finding solution...');
+
+            try {
+                const payload = {
+                    given_grid: state.givenGrid,
+                    cages: state.gameMode === 'classic'
+                        ? []
+                        : state.cages.map(c => ({
+                            id: c.id,
+                            sum: c.sum,
+                            cells: c.cells,
+                        })),
+                };
+
+                const res = await fetch('/api/solve-manual', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    showBanner('error', data.error || 'The current puzzle has no valid solution.');
+                    return;
+                }
+
+                state.solutionGrid = data.solution_grid;
+                state.selectedCell = null;
+                state.selectedCageId = null;
+                state.isSolvedView = true;
+
+                const metaText = `Solved in ${data.solve_ms} ms`;
+                solveMetaBadgeEl.textContent = metaText;
+                showBanner('success', `Puzzle solved (${metaText})!`);
+                renderAll();
+            } catch (err) {
+                showBanner('error', 'Unable to solve the puzzle right now. Please try again.');
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        function syncDrawingSumFromInput() {
+            const raw = cageSumInputEl.value.trim();
+            if (raw === '') {
+                state.drawingSum = null;
+            } else {
+                const val = Number(raw);
+                state.drawingSum = (Number.isInteger(val) && val >= 1 && val <= 45) ? val : null;
+            }
+            renderCagesSVG();
+        }
+
+        // ======================== GÁN SỰ KIỆN ========================
+        btnModeKillerEl.addEventListener('click', () => switchGameMode('killer'));
+        btnModeClassicEl.addEventListener('click', () => switchGameMode('classic'));
+        btnModeNonogramEl.addEventListener('click', () => switchGameMode('nonogram'));
+        btnNonogramResizeEl.addEventListener('click', () => resizeNonogramGrid(nonogramRowsInputEl.value, nonogramColsInputEl.value));
+        btnNonogramSolveEl.addEventListener('click', solveNonogramManual);
+        btnNonogramNewEl.addEventListener('click', resetNonogramBoard);
+        btnNonogramNewTopEl.addEventListener('click', resetNonogramBoard);
+        btnNonogramClearEl.addEventListener('click', resetNonogramBoard);
+        document.querySelectorAll('.nono-preset-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const [rStr, cStr] = btn.dataset.size.split('x');
+                resizeNonogramGrid(Number(rStr), Number(cStr));
+            });
+        });
+        [nonogramRowsInputEl, nonogramColsInputEl].forEach(inp => {
+            inp.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    resizeNonogramGrid(nonogramRowsInputEl.value, nonogramColsInputEl.value);
+                }
+            });
+        });
+        btnCloseBannerEl.addEventListener('click', hideBanner);
+        btnCloseUploadErrorEl.addEventListener('click', hideUploadError);
+        btnDrawCageEl.addEventListener('click', (e) => { e.currentTarget.blur(); startDrawMode(); });
+        btnConfirmDrawEl.addEventListener('click', (e) => { e.currentTarget.blur(); confirmDrawMode(); });
+        btnCancelDrawEl.addEventListener('click', (e) => { e.currentTarget.blur(); cancelDrawMode(); });
+        btnStopDrawEl.addEventListener('click', (e) => { e.currentTarget.blur(); stopDrawMode(); });
+        btnAssignSumEl.addEventListener('click', assignCageSum);
+        btnDeleteCageEl.addEventListener('click', deleteSelectedCage);
+        btnSolveManualEl.addEventListener('click', solveManualPuzzle);
+        btnNewPuzzleEl.addEventListener('click', resetToNewPuzzle);
+        btnNewPuzzleTopEl.addEventListener('click', resetToNewPuzzle);
+        btnClearBoardEl.addEventListener('click', resetToNewPuzzle);
+        btnEraseDigitEl.addEventListener('click', () => setDigitOnSelectedCell(0));
+
+        document.querySelectorAll('.numpad-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const digit = Number(btn.dataset.digit);
+                setDigitOnSelectedCell(digit);
+            });
+        });
+
+        cageSumInputEl.addEventListener('input', () => {
+            if (!state.isDrawingMode) return;
+            syncDrawingSumFromInput();
+        });
+
+        cageSumInputEl.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                if (state.isDrawingMode) {
+                    confirmDrawMode();
+                } else {
+                    assignCageSum();
+                }
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (state.gameMode === 'nonogram') return;
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+            if (document.activeElement === cageSumInputEl) return;
+            if (state.isLoading || state.isSolvedView) return;
+
+            // In Draw Cage mode: digit keys directly fill Cage Sum, Enter confirms the cage
+            if (state.isDrawingMode) {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    confirmDrawMode();
+                    return;
+                }
+                if (state.drawingCells.length === 0) return;
+
+                if (e.key >= '0' && e.key <= '9') {
+                    e.preventDefault();
+                    const cur = cageSumInputEl.value.trim();
+                    let nextStr = '';
+                    if (cur === '' || cur.length >= 2) {
+                        nextStr = e.key === '0' ? '' : e.key;
+                    } else {
+                        nextStr = cur + e.key;
+                    }
+                    cageSumInputEl.value = nextStr;
+                    syncDrawingSumFromInput();
+                    if (nextStr !== '' && Number(nextStr) > 45) {
+                        showBanner('warning', 'Cage sum must be an integer between 1 and 45.');
+                    }
+                    return;
+                }
+                if (e.key === 'Backspace') {
+                    e.preventDefault();
+                    cageSumInputEl.value = cageSumInputEl.value.slice(0, -1);
+                    syncDrawingSumFromInput();
+                    return;
+                }
+                if (e.key === 'Delete') {
+                    e.preventDefault();
+                    cageSumInputEl.value = '';
+                    syncDrawingSumFromInput();
+                    return;
+                }
+                return;
+            }
+
+            if (!state.selectedCell) return;
+
+            if (e.key >= '1' && e.key <= '9') {
+                setDigitOnSelectedCell(Number(e.key));
+            } else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
+                setDigitOnSelectedCell(0);
+            } else if (e.key === 'ArrowUp' && state.selectedCell.r > 0) {
+                e.preventDefault();
+                state.selectedCell = { r: state.selectedCell.r - 1, c: state.selectedCell.c };
+                state.selectedCageId = null;
+                renderAll();
+            } else if (e.key === 'ArrowDown' && state.selectedCell.r < 8) {
+                e.preventDefault();
+                state.selectedCell = { r: state.selectedCell.r + 1, c: state.selectedCell.c };
+                state.selectedCageId = null;
+                renderAll();
+            } else if (e.key === 'ArrowLeft' && state.selectedCell.c > 0) {
+                e.preventDefault();
+                state.selectedCell = { r: state.selectedCell.r, c: state.selectedCell.c - 1 };
+                state.selectedCageId = null;
+                renderAll();
+            } else if (e.key === 'ArrowRight' && state.selectedCell.c < 8) {
+                e.preventDefault();
+                state.selectedCell = { r: state.selectedCell.r, c: state.selectedCell.c + 1 };
+                state.selectedCageId = null;
+                renderAll();
+            }
+        });
+
+        // Upload via file input, full-page drag & drop, and Ctrl+V paste
+        uploadInputEl.addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (file) handleImageFile(file);
+        });
+
+        let dragDepth = 0;
+        document.addEventListener('dragenter', (e) => {
+            e.preventDefault();
+            dragDepth++;
+            dropzoneLabelEl.classList.add('border-indigo-500', 'bg-indigo-50/70');
+        });
+
+        document.addEventListener('dragover', (e) => {
+            e.preventDefault();
+        });
+
+        document.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            dragDepth = Math.max(0, dragDepth - 1);
+            if (dragDepth === 0) {
+                dropzoneLabelEl.classList.remove('border-indigo-500', 'bg-indigo-50/70');
+            }
+        });
+
+        document.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dragDepth = 0;
+            dropzoneLabelEl.classList.remove('border-indigo-500', 'bg-indigo-50/70');
+            const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+            if (file) handleImageFile(file);
+        });
+
+        document.addEventListener('paste', (e) => {
+            const items = e.clipboardData && e.clipboardData.items;
+            if (!items) return;
+            for (const item of items) {
+                if (item.type.startsWith('image/')) {
+                    const file = item.getAsFile();
+                    if (file) {
+                        handleImageFile(file);
+                        break;
+                    }
+                }
+            }
+        });
+
+        // Khởi chạy ban đầu
+        initBoardDOM();
+        renderAll();
+        buildNonogramBoardDOM();
+        renderNonogramResultPanel();
+    </script>
+</body>
+</html>

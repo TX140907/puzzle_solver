@@ -1,0 +1,18 @@
+# Python bytecode & environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.idea/
+.vscode/
+
+# Downloaded datasets & training cache (rebuild via training/prepare_dataset.py)
+dataset_cache/
+
+# Generated debug outputs
+debug_output/
+
+# Logs & temporary files
+*.log
+*.tmp
