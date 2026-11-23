@@ -190,7 +190,8 @@ def solve_puzzle(
 
     solver_dir = os.path.dirname(os.path.abspath(__file__))
     cpp_path = os.path.join(solver_dir, "killer_sudoku_solver.cpp")
-    exe_path = os.path.join(solver_dir, "killer_sudoku_solver.exe")
+    exe_name = "killer_sudoku_solver.exe" if os.name == "nt" else "killer_sudoku_solver"
+    exe_path = os.path.join(solver_dir, exe_name)
 
     if not os.path.exists(exe_path) and os.path.exists(cpp_path) and shutil.which("g++") is not None:
         subprocess.run(
@@ -211,16 +212,16 @@ def solve_puzzle(
             )
         except subprocess.TimeoutExpired:
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
-            return None, "C++ (killer_sudoku_solver.exe) [timeout]", elapsed_ms
+            return None, f"C++ ({exe_name}) [timeout]", elapsed_ms
 
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         out = proc.stdout.strip()
         if proc.returncode == 0 and "NO_SOLUTION" not in out:
             rows = [[int(x) for x in line.split()] for line in out.splitlines() if line.strip()]
             if len(rows) == 9 and all(len(r) == 9 and all(1 <= v <= 9 for v in r) for r in rows):
-                return np.array(rows, dtype=np.int32), "C++ (killer_sudoku_solver.exe)", elapsed_ms
+                return np.array(rows, dtype=np.int32), f"C++ ({exe_name})", elapsed_ms
         if "NO_SOLUTION" in out:
-            return None, "C++ (killer_sudoku_solver.exe)", elapsed_ms
+            return None, f"C++ ({exe_name})", elapsed_ms
 
     solution = solve_killer_sudoku_bitmask_py(given_grid, cages)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0

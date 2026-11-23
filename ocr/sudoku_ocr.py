@@ -9,7 +9,11 @@ PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PACKAGE_DIR not in sys.path:
     sys.path.insert(0, PACKAGE_DIR)
 
-from ocr.features import TrainedDigitClassifier, extract_cell_digit_crop
+from ocr.features import (
+    TrainedDigitClassifier,
+    build_digit_template_bank,
+    extract_cell_digit_crop,
+)
 
 
 class KillerSudokuOCR:
@@ -26,58 +30,27 @@ class KillerSudokuOCR:
         )
 
     def _build_template_bank(self) -> None:
-        font_names = [
-            "arial.ttf",
-            "arialbd.ttf",
-            "segoeui.ttf",
-            "segoeuib.ttf",
-            "calibri.ttf",
-            "calibrib.ttf",
-            "tahoma.ttf",
-            "tahomabd.ttf",
-            "verdana.ttf",
-            "verdanab.ttf",
-            "trebuc.ttf",
-        ]
-        fonts_dir = "C:/Windows/Fonts"
-        for fn in font_names:
-            fp = os.path.join(fonts_dir, fn)
-            if not os.path.exists(fp):
-                continue
-            for sz in [16, 20, 24, 32, 48]:
-                try:
-                    font = ImageFont.truetype(fp, sz)
-                except OSError:
-                    continue
-                for d in range(10):
-                    im = Image.new("L", (80, 80), 0)
-                    draw = ImageDraw.Draw(im)
-                    draw.text((12, 10), str(d), fill=255, font=font)
-                    arr = np.array(im)
-                    for thr in [80, 130, 170]:
-                        _, th = cv2.threshold(arr, thr, 255, cv2.THRESH_BINARY)
-                        ys, xs = np.where(th > 0)
-                        if len(xs) > 0:
-                            crop = th[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
-                            norm = cv2.resize(crop, (20, 28), interpolation=cv2.INTER_AREA)
-                            self.templates[d].append(norm.astype(np.float32) / 255.0)
+        self.templates = build_digit_template_bank()
 
-    def classify_digit(self, crop_bin: np.ndarray, allow_zero: bool = True, use_neural: bool = True) -> int:
+    def classify_digit_with_info(
+        self, crop_bin: np.ndarray, allow_zero: bool = True, use_neural: bool = True
+    ) -> Tuple[int, float, float]:
+        """Classify a single binary digit crop and return (digit, best_score, margin)."""
         ys, xs = np.where(crop_bin > 0)
         if len(xs) == 0:
-            return 1
+            return 1, 0.0, 0.0
         crop = crop_bin[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
         h, w = crop.shape
 
         # Chữ số '1' không chân rất hẹp
         if w / float(h) < 0.42:
-            return 1
+            return 1, 0.94, 0.35
 
         # Chữ số '1' có gạch chân ngang (serif): phần thân giữa (28%..78% chiều cao) chỉ là 1 cột dọc hẹp
         mid = crop[int(h * 0.28) : int(h * 0.78), :]
         _, m_xs = np.where(mid > 0)
         if len(m_xs) > 0 and (np.ptp(m_xs) + 1) / float(h) < 0.25:
-            return 1
+            return 1, 0.94, 0.35
 
         # Serif '7' (nhánh ngang trên đầy, chân dưới hẹp lệch tâm, góc giữa-trái trống) khi chưa nạp model neural
         if not allow_zero and h >= 22 and w / float(h) >= 0.48:
@@ -95,7 +68,7 @@ class KillerSudokuOCR:
                     and float(np.mean(top > 0)) >= 0.50
                     and float(np.mean(mid_left > 0)) <= 0.08
                 ):
-                    return 7
+                    return 7, 0.90, 0.25
 
         norm = cv2.resize(crop, (20, 28), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
         digits = list(range(10) if allow_zero else range(1, 10))
@@ -118,8 +91,13 @@ class KillerSudokuOCR:
                 for d in digits:
                     digit_scores[d] = w_ml * proba_map[d] + (1.0 - w_ml) * digit_scores[d]
 
-        best_d = max(digits, key=lambda d: digit_scores[d])
-        return best_d
+        ranked = sorted(digit_scores.items(), key=lambda kv: kv[1], reverse=True)
+        best_d, best_s = ranked[0]
+        ru_s = ranked[1][1] if len(ranked) > 1 else 0.0
+        return int(best_d), float(best_s), float(best_s - ru_s)
+
+    def classify_digit(self, crop_bin: np.ndarray, allow_zero: bool = True, use_neural: bool = True) -> int:
+        return self.classify_digit_with_info(crop_bin, allow_zero=allow_zero, use_neural=use_neural)[0]
 
     def _read_single_cage_sum(self, cell_gray: np.ndarray, thr_ratio: float = 0.62) -> int:
         """
@@ -206,18 +184,33 @@ class KillerSudokuOCR:
 
         return cages, sum(best_sums)
 
-    def read_given_digits(self, cells_9x9: np.ndarray) -> np.ndarray:
+    def read_given_digits_with_uncertainty(
+        self, cells_9x9: np.ndarray
+    ) -> Tuple[np.ndarray, List[List[int]], List[Tuple[float, int, int]]]:
         """
-        Đọc các chữ số lớn đã điền sẵn (Given digits) ở vùng tâm của 81 ô.
-        Hỗ trợ cả ảnh màn hình sắc nét lẫn ảnh chụp giấy/sách báo mờ hoặc chiếu sáng không đều.
-        Trả về ma trận (9, 9) chứa các số 0..9 (0 là ô trống).
+        Đọc các chữ số điền sẵn (Given digits) kèm danh sách các ô có độ tin cậy OCR thấp.
+        Trả về (grid, uncertain_cells [[r, c], ...], scored_cells [(margin, r, c), ...]).
         """
         grid = np.zeros((9, 9), dtype=np.int32)
+        uncertain_cells: List[List[int]] = []
+        scored_cells: List[Tuple[float, int, int]] = []
         for r in range(9):
             for c in range(9):
                 cell_img = cells_9x9[r, c]
                 cell_gray = cv2.cvtColor(cell_img, cv2.COLOR_BGR2GRAY) if len(cell_img.shape) == 3 else cell_img
                 crop = extract_cell_digit_crop(cell_gray)
                 if crop is not None:
-                    grid[r, c] = self.classify_digit(crop, allow_zero=False)
-        return grid
+                    d, score, margin = self.classify_digit_with_info(crop, allow_zero=False, use_neural=True)
+                    grid[r, c] = d
+                    scored_cells.append((margin, r, c))
+                    if score < 0.66 or margin < 0.055:
+                        uncertain_cells.append([int(r), int(c)])
+        return grid, uncertain_cells, sorted(scored_cells, key=lambda x: x[0])
+
+    def read_given_digits(self, cells_9x9: np.ndarray) -> np.ndarray:
+        """
+        Đọc các chữ số lớn đã điền sẵn (Given digits) ở vùng tâm của 81 ô.
+        Hỗ trợ cả ảnh màn hình sắc nét lẫn ảnh chụp giấy/sách báo mờ hoặc chiếu sáng không đều.
+        Trả về ma trận (9, 9) chứa các số 0..9 (0 là ô trống).
+        """
+        return self.read_given_digits_with_uncertainty(cells_9x9)[0]

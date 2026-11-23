@@ -2,6 +2,7 @@ import base64
 import binascii
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -22,6 +23,7 @@ if BASE_DIR not in sys.path:
 from vision.sudoku_board import extract_killer_sudoku_board
 from vision.cage_detector import detect_cages
 from ocr.sudoku_ocr import KillerSudokuOCR
+from ocr.layout_detector import get_layout_detector
 from ocr.nonogram_ocr import NonogramOCR
 from solvers.killer_sudoku_solver import solve_puzzle
 
@@ -44,8 +46,66 @@ Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
 OCR_ENGINE = KillerSudokuOCR()
 NONOGRAM_OCR = NonogramOCR()
-NONOGRAM_SOLVER_EXE = os.path.join(BASE_DIR, "solvers", "nonogram_solver.exe")
+NONOGRAM_SOLVER_EXE = os.path.join(
+    BASE_DIR, "solvers", "nonogram_solver.exe" if os.name == "nt" else "nonogram_solver"
+)
 OCR_LOCK = threading.Lock()
+ALLOWED_HOSTS_ENV = {
+    h.strip().lower() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()
+}
+CORS_ORIGINS_ENV = {
+    o.strip().rstrip("/").lower() for o in os.environ.get("CORS_ORIGINS", "").split(",") if o.strip()
+}
+_HOST_HEADER_RE = re.compile(r"^[a-z0-9.-]+(?::\d{1,5})?$")
+
+RATE_LIMIT_LOCK = threading.Lock()
+RATE_LIMIT_HISTORY: Dict[str, List[float]] = {}
+RATE_LIMIT_WINDOW_SEC = 60.0
+RATE_LIMIT_MAX_POSTS = 45
+_LAST_CLEANUP_TIME = 0.0
+_CLEANUP_LOCK = threading.Lock()
+
+
+def cleanup_stale_debug_files(max_age_sec: float = 600.0) -> None:
+    """Remove leftover temporary upload/solver files older than max_age_sec from DEBUG_DIR."""
+    global _LAST_CLEANUP_TIME
+    now = time.time()
+    with _CLEANUP_LOCK:
+        if now - _LAST_CLEANUP_TIME < 60.0:
+            return
+        _LAST_CLEANUP_TIME = now
+
+    prefixes = ("_upload_", "_manual_", "_nono_")
+    try:
+        entries = os.listdir(DEBUG_DIR)
+    except OSError:
+        return
+    for name in entries:
+        if not name.startswith(prefixes):
+            continue
+        p = os.path.join(DEBUG_DIR, name)
+        try:
+            if os.path.isfile(p) and (now - os.path.getmtime(p) > max_age_sec):
+                os.remove(p)
+        except OSError:
+            pass
+
+
+def check_rate_limit(client_ip: str) -> bool:
+    """Sliding-window POST request limiter per client IP."""
+    now = time.time()
+    cutoff = now - RATE_LIMIT_WINDOW_SEC
+    with RATE_LIMIT_LOCK:
+        hist = [ts for ts in RATE_LIMIT_HISTORY.get(client_ip, []) if ts >= cutoff]
+        if len(hist) >= RATE_LIMIT_MAX_POSTS:
+            RATE_LIMIT_HISTORY[client_ip] = hist
+            return False
+        hist.append(now)
+        RATE_LIMIT_HISTORY[client_ip] = hist
+        return True
+
+
+cleanup_stale_debug_files()
 
 
 def validate_nonogram_clues(
@@ -270,10 +330,75 @@ def validate_manual_puzzle(
     return None
 
 
-class KillerSudokuHandler(BaseHTTPRequestHandler):
-    """HTTP handler phục vụ giao diện web và API giải Sudoku/Killer Sudoku."""
+def find_conflicting_cells(
+    given_grid: np.ndarray, cages: List[Dict[str, Any]]
+) -> List[List[int]]:
+    """Return sorted unique [r, c] coordinates of given digits that violate Sudoku or cage uniqueness."""
+    conflicts: set = set()
+    groups: List[List[Tuple[int, int]]] = []
+    for r in range(9):
+        groups.append([(r, c) for c in range(9)])
+    for c in range(9):
+        groups.append([(r, c) for r in range(9)])
+    for br in range(3):
+        for bc in range(3):
+            groups.append([(r, c) for r in range(br * 3, br * 3 + 3) for c in range(bc * 3, bc * 3 + 3)])
+    for cage in cages:
+        cells = cage.get("cells", [])
+        if cells:
+            groups.append([(int(r), int(c)) for r, c in cells])
 
-    server_version = "SudokuSolver"
+    for grp in groups:
+        by_val: Dict[int, List[Tuple[int, int]]] = {}
+        for r, c in grp:
+            val = int(given_grid[r, c])
+            if val > 0:
+                by_val.setdefault(val, []).append((r, c))
+        for coords in by_val.values():
+            if len(coords) > 1:
+                conflicts.update(coords)
+
+    return [[int(r), int(c)] for r, c in sorted(conflicts)]
+
+
+def _detect_nonogram_fallback(tmp_img_path: str) -> bool:
+    """Return True if the uploaded image appears to contain a valid Nonogram grid."""
+    try:
+        with OCR_LOCK:
+            res = NONOGRAM_OCR.extract_clues(tmp_img_path)
+        return bool(res.get("success"))
+    except Exception:
+        return False
+
+
+def _detect_sudoku_fallback(tmp_img_path: str) -> Optional[str]:
+    """Return 'killer' or 'classic' if an uploaded image contains a Sudoku grid, else None."""
+    try:
+        board_color, cells_9x9, _, _ = extract_killer_sudoku_board(tmp_img_path, board_size=900)
+        if board_color is None or cells_9x9 is None:
+            return None
+        _, cages = detect_cages(board_color)
+        max_cage_size = max((len(c["cells"]) for c in cages), default=0)
+        with OCR_LOCK:
+            given_grid = OCR_ENGINE.read_given_digits(cells_9x9)
+            num_givens = int(np.sum(given_grid > 0))
+            if len(cages) >= 9 and max_cage_size <= 9 and num_givens < 15:
+                _, total_sum = OCR_ENGINE.read_all_cage_sums(cells_9x9, cages)
+                if total_sum >= 200:
+                    return "killer"
+        if num_givens >= 10:
+            return "classic"
+        if len(cages) >= 9 and max_cage_size <= 9:
+            return "killer"
+    except Exception:
+        return None
+    return None
+
+
+class KillerSudokuHandler(BaseHTTPRequestHandler):
+    """HTTP handler phục vụ giao diện web và API giải Sudoku/Killer Sudoku & Nonogram."""
+
+    server_version = "PuzzleSolver"
     sys_version = ""
 
     def setup(self) -> None:
@@ -288,7 +413,8 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "same-origin")
-        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        corp = "cross-origin" if (not is_html and self._resolve_cors_origin()) else "same-origin"
+        self.send_header("Cross-Origin-Resource-Policy", corp)
         if is_html:
             csp = (
                 "default-src 'self'; "
@@ -306,49 +432,102 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             csp = "default-src 'none'; frame-ancestors 'none'"
         self.send_header("Content-Security-Policy", csp)
 
+    def _resolve_cors_origin(self) -> Optional[str]:
+        if not CORS_ORIGINS_ENV:
+            return None
+        origin = (self.headers.get("Origin") or "").strip().rstrip("/")
+        if not origin:
+            return None
+        if "*" in CORS_ORIGINS_ENV:
+            return "*"
+        if origin.lower() in CORS_ORIGINS_ENV:
+            return origin
+        return None
+
+    def _send_cors_headers(self) -> None:
+        allow_origin = self._resolve_cors_origin()
+        if not allow_origin:
+            return
+        self.send_header("Access-Control-Allow-Origin", allow_origin)
+        if allow_origin != "*":
+            self.send_header("Vary", "Origin")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Max-Age", "86400")
+
     def _send_json(self, status_code: int, payload: Dict[str, Any]) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status_code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self._send_cors_headers()
         self._send_security_headers(is_html=False)
         self.end_headers()
         self.wfile.write(body)
 
+    def _get_client_ip(self) -> str:
+        peer_ip = self.client_address[0]
+        xff = (self.headers.get("X-Forwarded-For") or "").strip()
+        if xff and (
+            peer_ip in ("127.0.0.1", "::1")
+            or peer_ip.startswith(("10.", "192.168.", "172."))
+        ):
+            first_ip = xff.split(",")[0].strip()
+            if first_ip:
+                return first_ip
+        return peer_ip
+
     def _validate_host_header(self) -> bool:
-        """Chống DNS Rebinding: chỉ chấp nhận Host là localhost hoặc 127.0.0.1 đúng cổng server."""
+        """Chống DNS Rebinding: khóa localhost khi chạy local, hoặc cho phép domain hợp lệ/ALLOWED_HOSTS khi deploy."""
         host = (self.headers.get("Host") or "").strip().lower()
-        if not host:
+        if not host or not _HOST_HEADER_RE.match(host):
             return False
-        server_port = self.server.server_address[1]
-        allowed_hosts = {
-            f"127.0.0.1:{server_port}",
-            f"localhost:{server_port}",
-            "127.0.0.1",
-            "localhost",
-        }
-        return host in allowed_hosts
+        host_only = host.split(":", 1)[0]
+        if ALLOWED_HOSTS_ENV:
+            return host in ALLOWED_HOSTS_ENV or host_only in ALLOWED_HOSTS_ENV
+        bind_ip = str(self.server.server_address[0])
+        if bind_ip in ("127.0.0.1", "localhost", "::1"):
+            server_port = self.server.server_address[1]
+            return host in {
+                f"127.0.0.1:{server_port}",
+                f"localhost:{server_port}",
+                "127.0.0.1",
+                "localhost",
+            }
+        return True
 
     def _validate_same_origin(self) -> bool:
-        """Chống CSRF từ trang web khác gọi POST API về localhost."""
-        origin = (self.headers.get("Origin") or "").strip().lower()
-        if origin:
-            parsed = urlparse(origin)
+        """Chống CSRF: Origin/Referer phải khớp Host của server."""
+        req_host = (self.headers.get("Host") or "").strip().lower().split(":", 1)[0]
+        bind_ip = str(self.server.server_address[0])
+        server_port = self.server.server_address[1]
+
+        def _origin_matches(raw_url: str) -> bool:
+            parsed = urlparse(raw_url)
             if parsed.scheme not in ("http", "https"):
                 return False
+            origin_norm = f"{parsed.scheme}://{parsed.netloc}".lower()
+            if "*" in CORS_ORIGINS_ENV or origin_norm in CORS_ORIGINS_ENV:
+                return True
             hostname = (parsed.hostname or "").lower()
-            server_port = self.server.server_address[1]
-            port = parsed.port or (443 if parsed.scheme == "https" else 80)
-            return hostname in ("127.0.0.1", "localhost") and port == server_port
+            if not hostname:
+                return False
+            if ALLOWED_HOSTS_ENV:
+                if hostname not in ALLOWED_HOSTS_ENV and (parsed.netloc or "").lower() not in ALLOWED_HOSTS_ENV:
+                    return False
+            elif bind_ip in ("127.0.0.1", "localhost", "::1"):
+                port = parsed.port or (443 if parsed.scheme == "https" else 80)
+                return hostname in ("127.0.0.1", "localhost") and port == server_port
+            return hostname == req_host or hostname in ("127.0.0.1", "localhost")
+
+        origin = (self.headers.get("Origin") or "").strip().lower()
+        if origin:
+            return _origin_matches(origin)
 
         referer = (self.headers.get("Referer") or "").strip().lower()
         if referer:
-            parsed = urlparse(referer)
-            hostname = (parsed.hostname or "").lower()
-            server_port = self.server.server_address[1]
-            port = parsed.port or (443 if parsed.scheme == "https" else 80)
-            return hostname in ("127.0.0.1", "localhost") and port == server_port
+            return _origin_matches(referer)
 
         return True
 
@@ -406,17 +585,41 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/health":
-            self._send_json(200, {"status": "ok"})
+            self._send_json(
+                200,
+                {
+                    "status": "ok",
+                    "models": {
+                        "layout": bool(get_layout_detector().available),
+                        "cnn": bool(NONOGRAM_OCR.cnn_clf and NONOGRAM_OCR.cnn_clf.available),
+                        "mlp": bool(NONOGRAM_OCR._has_nonogram_model),
+                    },
+                },
+            )
             return
 
         self._send_json(404, {"success": False, "error": "Not found."})
 
+    def do_OPTIONS(self) -> None:
+        if not self._validate_host_header():
+            self._send_json(403, {"success": False, "error": "Forbidden host."})
+            return
+        self.send_response(204)
+        self.send_header("Content-Length", "0")
+        self._send_cors_headers()
+        self._send_security_headers(is_html=False)
+        self.end_headers()
+
     def do_POST(self) -> None:
+        cleanup_stale_debug_files()
         if not self._validate_host_header():
             self._send_json(403, {"success": False, "error": "Forbidden host."})
             return
         if not self._validate_same_origin():
             self._send_json(403, {"success": False, "error": "Cross-origin requests are not allowed."})
+            return
+        if not check_rate_limit(self._get_client_ip()):
+            self._send_json(429, {"success": False, "error": "Too many requests. Please wait a moment and try again."})
             return
 
         path = self.path.split("?")[0]
@@ -482,11 +685,25 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             mode = str(data.get("mode", "killer")).lower()
             if mode not in ("killer", "classic"):
                 mode = "killer"
+            extract_only = bool(data.get("extract_only", False))
 
             self._decode_and_save_image(data, tmp_img_path)
 
             board_color, cells_9x9, _, _ = extract_killer_sudoku_board(tmp_img_path, board_size=900)
             if board_color is None or cells_9x9 is None:
+                if _detect_nonogram_fallback(tmp_img_path):
+                    self._send_json(
+                        400,
+                        {
+                            "success": False,
+                            "suggested_mode": "nonogram",
+                            "error": (
+                                "This image looks like a Nonogram puzzle rather than a 9x9 Sudoku board. "
+                                "Click the button below to switch to Nonogram mode and solve it!"
+                            ),
+                        },
+                    )
+                    return
                 self._send_json(
                     400,
                     {
@@ -496,9 +713,20 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                 )
                 return
 
+            def _merge_coords(*lists: List[List[int]]) -> List[List[int]]:
+                seen = set()
+                merged: List[List[int]] = []
+                for lst in lists:
+                    for item in lst:
+                        key = (int(item[0]), int(item[1]))
+                        if key not in seen:
+                            seen.add(key)
+                            merged.append([key[0], key[1]])
+                return sorted(merged)
+
             if mode == "classic":
                 with OCR_LOCK:
-                    given_grid = OCR_ENGINE.read_given_digits(cells_9x9)
+                    given_grid, uncertain_cells, scored_cells = OCR_ENGINE.read_given_digits_with_uncertainty(cells_9x9)
 
                 num_givens = int(np.sum(given_grid > 0))
                 if num_givens < 10:
@@ -509,9 +737,23 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                             400,
                             {
                                 "success": False,
+                                "suggested_mode": "killer",
                                 "error": (
                                     "This looks like a Killer Sudoku board (with dashed cages and few or no given digits). "
-                                    "Switch to Killer Sudoku mode in the top bar!"
+                                    "Switch to Killer Sudoku mode!"
+                                ),
+                            },
+                        )
+                        return
+                    if _detect_nonogram_fallback(tmp_img_path):
+                        self._send_json(
+                            400,
+                            {
+                                "success": False,
+                                "suggested_mode": "nonogram",
+                                "error": (
+                                    "This image looks like a Nonogram puzzle rather than Classic Sudoku. "
+                                    "Switch to Nonogram mode!"
                                 ),
                             },
                         )
@@ -529,13 +771,42 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                     return
 
                 err_msg = validate_manual_puzzle(given_grid, [])
+                if extract_only:
+                    merged_uncertain = _merge_coords(
+                        uncertain_cells,
+                        find_conflicting_cells(given_grid, []) if err_msg else [],
+                    )
+                    warn_msg = (
+                        f"Detected digits contain a conflict ({err_msg}). Review the yellow-highlighted cells on the board."
+                        if err_msg
+                        else None
+                    )
+                    self._send_json(
+                        200,
+                        {
+                            "success": True,
+                            "extracted_only": True,
+                            "mode": "classic",
+                            "given_grid": given_grid.astype(int).tolist(),
+                            "uncertain_cells": merged_uncertain,
+                            "solution_grid": None,
+                            "cages": [],
+                            "num_givens": num_givens,
+                            "warning": warn_msg,
+                        },
+                    )
+                    return
+
                 if err_msg:
+                    conflicting_cells = find_conflicting_cells(given_grid, [])
+                    merged_uncertain = _merge_coords(uncertain_cells, conflicting_cells)
                     self._send_json(
                         400,
                         {
                             "success": False,
-                            "error": f"Detected digits contain a conflict ({err_msg}). Try a clearer image or fix the digits directly on the board.",
+                            "error": f"Detected digits contain a conflict ({err_msg}). Review the yellow-highlighted cells on the board and fix them directly.",
                             "given_grid": given_grid.astype(int).tolist(),
+                            "uncertain_cells": merged_uncertain,
                             "cages": [],
                         },
                     )
@@ -543,6 +814,8 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
 
                 solution, engine_name, solve_ms = solve_puzzle(given_grid, [], tmp_txt_path)
                 if solution is None:
+                    if not uncertain_cells and scored_cells:
+                        uncertain_cells = [[int(r), int(c)] for _, r, c in scored_cells[:2]]
                     self._send_json(
                         200,
                         {
@@ -550,9 +823,10 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                             "mode": "classic",
                             "error": (
                                 f"Detected {num_givens} given digits, but the puzzle has no valid solution. "
-                                "Please check and edit any misread digits on the board."
+                                "Please check the yellow-highlighted candidate cells and edit any misread digits on the board."
                             ),
                             "given_grid": given_grid.astype(int).tolist(),
+                            "uncertain_cells": uncertain_cells,
                             "solution_grid": None,
                             "cages": [],
                             "num_givens": num_givens,
@@ -568,6 +842,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                         "success": True,
                         "mode": "classic",
                         "given_grid": given_grid.astype(int).tolist(),
+                        "uncertain_cells": uncertain_cells,
                         "solution_grid": solution.astype(int).tolist(),
                         "cages": [],
                         "num_givens": num_givens,
@@ -580,6 +855,34 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             _, cages = detect_cages(board_color)
             max_cage_size = max((len(c["cells"]) for c in cages), default=0)
             if len(cages) < 9 or max_cage_size > 9:
+                with OCR_LOCK:
+                    given_grid_chk = OCR_ENGINE.read_given_digits(cells_9x9)
+                if int(np.sum(given_grid_chk > 0)) >= 15:
+                    self._send_json(
+                        400,
+                        {
+                            "success": False,
+                            "suggested_mode": "classic",
+                            "error": (
+                                "This looks like a Classic Sudoku board without dashed cages. "
+                                "Click below to switch to Classic Sudoku mode and solve it!"
+                            ),
+                        },
+                    )
+                    return
+                if _detect_nonogram_fallback(tmp_img_path):
+                    self._send_json(
+                        400,
+                        {
+                            "success": False,
+                            "suggested_mode": "nonogram",
+                            "error": (
+                                "This looks like a Nonogram puzzle rather than Killer Sudoku. "
+                                "Click below to switch to Nonogram mode and solve it!"
+                            ),
+                        },
+                    )
+                    return
                 self._send_json(
                     400,
                     {
@@ -594,20 +897,22 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
 
             with OCR_LOCK:
                 cages, total_cage_sum = OCR_ENGINE.read_all_cage_sums(cells_9x9, cages)
-                given_grid = OCR_ENGINE.read_given_digits(cells_9x9)
+                given_grid, uncertain_cells, _ = OCR_ENGINE.read_given_digits_with_uncertainty(cells_9x9)
 
             invalid_sum_cages = sum(1 for c in cages if not (1 <= int(c.get("sum") or 0) <= 45))
             if invalid_sum_cages > 3 or total_cage_sum < 200:
-                self._send_json(
-                    400,
-                    {
-                        "success": False,
-                        "error": "Could not read the cage sum clues cleanly. Please ensure this is a sharp Killer Sudoku screenshot.",
-                    },
-                )
+                payload_err: Dict[str, Any] = {
+                    "success": False,
+                    "error": "Could not read the cage sum clues cleanly. Please ensure this is a sharp Killer Sudoku screenshot.",
+                }
+                if int(np.sum(given_grid > 0)) >= 15:
+                    payload_err["suggested_mode"] = "classic"
+                    payload_err["error"] = (
+                        "Could not read dashed cage sums, and this board has many given digits like a Classic Sudoku. "
+                        "Click below to switch to Classic Sudoku mode and solve it!"
+                    )
+                self._send_json(400, payload_err)
                 return
-
-            solution, engine_name, solve_ms = solve_puzzle(given_grid, cages, tmp_txt_path)
 
             cages_payload = [
                 {
@@ -619,7 +924,48 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                 for c in cages
             ]
 
+            if extract_only:
+                bad_cage_heads = [
+                    [int(c["head"][0]), int(c["head"][1])]
+                    for c in cages
+                    if not (1 <= int(c.get("sum") or 0) <= 45)
+                ]
+                conflicting_cells = find_conflicting_cells(given_grid, cages)
+                merged_uncertain = _merge_coords(uncertain_cells, bad_cage_heads, conflicting_cells)
+                warn_msg = None
+                if total_cage_sum != 405:
+                    warn_msg = (
+                        f"Detected {len(cages)} cages, total sum was {total_cage_sum}/405 "
+                        f"(off by {total_cage_sum - 405:+d}). Inspect or edit cage sums before solving."
+                    )
+                elif conflicting_cells:
+                    warn_msg = "Detected possible digit/cage conflicts (highlighted in yellow). Please review before solving."
+                self._send_json(
+                    200,
+                    {
+                        "success": True,
+                        "extracted_only": True,
+                        "mode": "killer",
+                        "given_grid": given_grid.astype(int).tolist(),
+                        "uncertain_cells": merged_uncertain,
+                        "solution_grid": None,
+                        "cages": cages_payload,
+                        "total_cage_sum": int(total_cage_sum),
+                        "warning": warn_msg,
+                    },
+                )
+                return
+
+            solution, engine_name, solve_ms = solve_puzzle(given_grid, cages, tmp_txt_path)
+
             if solution is None:
+                bad_cage_heads = [
+                    [int(c["head"][0]), int(c["head"][1])]
+                    for c in cages
+                    if not (1 <= int(c.get("sum") or 0) <= 45)
+                ]
+                conflicting_cells = find_conflicting_cells(given_grid, cages)
+                uncertain_cells = _merge_coords(uncertain_cells, bad_cage_heads, conflicting_cells)
                 if total_cage_sum != 405:
                     err_msg = (
                         f"Detected {len(cages)} cages, but the sum of clues was {total_cage_sum}/405 "
@@ -638,6 +984,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                         "mode": "killer",
                         "error": err_msg,
                         "given_grid": given_grid.astype(int).tolist(),
+                        "uncertain_cells": uncertain_cells,
                         "solution_grid": None,
                         "cages": cages_payload,
                         "total_cage_sum": int(total_cage_sum),
@@ -653,6 +1000,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                     "success": True,
                     "mode": "killer",
                     "given_grid": given_grid.astype(int).tolist(),
+                    "uncertain_cells": uncertain_cells,
                     "solution_grid": solution.astype(int).tolist(),
                     "cages": cages_payload,
                     "total_cage_sum": int(total_cage_sum),
@@ -799,12 +1147,28 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
 
         try:
             data = self._read_json_body(MAX_IMAGE_BODY_BYTES)
+            extract_only = bool(data.get("extract_only", False))
             self._decode_and_save_image(data, tmp_img_path)
 
             with OCR_LOCK:
                 ocr_res = NONOGRAM_OCR.extract_clues(tmp_img_path)
 
             if not ocr_res.get("success"):
+                alt_mode = _detect_sudoku_fallback(tmp_img_path)
+                if alt_mode in ("killer", "classic"):
+                    label = "Killer Sudoku" if alt_mode == "killer" else "Classic Sudoku"
+                    self._send_json(
+                        400,
+                        {
+                            "success": False,
+                            "suggested_mode": alt_mode,
+                            "error": (
+                                f"This image looks like a {label} board rather than a Nonogram. "
+                                f"Click below to switch to {label} mode and solve it!"
+                            ),
+                        },
+                    )
+                    return
                 self._send_json(
                     400,
                     {"success": False, "error": ocr_res.get("error", "Could not detect a Nonogram puzzle in this image.")},
@@ -820,7 +1184,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                 validate_nonogram_clues(rows, cols, ocr_res["row_clues"], ocr_res["col_clues"])
             )
 
-            can_auto_solve = is_valid and len(uncertain_rows) == 0 and len(uncertain_cols) == 0
+            can_auto_solve = (not extract_only) and is_valid and len(uncertain_rows) == 0 and len(uncertain_cols) == 0
             if can_auto_solve:
                 solution_grid, steps, solve_ms = solve_nonogram_puzzle(
                     rows, cols, norm_rows, norm_cols, tmp_txt_path
@@ -879,13 +1243,14 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             warning_msg = (
                 "Needs manual review before solving: " + "; ".join(reasons) + "."
                 if reasons
-                else "Please review the highlighted clues and click Solve Puzzle."
+                else None
             )
 
             self._send_json(
                 200,
                 {
                     "success": True,
+                    "extracted_only": extract_only,
                     "auto_solved": False,
                     "rows": rows,
                     "cols": cols,
@@ -993,31 +1358,37 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
 
 
 class StrictHTTPServer(ThreadingHTTPServer):
-    """Ngăn bind trùng cổng trên Windows để tránh tranh chấp với tiến trình server cũ."""
+    """HTTP server đa luồng; tránh bind trùng cổng khi chạy local trên Windows và cho phép reuse khi deploy container."""
 
-    allow_reuse_address = False
+    allow_reuse_address = os.name != "nt"
 
     def server_bind(self) -> None:
-        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+        if os.name == "nt" and self.server_address[0] in ("127.0.0.1", "localhost") and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
         super().server_bind()
 
 
 def start_server(preferred_ports: Tuple[int, ...] = (8000, 8080, 5000, 8888)) -> None:
+    bind_host = os.environ.get("HOST") or ("0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")
+    env_port = os.environ.get("PORT")
+    if env_port and env_port.isdigit():
+        preferred_ports = (int(env_port),)
+
     server: Optional[ThreadingHTTPServer] = None
     chosen_port = None
     for port in preferred_ports:
         try:
-            server = StrictHTTPServer(("127.0.0.1", port), KillerSudokuHandler)
+            server = StrictHTTPServer((bind_host, port), KillerSudokuHandler)
             chosen_port = port
             break
         except OSError:
             continue
 
     if server is None or chosen_port is None:
-        raise RuntimeError("No available HTTP port found (8000, 8080, 5000, 8888).")
+        raise RuntimeError(f"No available HTTP port found ({preferred_ports}).")
 
-    print(f"PuzzleSolver Web Server running at: http://127.0.0.1:{chosen_port}")
+    display_host = "127.0.0.1" if bind_host == "0.0.0.0" else bind_host
+    print(f"PuzzleSolver Web Server running at: http://{display_host}:{chosen_port} (bind={bind_host})")
     sys.stdout.flush()
     try:
         server.serve_forever()
@@ -1030,6 +1401,6 @@ def start_server(preferred_ports: Tuple[int, ...] = (8000, 8080, 5000, 8888)) ->
 if __name__ == "__main__":
     port_arg = int(sys.argv[1]) if len(sys.argv) > 1 else None
     if port_arg:
-        start_server((port_arg, 8000, 8080, 5000))
+        start_server((port_arg,))
     else:
         start_server()

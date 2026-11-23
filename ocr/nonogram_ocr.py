@@ -1,5 +1,7 @@
 import os
+import subprocess
 import sys
+import tempfile
 from typing import Any, Dict, List, Optional, Tuple
 import cv2
 import numpy as np
@@ -9,7 +11,82 @@ PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PACKAGE_DIR not in sys.path:
     sys.path.insert(0, PACKAGE_DIR)
 
-from ocr.features import TrainedDigitClassifier
+from ocr.digit_cnn import NonogramDigitCNN
+from ocr.features import (
+    DEFAULT_MODEL_PATH,
+    TrainedDigitClassifier,
+    build_digit_template_bank,
+)
+from ocr.layout_detector import get_layout_detector
+
+NONOGRAM_MODEL_PATH = os.path.join(os.path.dirname(DEFAULT_MODEL_PATH), "nonogram_digit_model.npz")
+NONOGRAM_SOLVER_BIN = os.path.join(
+    PACKAGE_DIR, "solvers", "nonogram_solver.exe" if os.name == "nt" else "nonogram_solver"
+)
+
+
+def _line_clues_fit(clues: List[int], line_len: int) -> bool:
+    """True iff all clue blocks + minimum 1-cell gaps fit within `line_len`."""
+    if not clues:
+        return True
+    return all(0 < v <= line_len for v in clues) and (sum(clues) + len(clues) - 1 <= line_len)
+
+
+def _can_solve_nonogram(
+    row_clues: List[List[int]],
+    col_clues: List[List[int]],
+    timeout_sec: float = 0.35,
+) -> Optional[bool]:
+    """
+    Verify puzzle solvability using the C++ nonogram solver binary.
+    Returns True if SOLVED, False if NO_SOLUTION / invalid capacity, or None if binary unavailable / timeout.
+    """
+    R, C = len(row_clues), len(col_clues)
+    if R == 0 or C == 0:
+        return False
+    if sum(sum(r) for r in row_clues) != sum(sum(c) for c in col_clues):
+        return False
+    if any(not _line_clues_fit(r, C) for r in row_clues):
+        return False
+    if any(not _line_clues_fit(c, R) for c in col_clues):
+        return False
+    if not os.path.isfile(NONOGRAM_SOLVER_BIN):
+        return None
+
+    lines = [f"{R} {C}"]
+    for r in row_clues:
+        clean = [int(x) for x in r if x > 0]
+        lines.append(f"{len(clean)} " + " ".join(map(str, clean)) if clean else "0")
+    for c in col_clues:
+        clean = [int(x) for x in c if x > 0]
+        lines.append(f"{len(clean)} " + " ".join(map(str, clean)) if clean else "0")
+
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as tf:
+            tf.write("\n".join(lines) + "\n")
+            tmp_path = tf.name
+        proc = subprocess.run(
+            [NONOGRAM_SOLVER_BIN, tmp_path],
+            capture_output=True,
+            text=True,
+            timeout=timeout_sec,
+            check=False,
+        )
+        first_line = next((ln.strip() for ln in proc.stdout.splitlines() if ln.strip()), "")
+        if first_line.startswith("SOLVED"):
+            return True
+        if proc.returncode != 0 or "NO_SOLUTION" in proc.stdout or "INVALID" in proc.stdout:
+            return False
+        return None
+    except Exception:
+        return None
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
 
 
 def _cluster_1d(coords: np.ndarray, min_dist: int = 6) -> List[int]:
@@ -153,12 +230,388 @@ def _detect_dark_gap_blocks(
     return _subdivide_blocks(y_blocks), _subdivide_blocks(x_blocks)
 
 
-def detect_nonogram_regions(bgr: np.ndarray, gray: np.ndarray) -> Optional[Dict[str, Any]]:
+def _lattice_diff(prof: np.ndarray, p0: int, p1: int, n: int) -> float:
+    span = p1 - p0
+    if n < 3 or span < n * 8:
+        return -1.0
+    st = span / float(n)
+    pts = [
+        float(np.max(prof[max(0, int(round(p0 + k * st)) - 2) : min(len(prof), int(round(p0 + k * st)) + 3)]))
+        for k in range(1, n)
+    ]
+    mids = [
+        float(np.median(prof[int(round(p0 + (k + 0.25) * st)) : int(round(p0 + (k + 0.75) * st)) + 1]))
+        for k in range(n)
+        if int(round(p0 + (k + 0.75) * st)) > int(round(p0 + (k + 0.25) * st))
+    ]
+    return float(np.median(pts)) - (float(np.median(mids)) if mids else 0.0)
+
+
+def _extend_vertical_region(
+    dy: np.ndarray, dx: np.ndarray, gy0: int, gy1: int, gx0: int, gx1: int, img_h: int
+) -> Tuple[int, int]:
+    """Extend vertically along faint/dark-block grid lines when detected box is much wider than tall."""
+    cur_w, cur_h = gx1 - gx0, gy1 - gy0
+    if cur_h >= 0.85 * cur_w or cur_w < 12:
+        return gy0, gy1
+    row_h_cov = np.mean(dy[:, gx0 + 4 : gx1 - 4] > 8.0, axis=1)
+    c_tmp = np.mean(dx[gy0:gy1, gx0:gx1] > 10.0, axis=0)
+    nc_e = _find_finest_grid_count(c_tmp, cur_w) or 10
+    est_s = cur_w / float(nc_e)
+    for _ in range(1, nc_e + 2):
+        ty = int(round(gy1 - 1 + est_s))
+        if ty >= img_h - 2 or ty - gy0 > cur_w * 1.12:
+            break
+        win = row_h_cov[max(0, ty - 5) : min(img_h, ty + 6)]
+        if len(win) > 0 and float(np.max(win)) > 0.40:
+            gy1 = max(0, ty - 5) + int(np.argmax(win)) + 1
+        else:
+            break
+    if (gy1 - gy0) < 0.85 * cur_w:
+        for _ in range(1, nc_e + 2):
+            ty = int(round(gy0 - est_s))
+            if ty < 4 or (gy1 - ty) > cur_w * 1.12:
+                break
+            win = row_h_cov[max(0, ty - 5) : min(img_h, ty + 6)]
+            if len(win) > 0 and float(np.max(win)) > 0.35:
+                gy0 = max(0, ty - 5) + int(np.argmax(win))
+            else:
+                break
+    return gy0, gy1
+
+
+def _trim_tl_blank_corner(
+    dy: np.ndarray, dx: np.ndarray, gy0: int, gy1: int, gx0: int, gx1: int, img_h: int, img_w: int
+) -> Tuple[int, int]:
+    """Trim unlined blank top-left clue header corner when grid includes integrated header table."""
+    r_strong = _cluster_1d(np.where(np.mean(dy[gy0:gy1, gx0:gx1] > 14.0, axis=1) > 0.65)[0], min_dist=8)
+    c_strong = _cluster_1d(np.where(np.mean(dx[gy0:gy1, gx0:gx1] > 14.0, axis=0) > 0.65)[0], min_dist=8)
+    if len(r_strong) <= 2 or len(c_strong) <= 2:
+        return gy0, gx0
+    r_diffs = np.diff(r_strong)
+    c_diffs = np.diff(c_strong)
+    min_tl_h = max(28.0, 1.48 * (float(np.median(r_diffs[1:])) if len(r_diffs) > 1 else 25.0))
+    min_tl_w = max(28.0, 1.48 * (float(np.median(c_diffs[1:])) if len(c_diffs) > 1 else 25.0))
+    r_bases = [0] + [int(r) for r in r_strong[:2] if 0 < int(r) <= 26]
+    c_bases = [0] + [int(c) for c in c_strong[:2] if 0 < int(c) <= 26]
+    for ri in range(1, min(len(r_strong), 8)):
+        yc = gy0 + int(r_strong[ri])
+        if not (min_tl_h <= yc - gy0 < 0.45 * (gy1 - gy0)):
+            continue
+        for ci in range(1, min(len(c_strong), 8)):
+            xc = gx0 + int(c_strong[ci])
+            if not (min_tl_w <= xc - gx0 < 0.45 * (gx1 - gx0)):
+                continue
+            cont_r = float(np.max(np.mean(dy[max(0, yc - 2) : min(img_h, yc + 3), xc + 4 : gx1 - 4] > 14.0, axis=1))) if gx1 - xc > 12 else 0.0
+            cont_c = float(np.max(np.mean(dx[yc + 4 : gy1 - 4, max(0, xc - 2) : min(img_w, xc + 3)] > 14.0, axis=0))) if gy1 - yc > 12 else 0.0
+            if cont_r <= 0.55 or cont_c <= 0.55:
+                continue
+            for rb in r_bases:
+                yb = gy0 + rb
+                if yc - yb < 26:
+                    continue
+                for cb in c_bases:
+                    xb = gx0 + cb
+                    if xc - xb < 26:
+                        continue
+                    max_r = float(np.max(np.mean(dy[yb + 4 : yc - 4, xb + 4 : xc - 4] > 6.0, axis=1)))
+                    max_c = float(np.max(np.mean(dx[yb + 4 : yc - 4, xb + 4 : xc - 4] > 6.0, axis=0)))
+                    if max_r < 0.15 and max_c < 0.15:
+                        return yc, xc
+    return gy0, gx0
+
+
+def _trim_outer_blank_bands(dy: np.ndarray, dx: np.ndarray, gy0: int, gy1: int, gx0: int, gx1: int) -> Tuple[int, int]:
+    """Trim narrow unlined outer side frames/panels without cropping real unsolved square columns."""
+    for _ in range(3):
+        cur_w, cur_h = gx1 - gx0, gy1 - gy0
+        c_s = _cluster_1d(np.where(np.mean(dx[gy0:gy1, gx0:gx1] > 12.0, axis=0) > 0.45)[0], min_dist=8)
+        mid_dy = float(np.mean(dy[gy0 + 3 : gy1 - 3, gx0 + int(cur_w * 0.25) : gx0 + int(cur_w * 0.75)] > 12.0))
+        if len(c_s) >= 2 and c_s[1] - c_s[0] >= 10:
+            b_dy = float(np.mean(dy[gy0 + 3 : gy1 - 3, gx0 + c_s[0] + 3 : gx0 + c_s[1] - 3] > 12.0)) if c_s[1] - c_s[0] > 8 else 1.0
+            nw = gx1 - (gx0 + int(c_s[1]))
+            improves_sq = cur_w > 1.06 * cur_h and abs(nw - cur_h) < 0.55 * abs(cur_w - cur_h) and b_dy < 0.58 * max(0.05, mid_dy)
+            if (b_dy < 0.015 or improves_sq) and nw > 0.72 * cur_h:
+                gx0 = gx0 + int(c_s[1])
+                continue
+        if len(c_s) >= 2 and c_s[-1] - c_s[-2] >= 10:
+            b_dy = float(np.mean(dy[gy0 + 3 : gy1 - 3, gx0 + c_s[-2] + 3 : gx0 + c_s[-1] - 3] > 12.0)) if c_s[-1] - c_s[-2] > 8 else 1.0
+            nw = (gx0 + int(c_s[-2]) + 1) - gx0
+            improves_sq = cur_w > 1.06 * cur_h and abs(nw - cur_h) < 0.55 * abs(cur_w - cur_h) and b_dy < 0.58 * max(0.05, mid_dy)
+            if (b_dy < 0.015 or improves_sq) and nw > 0.72 * cur_h:
+                gx1 = gx0 + int(c_s[-2]) + 1
+                continue
+        break
+    return gx0, gx1
+
+
+def _trim_unsubdivided_clue_margin(dy: np.ndarray, dx: np.ndarray, gy0: int, gy1: int, gx0: int, gx1: int) -> Tuple[int, int]:
+    """Trim an extra rectangular clue header row/col block (no internal grid lines or lattice mismatch)."""
+    cw, ch = gx1 - gx0, gy1 - gy0
+    nr_cur = _find_finest_grid_count(np.mean(dy[gy0:gy1, gx0:gx1] > 10.0, axis=1), ch)
+    if cw > 1.15 * ch:
+        pks = _cluster_1d(np.where(np.mean(dx[gy0:gy1, :] > 12.0, axis=0) > 0.55)[0], min_dist=8)
+        for xc in pks:
+            if not (gx0 + 16 <= xc <= gx1 - int(0.60 * ch)):
+                continue
+            nw = gx1 - xc
+            if abs(nw - ch) > 0.16 * ch:
+                continue
+            band = np.mean(dx[gy0:gy1, gx0 + 4 : xc - 4] > 12.0, axis=0) if xc - gx0 > 12 else np.array([1.0])
+            no_inner = float(np.max(band)) < 0.65 and float(np.mean(band > 0.45)) < 0.16
+            lat_gain = False
+            if nr_cur and 3 <= nr_cur <= 25:
+                prof_c = np.mean(dx[gy0:gy1, :] > 10.0, axis=0)
+                st_t = nw / float(nr_cur)
+                pts_t = [float(np.max(prof_c[max(0, int(round(xc + k * st_t)) - 2) : min(len(prof_c), int(round(xc + k * st_t)) + 3)])) for k in range(1, nr_cur)]
+                d_trim = _lattice_diff(prof_c, xc, gx1, nr_cur)
+                d_full = _lattice_diff(prof_c, gx0, gx1, nr_cur + 1)
+                if d_trim > d_full + 0.08 and d_trim > 0.30 and min(pts_t) > 0.65:
+                    lat_gain = True
+            if no_inner or lat_gain:
+                gx0 = int(xc)
+                break
+    if ch > 1.15 * cw:
+        pks = _cluster_1d(np.where(np.mean(dy[:, gx0:gx1] > 12.0, axis=1) > 0.55)[0], min_dist=8)
+        for yc in pks:
+            if not (gy0 + 16 <= yc <= gy1 - int(0.60 * cw)):
+                continue
+            nh = gy1 - yc
+            if abs(nh - cw) > 0.16 * cw:
+                continue
+            band = np.mean(dy[gy0 + 4 : yc - 4, gx0:gx1] > 12.0, axis=1) if yc - gy0 > 12 else np.array([1.0])
+            if float(np.max(band)) < 0.65 and float(np.mean(band > 0.45)) < 0.16:
+                gy0 = int(yc)
+                break
+    return gy0, gx0
+
+
+def _refine_5x_subdivision(prof: np.ndarray, total_span: int, count: int, ortho_cell: float) -> int:
+    """Promote macro 5x5 block count to 5*count only when subcells are near-square with real inner borders."""
+    if count <= 10 and total_span / float(count * 5) >= 9.0:
+        c5 = count * 5
+        step5 = total_span / float(c5)
+        if 0.68 <= step5 / ortho_cell <= 1.48:
+            non5 = [
+                float(np.max(prof[max(0, int(round(k * step5)) - 2) : min(len(prof), int(round(k * step5)) + 3)]))
+                for k in range(1, c5)
+                if k % 5 != 0
+            ]
+            if non5 and float(np.median(non5)) > 0.25 and float(np.mean(non5)) > 0.32:
+                return c5
+    return count
+
+
+def _trim_top_ui_header_gap(
+    bgr: np.ndarray, y_lines: List[int], x_lines: List[int], y_clue_top: int
+) -> int:
     """
-    Detect the play grid cell boundaries (y_lines, x_lines) and clue header bounds
-    across integrated-table, clue-subgrid, external-pill, unframed-strip, colored-line,
-    and dark-theme Nonogram layouts.
+    On full mobile/web screenshots, stop `y_clue_top` below any wide blank separator band
+    above the column clues so app headers, hearts, titles, and status bars aren't OCR'd as clues.
     """
+    y0 = y_lines[0]
+    x0, x1 = x_lines[0], x_lines[-1]
+    if y0 - y_clue_top <= 24 or x1 - x0 <= 20:
+        return y_clue_top
+
+    cell_h = (y_lines[-1] - y0) / float(max(1, len(y_lines) - 1))
+    min_gap = max(14, int(round(0.45 * cell_h)))
+    if y0 - y_clue_top <= min_gap + 10:
+        return y_clue_top
+
+    # Sample top-left blank corner background right outside the clue strips
+    cx0, cx1 = max(0, x0 - max(18, int(round(cell_h * 0.7)))), max(2, x0 - 3)
+    cy0, cy1 = max(0, y0 - max(18, int(round(cell_h * 0.7)))), max(2, y0 - 3)
+    if cx1 > cx0 and cy1 > cy0:
+        corner_bg = np.median(bgr[cy0:cy1, cx0:cx1], axis=(0, 1)).astype(np.float32)
+    else:
+        corner_bg = np.median(bgr[y_clue_top : min(y0, y_clue_top + 12), x0:x1], axis=(0, 1)).astype(np.float32)
+
+    strip = bgr[y_clue_top:y0, x0:x1].astype(np.float32)
+    diff = np.max(np.abs(strip - corner_bg.reshape(1, 1, 3)), axis=2)
+    row_active = np.mean(diff > 10.0, axis=1) > 0.03
+
+    # Walk upward from y0: once we've seen the column clue band, stop at the first wide blank gap
+    # ONLY if there is non-blank UI content above that gap (status bar / hearts / title).
+    active_seen = 0
+    blank_run = 0
+    for rel_y in range(len(row_active) - 1, -1, -1):
+        if row_active[rel_y]:
+            active_seen += 1
+            blank_run = 0
+        else:
+            if active_seen >= max(6, int(round(0.30 * cell_h))):
+                blank_run += 1
+                if blank_run >= min_gap:
+                    if int(np.sum(row_active[: rel_y + 1])) >= 4:
+                        gap_bottom = y_clue_top + rel_y + blank_run
+                        pad_above = max(6, int(round(cell_h * 0.22)))
+                        return max(y_clue_top, gap_bottom - pad_above)
+                    return y_clue_top
+    return y_clue_top
+
+
+def _pass2_grid_search(
+    bgr: np.ndarray,
+    gray: np.ndarray,
+    work: np.ndarray,
+    dx: np.ndarray,
+    dy: np.ndarray,
+    edge_thr: float = 14.0,
+    prof_thr: float = 10.0,
+    allow_small_rc: bool = True,
+) -> Optional[Dict[str, Any]]:
+    """Universal Color-Gradient 2D Grid Intersection Detector at configurable edge/profile thresholds."""
+    img_h, img_w = gray.shape[:2]
+    eb_x = (dx > edge_thr).astype(np.uint8)
+    eb_y = (dy > edge_thr).astype(np.uint8)
+    min_len = max(35, int(min(img_h, img_w) * 0.16))
+    h_open = cv2.morphologyEx(cv2.dilate(eb_y, np.ones((3, 1), np.uint8)), cv2.MORPH_OPEN, np.ones((1, min_len), np.uint8))
+    v_open = cv2.morphologyEx(cv2.dilate(eb_x, np.ones((1, 3), np.uint8)), cv2.MORPH_OPEN, np.ones((min_len, 1), np.uint8))
+
+    inter = cv2.dilate(h_open, np.ones((5, 5), np.uint8)) & cv2.dilate(v_open, np.ones((5, 5), np.uint8))
+    k_close = max(65, int(min(img_h, img_w) * 0.14))
+    grid_blob = cv2.morphologyEx(inter, cv2.MORPH_CLOSE, np.ones((k_close, k_close), np.uint8))
+    blob_cnts, _ = cv2.findContours(grid_blob, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    blob_cnts = sorted(blob_cnts, key=cv2.contourArea, reverse=True)
+
+    for bc in blob_cnts[:3]:
+        gx, gy, gw, gh = cv2.boundingRect(bc)
+        if gw < 90 or gh < 90:
+            continue
+
+        inner_x0 = min(img_w - 1, gx + max(8, int(gw * 0.05)))
+        inner_x1 = max(inner_x0 + 2, min(img_w, gx + gw - max(8, int(gw * 0.05))))
+        full_r_cov = np.mean(dy[:, inner_x0:inner_x1] > edge_thr, axis=1)
+
+        max_gap = max(28, int(gw * 0.14))
+        gy0, gy1 = gy, gy + gh
+        gap = 0
+        for yy in range(gy, img_h):
+            if full_r_cov[yy] > 0.55:
+                gy1 = yy + 1
+                gap = 0
+            else:
+                gap += 1
+                if yy >= gy + gh and gap > max_gap:
+                    break
+        gx0, gx1 = gx, gx + gw
+
+        peak_thr = max(4.0, edge_thr - 2.0)
+        y_peaks = np.where(np.mean(dy[gy0:gy1, gx0:gx1] > peak_thr, axis=1) > 0.35)[0]
+        x_peaks = np.where(np.mean(dx[gy0:gy1, gx0:gx1] > peak_thr, axis=0) > 0.35)[0]
+        if len(y_peaks) < 4 or len(x_peaks) < 4:
+            continue
+
+        gy1 = gy0 + int(y_peaks[-1]) + 1
+        gy0 = gy0 + int(y_peaks[0])
+        gx1 = gx0 + int(x_peaks[-1]) + 1
+        gx0 = gx0 + int(x_peaks[0])
+        orig_gy0, orig_gx0 = gy0, gx0
+
+        gy0, gy1 = _extend_vertical_region(dy, dx, gy0, gy1, gx0, gx1, img_h)
+        gy0, gx0 = _trim_tl_blank_corner(dy, dx, gy0, gy1, gx0, gx1, img_h, img_w)
+        gx0, gx1 = _trim_outer_blank_bands(dy, dx, gy0, gy1, gx0, gx1)
+        gy0, gx0 = _trim_unsubdivided_clue_margin(dy, dx, gy0, gy1, gx0, gx1)
+
+        cur_w, cur_h = gx1 - gx0, gy1 - gy0
+        if cur_h > 1.08 * cur_w and cur_w > 12:
+            r_high = _cluster_1d(np.where(np.mean(dy[gy0:gy1, gx0 + 4 : gx1 - 4] > edge_thr, axis=1) > 0.70)[0], min_dist=8)
+            best_ri, best_diff = None, 1e9
+            for ri in r_high:
+                if 16 <= ri <= int(0.38 * cur_h):
+                    d = abs((gy1 - (gy0 + int(ri))) - cur_w)
+                    if d <= 0.12 * cur_w and d < best_diff:
+                        best_diff, best_ri = d, int(ri)
+            if best_ri is not None:
+                gy0 += best_ri
+
+        gy0, gx0 = _trim_unsubdivided_clue_margin(dy, dx, gy0, gy1, gx0, gx1)
+
+        dark_blk = _detect_dark_gap_blocks(gray, dy, dx, min(img_h, gy0 + 4), min(img_h, gy1 + 5), min(img_w, gx0 + 4), min(img_w, gx1 + 5))
+        if dark_blk is not None:
+            y_lines, x_lines = dark_blk
+        else:
+            r_prof_t = np.mean(dy[gy0:gy1, gx0:gx1] > prof_thr, axis=1)
+            c_prof_t = np.mean(dx[gy0:gy1, gx0:gx1] > prof_thr, axis=0)
+            n_rows = _find_finest_grid_count(r_prof_t, gy1 - gy0)
+            n_cols = _find_finest_grid_count(c_prof_t, gx1 - gx0)
+            if n_rows is None or n_cols is None:
+                continue
+
+            n_rows = _refine_5x_subdivision(r_prof_t, gy1 - gy0, n_rows, (gx1 - gx0) / float(n_cols))
+            n_cols = _refine_5x_subdivision(c_prof_t, gx1 - gx0, n_cols, (gy1 - gy0) / float(n_rows))
+
+            y_lines = _snap_uniform_lines(gy0, gy1 - gy0, n_rows, r_prof_t)
+            x_lines = _snap_uniform_lines(gx0, gx1 - gx0, n_cols, c_prof_t)
+
+        R = len(y_lines) - 1
+        C = len(x_lines) - 1
+        if not (3 <= R <= 55 and 3 <= C <= 55):
+            continue
+        if not allow_small_rc and (R < 5 or C < 5):
+            continue
+
+        grid_h = y_lines[-1] - y_lines[0]
+        grid_w = x_lines[-1] - x_lines[0]
+        y_clue_top = max(0, y_lines[0] - int(round(grid_h * 0.75)))
+        x_clue_left = max(0, x_lines[0] - int(round(grid_w * 0.75)))
+        if orig_gy0 < y_lines[0] - 12:
+            y_clue_top = max(y_clue_top, orig_gy0)
+        if orig_gx0 < x_lines[0] - 12:
+            x_clue_left = max(x_clue_left, orig_gx0)
+
+        if x_lines[0] - x_clue_left > 24:
+            card_med = float(np.median(gray[y_lines[0] : y_lines[-1], max(0, x_lines[0] - 24) : x_lines[0]]))
+            v_span = np.mean(dx[y_lines[0] : y_lines[-1], x_clue_left : x_lines[0] - 16] > 14.0, axis=0)
+            for sv in _cluster_1d(np.where(v_span > 0.70)[0], min_dist=6):
+                fx = x_clue_left + int(sv)
+                if fx > 6:
+                    outer_band = gray[y_lines[0] : y_lines[-1], 2 : fx - 2]
+                    if (
+                        outer_band.size > 20
+                        and float(np.percentile(outer_band, 10)) > 175.0
+                        and abs(float(np.median(outer_band)) - card_med) > 35.0
+                    ):
+                        x_clue_left = fx + 1
+        if y_lines[0] - y_clue_top > 24:
+            card_med_y = float(np.median(gray[max(0, y_lines[0] - 24) : y_lines[0], x_lines[0] : x_lines[-1]]))
+            h_span = np.mean(dy[y_clue_top : y_lines[0] - 16, x_lines[0] : x_lines[-1]] > 14.0, axis=1)
+            for sh in _cluster_1d(np.where(h_span > 0.70)[0], min_dist=6):
+                fy = y_clue_top + int(sh)
+                if fy > 6:
+                    outer_band = gray[2 : fy - 2, x_lines[0] : x_lines[-1]]
+                    if (
+                        outer_band.size > 20
+                        and float(np.percentile(outer_band, 10)) > 175.0
+                        and abs(float(np.median(outer_band)) - card_med_y) > 35.0
+                    ):
+                        y_clue_top = fy + 1
+
+        y_clue_top = _trim_top_ui_header_gap(bgr, y_lines, x_lines, y_clue_top)
+
+        return {
+            "bgr": bgr,
+            "work_gray": work,
+            "y_lines": y_lines,
+            "x_lines": x_lines,
+            "y_clue_top": y_clue_top,
+            "x_clue_left": x_clue_left,
+            "subcell_mode": False,
+            "n_clue_rows": 0,
+            "n_clue_cols": 0,
+        }
+
+    return None
+
+
+def _detect_native(
+    bgr: np.ndarray,
+    gray: np.ndarray,
+    allow_small_rc: bool = True,
+    thresholds: Tuple[Tuple[float, float], ...] = ((14.0, 10.0), (8.0, 6.0), (5.0, 4.5)),
+) -> Optional[Dict[str, Any]]:
+    """Run Pass 1 (boxed tables / clue subgrids) + Pass 2 (default edge threshold)."""
     img_h, img_w = gray.shape[:2]
     dx, dy = _compute_bgr_edges(bgr)
 
@@ -218,8 +671,6 @@ def detect_nonogram_regions(bgr: np.ndarray, gray: np.ndarray) -> Optional[Dict[
         vx_major = _cluster_1d(np.where(np.mean(v_dark, axis=0) > 0.40)[0], min_dist=15)
 
         if len(hy_major) >= 2 and len(vx_major) >= 2 and hy_major[0] > 25 and vx_major[0] > 25:
-            # Verify top-left corner is mostly blank (no puzzle text) AND 1px subgrid divider lines exist in top & left clues
-            tl_patch = crop[4 : hy_major[0] - 4, 4 : vx_major[0] - 4]
             top_sub = crop[2 : hy_major[0] - 2, vx_major[0] + 2 :]
             left_sub = crop[hy_major[0] + 2 :, 2 : vx_major[0] - 2]
             top_dy_step = np.abs(top_sub[1:, :].astype(np.int16) - top_sub[:-1, :].astype(np.int16)) > 8 if top_sub.shape[0] > 2 else np.zeros((1, 1), dtype=bool)
@@ -280,106 +731,767 @@ def detect_nonogram_regions(bgr: np.ndarray, gray: np.ndarray) -> Optional[Dict[
                         "n_clue_cols": n_clue_cols,
                     }
 
-    # Pass 2: Universal Color-Gradient 2D Grid Intersection Detector
-    # Handles external pill clues (nonogram_4), unframed clues (5, 7), colored lines (6), dark themes (9)
-    eb_x = (dx > 14.0).astype(np.uint8)
-    eb_y = (dy > 14.0).astype(np.uint8)
-    min_len = max(35, int(min(img_h, img_w) * 0.16))
-    h_open = cv2.morphologyEx(cv2.dilate(eb_y, np.ones((3, 1), np.uint8)), cv2.MORPH_OPEN, np.ones((1, min_len), np.uint8))
-    v_open = cv2.morphologyEx(cv2.dilate(eb_x, np.ones((1, 3), np.uint8)), cv2.MORPH_OPEN, np.ones((min_len, 1), np.uint8))
-
-    inter = cv2.dilate(h_open, np.ones((5, 5), np.uint8)) & cv2.dilate(v_open, np.ones((5, 5), np.uint8))
-    k_close = max(65, int(min(img_h, img_w) * 0.14))
-    grid_blob = cv2.morphologyEx(inter, cv2.MORPH_CLOSE, np.ones((k_close, k_close), np.uint8))
-    blob_cnts, _ = cv2.findContours(grid_blob, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    blob_cnts = sorted(blob_cnts, key=cv2.contourArea, reverse=True)
-
-    for bc in blob_cnts[:3]:
-        gx, gy, gw, gh = cv2.boundingRect(bc)
-        if gw < 90 or gh < 90:
-            continue
-
-        # Expand vertically only along strong grid lines spanning >=55% of [gx..gx+gw] (never expand into clue headers!)
-        inner_x0 = min(img_w - 1, gx + max(8, int(gw * 0.05)))
-        inner_x1 = max(inner_x0 + 2, min(img_w, gx + gw - max(8, int(gw * 0.05))))
-        full_r_cov = np.mean(dy[:, inner_x0:inner_x1] > 14.0, axis=1)
-
-        max_gap = max(28, int(gw * 0.14))
-        gy0, gy1 = gy, gy + gh
-        gap = 0
-        for yy in range(gy, img_h):
-            if full_r_cov[yy] > 0.55:
-                gy1 = yy + 1
-                gap = 0
-            else:
-                gap += 1
-                if yy >= gy + gh and gap > max_gap:
-                    break
-        gx0, gx1 = gx, gx + gw
-
-        # Trim tightly to grid line peaks inside [gy0..gy1, gx0..gx1]
-        y_peaks = np.where(np.mean(dy[gy0:gy1, gx0:gx1] > 12.0, axis=1) > 0.35)[0]
-        x_peaks = np.where(np.mean(dx[gy0:gy1, gx0:gx1] > 12.0, axis=0) > 0.35)[0]
-        if len(y_peaks) < 4 or len(x_peaks) < 4:
-            continue
-
-        gy1 = gy0 + int(y_peaks[-1]) + 1
-        gy0 = gy0 + int(y_peaks[0])
-        gx1 = gx0 + int(x_peaks[-1]) + 1
-        gx0 = gx0 + int(x_peaks[0])
-
-        # Special check: dark-theme block-separated 5x5 grids (e.g. nonogram_9)
-        dark_blk = _detect_dark_gap_blocks(gray, dy, dx, min(img_h, gy0 + 4), min(img_h, gy1 + 5), min(img_w, gx0 + 4), min(img_w, gx1 + 5))
-        if dark_blk is not None:
-            y_lines, x_lines = dark_blk
-        else:
-            r_prof_t = np.mean(dy[gy0:gy1, gx0:gx1] > 10.0, axis=1)
-            c_prof_t = np.mean(dx[gy0:gy1, gx0:gx1] > 10.0, axis=0)
-            n_rows = _find_finest_grid_count(r_prof_t, gy1 - gy0)
-            n_cols = _find_finest_grid_count(c_prof_t, gx1 - gx0)
-            if n_rows is None or n_cols is None:
-                continue
-
-            # If periodic peak found major 5-cell block count (e.g. thick black 5x5 borders hiding ultra-faint inner lines)
-            # check if 5 * n_rows or 5 * n_cols has strong gradient alignment
-            if n_rows <= 10 and (gy1 - gy0) / float(n_rows * 5) >= 9.0:
-                r5 = n_rows * 5
-                step5 = (gy1 - gy0) / float(r5)
-                v5 = float(np.mean([np.max(r_prof_t[max(0, int(round(k * step5)) - 2) : min(len(r_prof_t), int(round(k * step5)) + 3)]) for k in range(1, r5)]))
-                if v5 > 0.32:
-                    n_rows = r5
-            if n_cols <= 10 and (gx1 - gx0) / float(n_cols * 5) >= 9.0:
-                c5 = n_cols * 5
-                step5 = (gx1 - gx0) / float(c5)
-                v5 = float(np.mean([np.max(c_prof_t[max(0, int(round(k * step5)) - 2) : min(len(c_prof_t), int(round(k * step5)) + 3)]) for k in range(1, c5)]))
-                if v5 > 0.32:
-                    n_cols = c5
-
-            y_lines = _snap_uniform_lines(gy0, gy1 - gy0, n_rows, r_prof_t)
-            x_lines = _snap_uniform_lines(gx0, gx1 - gx0, n_cols, c_prof_t)
-
-        R = len(y_lines) - 1
-        C = len(x_lines) - 1
-        if not (3 <= R <= 55 and 3 <= C <= 55):
-            continue
-
-        grid_h = y_lines[-1] - y_lines[0]
-        grid_w = x_lines[-1] - x_lines[0]
-        y_clue_top = max(0, y_lines[0] - int(round(grid_h * 0.75)))
-        x_clue_left = max(0, x_lines[0] - int(round(grid_w * 0.75)))
-        return {
-            "bgr": bgr,
-            "work_gray": work,
-            "y_lines": y_lines,
-            "x_lines": x_lines,
-            "y_clue_top": y_clue_top,
-            "x_clue_left": x_clue_left,
-            "subcell_mode": False,
-            "n_clue_rows": 0,
-            "n_clue_cols": 0,
-        }
-
+    # Pass 2: Try requested edge thresholds
+    for edge_thr, prof_thr in thresholds:
+        reg = _pass2_grid_search(
+            bgr, gray, work, dx, dy,
+            edge_thr=edge_thr, prof_thr=prof_thr, allow_small_rc=allow_small_rc,
+        )
+        if reg is not None:
+            return reg
     return None
+
+
+def _trim_left_ui_margin(
+    bgr: np.ndarray, y_lines: List[int], x_lines: List[int], x_clue_left: int
+) -> int:
+    """
+    On wide/landscape desktop or tablet screenshots, stop `x_clue_left` right after any wide blank
+    vertical separator band to the left of the row clues when UI content exists further left.
+    """
+    x0 = x_lines[0]
+    y0, y1 = y_lines[0], y_lines[-1]
+    if x0 - x_clue_left <= 24 or y1 - y0 <= 20:
+        return x_clue_left
+
+    cell_w = (x_lines[-1] - x0) / float(max(1, len(x_lines) - 1))
+    min_gap = max(16, int(round(0.75 * cell_w)))
+    if x0 - x_clue_left <= min_gap + 10:
+        return x_clue_left
+
+    cx0, cx1 = max(0, x0 - max(18, int(round(cell_w * 0.7)))), max(2, x0 - 3)
+    cy0, cy1 = max(0, y0 - max(18, int(round(cell_w * 0.7)))), max(2, y0 - 3)
+    if cx1 > cx0 and cy1 > cy0:
+        corner_bg = np.median(bgr[cy0:cy1, cx0:cx1], axis=(0, 1)).astype(np.float32)
+    else:
+        corner_bg = np.median(bgr[y0:y1, x_clue_left : min(x0, x_clue_left + 12)], axis=(0, 1)).astype(np.float32)
+
+    strip = bgr[y0:y1, x_clue_left:x0].astype(np.float32)
+    diff = np.max(np.abs(strip - corner_bg.reshape(1, 1, 3)), axis=2)
+    col_active = np.mean(diff > 10.0, axis=0) > 0.03
+
+    active_seen = 0
+    blank_run = 0
+    for rel_x in range(len(col_active) - 1, -1, -1):
+        if col_active[rel_x]:
+            active_seen += 1
+            blank_run = 0
+        else:
+            if active_seen >= max(6, int(round(0.30 * cell_w))):
+                blank_run += 1
+                if blank_run >= min_gap:
+                    if int(np.sum(col_active[: rel_x + 1])) >= 4:
+                        gap_right = x_clue_left + rel_x + blank_run
+                        pad_left = max(6, int(round(cell_w * 0.22)))
+                        return max(x_clue_left, gap_right - pad_left)
+                    return x_clue_left
+    return x_clue_left
+
+
+def _maxpool_edges(dx: np.ndarray, dy: np.ndarray, target_short: float = 540.0) -> Tuple[np.ndarray, np.ndarray, float]:
+    """
+    Downsample directional edge maps via max-pooling (dilation + nearest sampling) so 1px hairlines
+    on 1284x2778+ Retina phone screenshots keep 100% of their peak contrast.
+    """
+    h, w = dx.shape[:2]
+    short = min(h, w)
+    if short <= target_short * 1.15:
+        return dx, dy, 1.0
+    sc = target_short / float(short)
+    sw = max(120, int(round(w * sc)))
+    sh = max(120, int(round(h * sc)))
+    k = max(2, int(np.ceil(1.0 / sc)))
+    kern = np.ones((k, k), np.uint8)
+    dx_s = cv2.resize(cv2.dilate(dx, kern), (sw, sh), interpolation=cv2.INTER_NEAREST)
+    dy_s = cv2.resize(cv2.dilate(dy, kern), (sw, sh), interpolation=cv2.INTER_NEAREST)
+    return dx_s, dy_s, sc
+
+
+def _box_iou(a: Tuple[int, int, int, int], b: Tuple[int, int, int, int]) -> float:
+    ix0, iy0 = max(a[0], b[0]), max(a[1], b[1])
+    ix1, iy1 = min(a[2], b[2]), min(a[3], b[3])
+    if ix1 <= ix0 or iy1 <= iy0:
+        return 0.0
+    inter = float((ix1 - ix0) * (iy1 - iy0))
+    area_a = float(max(1, (a[2] - a[0]) * (a[3] - a[1])))
+    area_b = float(max(1, (b[2] - b[0]) * (b[3] - b[1])))
+    return inter / max(1.0, area_a + area_b - inter)
+
+
+def _find_universal_grid_boxes(dx_s: np.ndarray, dy_s: np.ndarray) -> List[Tuple[int, int, int, int]]:
+    """
+    Discover candidate play-grid bounding boxes across diverse Nonogram games:
+      1. Framed/bordered contour rectangles (survives 5x5..20x20 & heavily filled boards)
+      2. Windowed line-support projection (survives broken lines, X marks, rounded tiles & borderless boards)
+    """
+    sh, sw = dx_s.shape[:2]
+    short = min(sh, sw)
+    min_bw = max(70, int(0.20 * sw))
+    min_bh = max(70, int(0.12 * sh))
+    raw_boxes: List[Tuple[int, int, int, int]] = []
+
+    # Source 1: Framed rectangular contours & tile-cluster discovery (RETR_LIST)
+    edge_max = np.maximum(dx_s, dy_s)
+    k3 = np.ones((3, 3), np.uint8)
+    s1_boxes: List[Tuple[int, int, int, int]] = []
+    best_tile_group: List[Tuple[int, int, int, int]] = []
+    max_tile_w = max(14, int(0.18 * sw))
+    for thr in (24.0, 12.0, 6.0):
+        em = (edge_max > thr).astype(np.uint8) * 255
+        em = cv2.morphologyEx(em, cv2.MORPH_CLOSE, k3)
+        cnts, _ = cv2.findContours(em, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+        thr_tiles: List[Tuple[int, int, int, int]] = []
+        for c in cnts:
+            bx, by, bw, bh = cv2.boundingRect(c)
+            area = cv2.contourArea(c)
+            if 8 <= bw <= max_tile_w and 8 <= bh <= max_tile_w:
+                t_ar = bw / float(max(1, bh))
+                if 0.68 <= t_ar <= 1.45 and area >= 0.62 * bw * bh:
+                    thr_tiles.append((bx, by, bx + bw, by + bh))
+            if bw < min_bw or bh < min_bh or (bw > int(0.96 * sw) and bh > int(0.90 * sh)):
+                continue
+            ar = bw / float(max(1, bh))
+            if not (0.30 <= ar <= 3.2):
+                continue
+            if area >= 0.68 * bw * bh:
+                b = (bx, by, bx + bw, by + bh)
+                raw_boxes.append(b)
+                s1_boxes.append(b)
+        if len(thr_tiles) > len(best_tile_group):
+            best_tile_group = thr_tiles
+
+    # Source 1c: Congruent rounded/gapped tile clustering (for borderless tile grids like Picture Cross / rounded UI)
+    if len(best_tile_group) >= 12:
+        # Deduplicate near-identical inner/outer contours around the same tile before modal sizing
+        best_tile_group.sort(key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), reverse=True)
+        uniq_tiles: List[Tuple[int, int, int, int]] = []
+        for t in best_tile_group:
+            if all(_box_iou(t, u) < 0.70 for u in uniq_tiles):
+                uniq_tiles.append(t)
+        if len(uniq_tiles) >= 12:
+            widths = [b[2] - b[0] for b in uniq_tiles]
+            # Find dominant modal tile size (±22%) so stray UI icons don't skew clustering
+            best_bin: List[Tuple[int, int, int, int]] = []
+            for w_ref in sorted(set(widths)):
+                grp = [
+                    b for b in uniq_tiles
+                    if 0.76 * w_ref <= (b[2] - b[0]) <= 1.28 * w_ref
+                    and 0.76 * w_ref <= (b[3] - b[1]) <= 1.28 * w_ref
+                ]
+                if len(grp) > len(best_bin):
+                    best_bin = grp
+            if len(best_bin) >= 12:
+                med_tw = float(np.median([b[2] - b[0] for b in best_bin]))
+                pad_t = max(2, int(round(0.08 * med_tw)))
+                max_gap_t = 1.90 * med_tw
+                used_t = [False] * len(best_bin)
+                for i in range(len(best_bin)):
+                    if used_t[i]:
+                        continue
+                    used_t[i] = True
+                    comp = [best_bin[i]]
+                    qi = 0
+                    while qi < len(comp):
+                        ax0, ay0, ax1, ay1 = comp[qi]
+                        acx, acy = 0.5 * (ax0 + ax1), 0.5 * (ay0 + ay1)
+                        qi += 1
+                        for j in range(len(best_bin)):
+                            if used_t[j]:
+                                continue
+                            bx0, by0, bx1, by1 = best_bin[j]
+                            bcx, bcy = 0.5 * (bx0 + bx1), 0.5 * (by0 + by1)
+                            if abs(bcx - acx) <= max_gap_t and abs(bcy - acy) <= max_gap_t:
+                                used_t[j] = True
+                                comp.append(best_bin[j])
+                    if len(comp) >= 12:
+                        ux0 = max(0, min(b[0] for b in comp) - pad_t)
+                        uy0 = max(0, min(b[1] for b in comp) - pad_t)
+                        ux1 = min(sw, max(b[2] for b in comp) + pad_t)
+                        uy1 = min(sh, max(b[3] for b in comp) + pad_t)
+                        if (ux1 - ux0) >= min_bw and (uy1 - uy0) >= min_bh and not ((ux1 - ux0) > int(0.96 * sw) and (uy1 - uy0) > int(0.90 * sh)):
+                            raw_boxes.append((ux0, uy0, ux1, uy1))
+
+    # Source 1b: Merge adjacent/touching sibling Source-1 sub-quadrants (e.g., 5x5 blocks of a 10x10/15x15/20x20 grid)
+    # Exclude boxes that already enclose smaller Source-1 boxes so we cluster only the inner quadrants cleanly.
+    if len(s1_boxes) >= 2:
+        leaf_s1: List[Tuple[int, int, int, int]] = []
+        for i, a in enumerate(s1_boxes):
+            area_a = float(max(1, (a[2] - a[0]) * (a[3] - a[1])))
+            encloses_child = False
+            for j, b in enumerate(s1_boxes):
+                if i == j:
+                    continue
+                area_b = float(max(1, (b[2] - b[0]) * (b[3] - b[1])))
+                if area_a < 1.35 * area_b:
+                    continue
+                ix0, iy0 = max(a[0], b[0]), max(a[1], b[1])
+                ix1, iy1 = min(a[2], b[2]), min(a[3], b[3])
+                if ix1 > ix0 and iy1 > iy0 and float((ix1 - ix0) * (iy1 - iy0)) / area_b >= 0.80:
+                    encloses_child = True
+                    break
+            if not encloses_child:
+                leaf_s1.append(a)
+        pad_u = max(14, int(0.04 * short))
+        used = [False] * len(leaf_s1)
+        for i in range(len(leaf_s1)):
+            if used[i]:
+                continue
+            ux0, uy0, ux1, uy1 = leaf_s1[i]
+            used[i] = True
+            changed = True
+            count_m = 1
+            while changed:
+                changed = False
+                for j in range(len(leaf_s1)):
+                    if used[j]:
+                        continue
+                    bx0, by0, bx1, by1 = leaf_s1[j]
+                    if bx0 <= ux1 + pad_u and bx1 >= ux0 - pad_u and by0 <= uy1 + pad_u and by1 >= uy0 - pad_u:
+                        ux0, uy0 = min(ux0, bx0), min(uy0, by0)
+                        ux1, uy1 = max(ux1, bx1), max(uy1, by1)
+                        used[j] = True
+                        count_m += 1
+                        changed = True
+            if count_m >= 2 and not ((ux1 - ux0) > int(0.96 * sw) and (uy1 - uy0) > int(0.90 * sh)):
+                raw_boxes.append((ux0, uy0, ux1, uy1))
+
+    # Source 2: Windowed line-support projection (tolerant to 60%+ occluded/broken lines & 5x5 wide cells)
+    win = max(25, int(0.18 * short))
+    k_close = max(55, int(0.24 * short))
+    k5 = np.ones((5, 5), np.uint8)
+    kc = np.ones((k_close, k_close), np.uint8)
+    for thr in (14.0, 8.0, 5.0):
+        h_sup = (cv2.boxFilter((dy_s > thr).astype(np.float32), -1, (win, 1)) >= 0.32).astype(np.uint8)
+        v_sup = (cv2.boxFilter((dx_s > thr).astype(np.float32), -1, (1, win)) >= 0.32).astype(np.uint8)
+        inter = cv2.dilate(h_sup, k5) & cv2.dilate(v_sup, k5)
+        blob = cv2.morphologyEx(inter, cv2.MORPH_CLOSE, kc)
+        bcnts, _ = cv2.findContours(blob, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        bcnts = sorted(bcnts, key=cv2.contourArea, reverse=True)
+        for c in bcnts[:4]:
+            bx, by, bw, bh = cv2.boundingRect(c)
+            if bw < min_bw or bh < min_bh or (bw > int(0.98 * sw) and bh > int(0.92 * sh)):
+                continue
+            raw_boxes.append((bx, by, bx + bw, by + bh))
+
+    # Deduplicate high-IoU boxes, keeping largest first
+    raw_boxes.sort(key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), reverse=True)
+    unique: List[Tuple[int, int, int, int]] = []
+    for box in raw_boxes:
+        if all(_box_iou(box, u) < 0.85 for u in unique):
+            unique.append(box)
+        if len(unique) >= 18:
+            break
+    return unique
+
+
+def _score_axis_lattice(prof: np.ndarray, span: int) -> List[Tuple[int, float]]:
+    """
+    Score candidate cell counts N in [4..45] along one axis using median-robust periodic peak contrast
+    plus 1D autocorrelation reinforcement (merges twin gap edges on rounded-tile grids cleanly).
+    """
+    if span < 28 or len(prof) < 28:
+        return []
+    kern = np.array([0.15, 0.20, 0.30, 0.20, 0.15], dtype=np.float32)
+    prof_s = np.convolve(prof.astype(np.float32), kern, mode="same")
+    prof_use = np.maximum(prof, prof_s)
+    centered = prof_s - float(np.mean(prof_s))
+    var = float(np.sum(centered ** 2))
+
+    raw_cands: Dict[int, Tuple[float, float, List[float]]] = {}
+    for n in range(4, 46):
+        step = span / float(n)
+        if step < 6.5:
+            break
+        tol = max(2, min(7, int(round(step * 0.16))))
+        pks = [
+            float(np.max(prof_use[max(0, int(round(k * step)) - tol) : min(len(prof_use), int(round(k * step)) + tol + 1)]))
+            for k in range(1, n)
+        ]
+        mids = [
+            float(np.median(prof[int(round((k + 0.25) * step)) : int(round((k + 0.75) * step)) + 1]))
+            for k in range(n)
+            if int(round((k + 0.75) * step)) > int(round((k + 0.25) * step))
+        ]
+        med_pk = float(np.median(pks))
+        mean_pk = float(np.mean(pks))
+        med_mid = float(np.median(mids)) if mids else 0.0
+        ac_bonus = 0.0
+        lag = int(round(step))
+        if 0 < lag < len(centered) // 2 and var > 1e-6:
+            ac = float(np.sum(centered[:-lag] * centered[lag:])) / var
+            ac_bonus = 0.15 * max(0.0, ac)
+        diff = 0.60 * med_pk + 0.40 * mean_pk - med_mid + ac_bonus
+        frac_ok = float(np.mean([p > med_mid + 0.10 for p in pks]))
+        if diff >= 0.18 and med_pk >= 0.24 and frac_ok >= 0.55:
+            raw_cands[n] = (diff, med_mid, pks)
+
+    if not raw_cands:
+        return []
+
+    # Harmonic disambiguation: if m = k * n has genuine non-divisor interior peaks, prefer m over coarse n
+    suppressed = set()
+    for n, (_, _, _) in raw_cands.items():
+        for mult in (2, 3, 4, 5):
+            m = n * mult
+            if m in raw_cands:
+                _, m_mid, m_pks = raw_cands[m]
+                non_div = [m_pks[idx] for idx in range(len(m_pks)) if (idx + 1) % mult != 0]
+                if non_div and float(np.median(non_div)) > m_mid + 0.10 and float(np.mean(non_div)) > m_mid + 0.12:
+                    suppressed.add(n)
+
+    out = [(n, info[0]) for n, info in raw_cands.items() if n not in suppressed]
+    out.sort(key=lambda t: t[1], reverse=True)
+    return out[:6]
+
+
+def _has_clue_headers(bgr_s: np.ndarray, gx0: int, gy0: int, gx1: int, gy1: int) -> bool:
+    """Confirm non-trivial foreground/pill contrast exists in BOTH top and left clue zones."""
+    gw, gh = gx1 - gx0, gy1 - gy0
+    top_y0 = max(0, gy0 - int(round(gh * 0.68)))
+    top_y1 = max(top_y0 + 1, gy0 - 2)
+    left_x0 = max(0, gx0 - int(round(gw * 0.68)))
+    left_x1 = max(left_x0 + 1, gx0 - 2)
+    if top_y1 - top_y0 < 12 or left_x1 - left_x0 < 12:
+        return False
+    top_g = cv2.cvtColor(bgr_s[top_y0:top_y1, gx0:gx1], cv2.COLOR_BGR2GRAY)
+    left_g = cv2.cvtColor(bgr_s[gy0:gy1, left_x0:left_x1], cv2.COLOR_BGR2GRAY)
+    top_ok = float(np.std(top_g)) > 4.5 or (float(np.percentile(top_g, 97)) - float(np.percentile(top_g, 3))) > 14.0
+    left_ok = float(np.std(left_g)) > 4.5 or (float(np.percentile(left_g, 97)) - float(np.percentile(left_g, 3))) > 14.0
+    return top_ok and left_ok
+
+
+def _score_header_periodicity(
+    dx_s: np.ndarray,
+    dy_s: np.ndarray,
+    gx0: int,
+    gy0: int,
+    gx1: int,
+    gy1: int,
+    nr: int,
+    nc: int,
+) -> float:
+    """
+    Soft cross-check bonus in [0.0, 0.14] when clue-strip dividers/pills outside the grid
+    align periodically with candidate (nr, nc) steps along left rows and top columns.
+    """
+    gw, gh = gx1 - gx0, gy1 - gy0
+    bonus = 0.0
+    if nr >= 4 and gx0 >= 18:
+        lx0, lx1 = max(0, gx0 - max(18, int(round(gw * 0.55)))), max(2, gx0 - 2)
+        if lx1 > lx0 + 4:
+            left_prof = np.mean(dy_s[gy0:gy1, lx0:lx1] > 6.0, axis=1)
+            step_r = gh / float(nr)
+            tol_r = max(1, min(4, int(round(step_r * 0.16))))
+            lpks = [
+                float(np.max(left_prof[max(0, int(round(k * step_r)) - tol_r) : min(len(left_prof), int(round(k * step_r)) + tol_r + 1)]))
+                for k in range(1, nr)
+            ]
+            if lpks and float(np.median(lpks)) > 0.25:
+                bonus += 0.07 * min(1.0, float(np.median(lpks)) / 0.65)
+    if nc >= 4 and gy0 >= 18:
+        ty0, ty1 = max(0, gy0 - max(18, int(round(gh * 0.55)))), max(2, gy0 - 2)
+        if ty1 > ty0 + 4:
+            top_prof = np.mean(dx_s[ty0:ty1, gx0:gx1] > 6.0, axis=0)
+            step_c = gw / float(nc)
+            tol_c = max(1, min(4, int(round(step_c * 0.16))))
+            tpks = [
+                float(np.max(top_prof[max(0, int(round(k * step_c)) - tol_c) : min(len(top_prof), int(round(k * step_c)) + tol_c + 1)]))
+                for k in range(1, nc)
+            ]
+            if tpks and float(np.median(tpks)) > 0.25:
+                bonus += 0.07 * min(1.0, float(np.median(tpks)) / 0.65)
+    return float(bonus)
+
+
+def _detect_universal_grid(
+    bgr: np.ndarray,
+    gray: np.ndarray,
+    expected_dims: Optional[Tuple[int, int]] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Scale-invariant, game-agnostic Nonogram grid detector using max-pooled orthogonal edges,
+    framed+projection candidate discovery, median-robust periodic lattice scoring,
+    header periodicity cross-check, and optional train-only `expected_dims`.
+    """
+    img_h, img_w = gray.shape[:2]
+    dx_full, dy_full = _compute_bgr_edges(bgr)
+    dx_s, dy_s, sc = _maxpool_edges(dx_full, dy_full, target_short=540.0)
+    sh, sw = dx_s.shape[:2]
+    bgr_s = bgr if sc == 1.0 else cv2.resize(bgr, (sw, sh), interpolation=cv2.INTER_AREA)
+
+    boxes = _find_universal_grid_boxes(dx_s, dy_s)
+    valid_cands: List[Tuple[float, int, int, int, int, int, int]] = []
+
+    for bx0, by0, bx1, by1 in boxes:
+        gy0, gy1, gx0, gx1 = by0, by1, bx0, bx1
+        # Tighten to actual outer grid edge peaks inside candidate box
+        dy_b = dy_s[gy0:gy1, gx0:gx1]
+        dx_b = dx_s[gy0:gy1, gx0:gx1]
+        if dy_b.size == 0 or dx_b.size == 0:
+            continue
+        r_thr = max(4.0, min(14.0, float(np.percentile(dy_b, 88)) * 0.40))
+        c_thr = max(4.0, min(14.0, float(np.percentile(dx_b, 88)) * 0.40))
+        r_pk = np.where(np.mean(dy_b > r_thr, axis=1) > 0.30)[0]
+        c_pk = np.where(np.mean(dx_b > c_thr, axis=0) > 0.30)[0]
+        if len(r_pk) >= 4 and len(c_pk) >= 4:
+            gy1 = gy0 + int(r_pk[-1]) + 1
+            gy0 = gy0 + int(r_pk[0])
+            gx1 = gx0 + int(c_pk[-1]) + 1
+            gx0 = gx0 + int(c_pk[0])
+
+        gy0, gx0 = _trim_tl_blank_corner(dy_s, dx_s, gy0, gy1, gx0, gx1, sh, sw)
+        gx0, gx1 = _trim_outer_blank_bands(dy_s, dx_s, gy0, gy1, gx0, gx1)
+        gy0, gx0 = _trim_unsubdivided_clue_margin(dy_s, dx_s, gy0, gy1, gx0, gx1)
+
+        gw, gh = gx1 - gx0, gy1 - gy0
+        if gw < max(60, int(0.18 * sw)) or gh < max(60, int(0.10 * sh)):
+            continue
+        if not _has_clue_headers(bgr_s, gx0, gy0, gx1, gy1):
+            continue
+
+        dy_b = dy_s[gy0:gy1, gx0:gx1]
+        dx_b = dx_s[gy0:gy1, gx0:gx1]
+        # Suppress diagonal X-mark gradients (dx ~= dy inside cells) while preserving pure grid lines
+        dy_ortho = np.maximum(0.0, dy_b - 0.65 * dx_b)
+        dx_ortho = np.maximum(0.0, dx_b - 0.65 * dy_b)
+        dy_eff = 0.70 * dy_ortho + 0.30 * dy_b
+        dx_eff = 0.70 * dx_ortho + 0.30 * dx_b
+        r_thr = max(3.5, min(14.0, float(np.percentile(dy_eff, 88)) * 0.40))
+        c_thr = max(3.5, min(14.0, float(np.percentile(dx_eff, 88)) * 0.40))
+        r_prof = 0.65 * np.mean(dy_eff > r_thr, axis=1) + 0.35 * np.mean(np.clip(dy_eff / 24.0, 0.0, 1.0), axis=1)
+        c_prof = 0.65 * np.mean(dx_eff > c_thr, axis=0) + 0.35 * np.mean(np.clip(dx_eff / 24.0, 0.0, 1.0), axis=0)
+
+        r_cands = _score_axis_lattice(r_prof, gh)
+        c_cands = _score_axis_lattice(c_prof, gw)
+        if expected_dims is not None:
+            exp_r, exp_c = expected_dims
+            if not any(n == exp_r for n, _ in r_cands):
+                r_cands = list(r_cands) + [(exp_r, 0.45)]
+            if not any(n == exp_c for n, _ in c_cands):
+                c_cands = list(c_cands) + [(exp_c, 0.45)]
+        if not r_cands or not c_cands:
+            continue
+
+        best_for_box: Optional[Tuple[float, int, int, int, int, int, int]] = None
+        for nr, rs in r_cands:
+            for nc, cs in c_cands:
+                cell_ar = (gh / float(nr)) / max(1e-6, gw / float(nc))
+                if not (0.62 <= cell_ar <= 1.60):
+                    continue
+                sq_bonus = 0.50 * (1.0 - min(1.0, abs(cell_ar - 1.0) / 0.25))
+                area_bonus = 0.45 * min(1.0, (gw * gh) / float(max(1, sw * min(sh, sw))))
+                fine_bonus = 0.04 * float(np.log(max(4, nr * nc)))
+                hdr_bonus = _score_header_periodicity(dx_s, dy_s, gx0, gy0, gx1, gy1, nr, nc)
+                mult5_bonus = 0.08 if (nr % 5 == 0 and nc % 5 == 0) else 0.0
+                stretch_pen = -0.35 if (gy1 >= int(0.95 * sh) and gh > 1.55 * gw) else 0.0
+                exp_bonus = 0.80 if (expected_dims is not None and (nr, nc) == expected_dims) else 0.0
+                total_score = rs + cs + sq_bonus + area_bonus + fine_bonus + hdr_bonus + mult5_bonus + stretch_pen + exp_bonus
+                if best_for_box is None or total_score > best_for_box[0]:
+                    best_for_box = (total_score, gx0, gy0, gx1, gy1, nr, nc)
+        if best_for_box is not None:
+            valid_cands.append(best_for_box)
+
+    if not valid_cands:
+        return None
+
+    # Eliminate interior sub-quadrants (e.g. a 5x5 block contained inside a valid 10x10/15x15/20x20 grid)
+    filtered_cands: List[Tuple[float, int, int, int, int, int, int]] = []
+    for i, ci in enumerate(valid_cands):
+        _, ax0, ay0, ax1, ay1, _, _ = ci
+        area_a = float(max(1, (ax1 - ax0) * (ay1 - ay0)))
+        ar_a = (ax1 - ax0) / float(max(1, ay1 - ay0))
+        is_subbox = False
+        for j, cj in enumerate(valid_cands):
+            if i == j:
+                continue
+            _, bx0, by0, bx1, by1, _, _ = cj
+            area_b = float(max(1, (bx1 - bx0) * (by1 - by0)))
+            if area_b < 1.45 * area_a:
+                continue
+            if 0.82 <= ar_a <= 1.22 and by1 >= int(0.94 * sh) and (by1 - by0) > 1.50 * max(1, bx1 - bx0):
+                continue
+            ix0, iy0 = max(ax0, bx0), max(ay0, by0)
+            ix1, iy1 = min(ax1, bx1), min(ay1, by1)
+            if ix1 > ix0 and iy1 > iy0:
+                inter = float((ix1 - ix0) * (iy1 - iy0))
+                if inter / area_a >= 0.80:
+                    is_subbox = True
+                    break
+        if not is_subbox:
+            filtered_cands.append(ci)
+
+    best_cand = max(filtered_cands or valid_cands, key=lambda t: t[0])
+
+    _, gx0_s, gy0_s, gx1_s, gy1_s, nr, nc = best_cand
+    gx0_f = max(0, min(img_w - 2, int(round(gx0_s / sc))))
+    gy0_f = max(0, min(img_h - 2, int(round(gy0_s / sc))))
+    gx1_f = max(gx0_f + 2, min(img_w, int(round(gx1_s / sc))))
+    gy1_f = max(gy0_f + 2, min(img_h, int(round(gy1_s / sc))))
+
+    # Snap lines gently on full-res edge profile for crisp cell alignment
+    dy_f_box = dy_full[gy0_f:gy1_f, gx0_f:gx1_f]
+    dx_f_box = dx_full[gy0_f:gy1_f, gx0_f:gx1_f]
+    r_thr_f = max(4.0, min(12.0, float(np.percentile(dy_f_box, 88)) * 0.40))
+    c_thr_f = max(4.0, min(12.0, float(np.percentile(dx_f_box, 88)) * 0.40))
+    r_prof_f = np.mean(dy_f_box > r_thr_f, axis=1)
+    c_prof_f = np.mean(dx_f_box > c_thr_f, axis=0)
+
+    y_lines = _snap_uniform_lines(gy0_f, gy1_f - gy0_f, nr, r_prof_f)
+    x_lines = _snap_uniform_lines(gx0_f, gx1_f - gx0_f, nc, c_prof_f)
+
+    grid_h = y_lines[-1] - y_lines[0]
+    grid_w = x_lines[-1] - x_lines[0]
+    y_clue_top = max(0, y_lines[0] - int(round(grid_h * 0.75)))
+    x_clue_left = max(0, x_lines[0] - int(round(grid_w * 0.75)))
+    y_clue_top = _trim_top_ui_header_gap(bgr, y_lines, x_lines, y_clue_top)
+    x_clue_left = _trim_left_ui_margin(bgr, y_lines, x_lines, x_clue_left)
+
+    work_full = gray.copy()
+    if float(np.median(work_full)) < 127.0:
+        work_full = 255 - work_full
+
+    return {
+        "bgr": bgr,
+        "work_gray": work_full,
+        "y_lines": y_lines,
+        "x_lines": x_lines,
+        "y_clue_top": max(0, y_clue_top),
+        "x_clue_left": max(0, x_clue_left),
+        "subcell_mode": False,
+        "n_clue_rows": 0,
+        "n_clue_cols": 0,
+    }
+
+
+def _refine_grid_inside_box(
+    bgr: np.ndarray,
+    gray: np.ndarray,
+    grid_box: Tuple[int, int, int, int],
+    x_clue_left: int,
+    y_clue_top: int,
+    expected_dims: Optional[Tuple[int, int]] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Detect periodic grid lines strictly inside a Layout-UNet-predicted `grid_box`
+    and snap full-resolution uniform grid lines + clue header boundaries.
+    """
+    img_h, img_w = gray.shape[:2]
+    dx_full, dy_full = _compute_bgr_edges(bgr)
+    dx_s, dy_s, sc = _maxpool_edges(dx_full, dy_full, target_short=540.0)
+    sh, sw = dx_s.shape[:2]
+
+    gx0_orig, gy0_orig, gx1_orig, gy1_orig = grid_box
+    pad_x = max(1, min(4, int(round((gx1_orig - gx0_orig) * 0.01))))
+    pad_y = max(1, min(4, int(round((gy1_orig - gy0_orig) * 0.01))))
+    bx0 = max(0, int(round((gx0_orig - pad_x) * sc)))
+    by0 = max(0, int(round((gy0_orig - pad_y) * sc)))
+    bx1 = min(sw, max(bx0 + 4, int(round((gx1_orig + pad_x) * sc))))
+    by1 = min(sh, max(by0 + 4, int(round((gy1_orig + pad_y) * sc))))
+
+    dy_b = dy_s[by0:by1, bx0:bx1]
+    dx_b = dx_s[by0:by1, bx0:bx1]
+    if dy_b.size == 0 or dx_b.size == 0:
+        return None
+
+    r_thr0 = max(4.0, min(14.0, float(np.percentile(dy_b, 88)) * 0.40))
+    c_thr0 = max(4.0, min(14.0, float(np.percentile(dx_b, 88)) * 0.40))
+    r_pk = np.where(np.mean(dy_b > r_thr0, axis=1) > 0.42)[0]
+    c_pk = np.where(np.mean(dx_b > c_thr0, axis=0) > 0.42)[0]
+    gx0, gy0, gx1, gy1 = bx0, by0, bx1, by1
+    if len(r_pk) >= 4 and len(c_pk) >= 4:
+        gy1 = by0 + int(r_pk[-1]) + 1
+        gy0 = by0 + int(r_pk[0])
+        gx1 = bx0 + int(c_pk[-1]) + 1
+        gx0 = bx0 + int(c_pk[0])
+
+    gy0, gx0 = _trim_tl_blank_corner(dy_s, dx_s, gy0, gy1, gx0, gx1, sh, sw)
+    gx0, gx1 = _trim_outer_blank_bands(dy_s, dx_s, gy0, gy1, gx0, gx1)
+    gy0, gx0 = _trim_unsubdivided_clue_margin(dy_s, dx_s, gy0, gy1, gx0, gx1)
+
+    gw, gh = gx1 - gx0, gy1 - gy0
+    if gw < max(36, int(0.12 * sw)) or gh < max(36, int(0.08 * sh)):
+        return None
+    bgr_s = bgr if sc == 1.0 else cv2.resize(bgr, (sw, sh), interpolation=cv2.INTER_AREA)
+    if not _has_clue_headers(bgr_s, gx0, gy0, gx1, gy1):
+        return None
+
+    dy_b = dy_s[gy0:gy1, gx0:gx1]
+    dx_b = dx_s[gy0:gy1, gx0:gx1]
+    dy_ortho = np.maximum(0.0, dy_b - 0.65 * dx_b)
+    dx_ortho = np.maximum(0.0, dx_b - 0.65 * dy_b)
+    dy_eff = 0.70 * dy_ortho + 0.30 * dy_b
+    dx_eff = 0.70 * dx_ortho + 0.30 * dx_b
+    r_thr = max(3.5, min(14.0, float(np.percentile(dy_eff, 88)) * 0.40))
+    c_thr = max(3.5, min(14.0, float(np.percentile(dx_eff, 88)) * 0.40))
+    r_prof = 0.65 * np.mean(dy_eff > r_thr, axis=1) + 0.35 * np.mean(np.clip(dy_eff / 24.0, 0.0, 1.0), axis=1)
+    c_prof = 0.65 * np.mean(dx_eff > c_thr, axis=0) + 0.35 * np.mean(np.clip(dx_eff / 24.0, 0.0, 1.0), axis=0)
+
+    r_cands = _score_axis_lattice(r_prof, gh)
+    c_cands = _score_axis_lattice(c_prof, gw)
+    if expected_dims is not None:
+        exp_r, exp_c = expected_dims
+        if not any(n == exp_r for n, _ in r_cands):
+            r_cands = list(r_cands) + [(exp_r, 0.45)]
+        if not any(n == exp_c for n, _ in c_cands):
+            c_cands = list(c_cands) + [(exp_c, 0.45)]
+    if not r_cands or not c_cands:
+        return None
+
+    best_dims: Optional[Tuple[float, int, int]] = None
+    for nr, rs in r_cands:
+        for nc, cs in c_cands:
+            cell_ar = (gh / float(nr)) / max(1e-6, gw / float(nc))
+            if not (0.62 <= cell_ar <= 1.60):
+                continue
+            sq_bonus = 0.50 * (1.0 - min(1.0, abs(cell_ar - 1.0) / 0.25))
+            mult5_bonus = 0.08 if (nr % 5 == 0 and nc % 5 == 0) else 0.0
+            hdr_bonus = _score_header_periodicity(dx_s, dy_s, gx0, gy0, gx1, gy1, nr, nc)
+            exp_bonus = 0.80 if (expected_dims is not None and (nr, nc) == expected_dims) else 0.0
+            sc_tot = rs + cs + sq_bonus + mult5_bonus + hdr_bonus + exp_bonus
+            if best_dims is None or sc_tot > best_dims[0]:
+                best_dims = (sc_tot, nr, nc)
+    if best_dims is None:
+        return None
+    _, nr, nc = best_dims
+
+    gx0_f = max(0, min(img_w - 2, int(round(gx0 / sc))))
+    gy0_f = max(0, min(img_h - 2, int(round(gy0 / sc))))
+    gx1_f = max(gx0_f + 2, min(img_w, int(round(gx1 / sc))))
+    gy1_f = max(gy0_f + 2, min(img_h, int(round(gy1 / sc))))
+
+    dy_f_box = dy_full[gy0_f:gy1_f, gx0_f:gx1_f]
+    dx_f_box = dx_full[gy0_f:gy1_f, gx0_f:gx1_f]
+    r_thr_f = max(4.0, min(12.0, float(np.percentile(dy_f_box, 88)) * 0.40))
+    c_thr_f = max(4.0, min(12.0, float(np.percentile(dx_f_box, 88)) * 0.40))
+    r_prof_f = np.mean(dy_f_box > r_thr_f, axis=1)
+    c_prof_f = np.mean(dx_f_box > c_thr_f, axis=0)
+
+    y_lines = _snap_uniform_lines(gy0_f, gy1_f - gy0_f, nr, r_prof_f)
+    x_lines = _snap_uniform_lines(gx0_f, gx1_f - gx0_f, nc, c_prof_f)
+
+    x_clue = max(0, min(x_lines[0] - 12, int(x_clue_left)))
+    y_clue = max(0, min(y_lines[0] - 12, int(y_clue_top)))
+    y_clue = _trim_top_ui_header_gap(bgr, y_lines, x_lines, y_clue)
+    x_clue = _trim_left_ui_margin(bgr, y_lines, x_lines, x_clue)
+    if (x_lines[0] - x_clue) < 12 or (y_lines[0] - y_clue) < 12:
+        return None
+
+    work_full = gray.copy()
+    if float(np.median(work_full)) < 127.0:
+        work_full = 255 - work_full
+
+    return {
+        "bgr": bgr,
+        "work_gray": work_full,
+        "y_lines": y_lines,
+        "x_lines": x_lines,
+        "y_clue_top": max(0, y_clue),
+        "x_clue_left": max(0, x_clue),
+        "subcell_mode": False,
+        "n_clue_rows": 0,
+        "n_clue_cols": 0,
+    }
+
+
+def detect_nonogram_regions(
+    bgr: np.ndarray,
+    gray: np.ndarray,
+    expected_dims: Optional[Tuple[int, int]] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Detect the play grid cell boundaries (y_lines, x_lines) and clue header bounds
+    across integrated-table, clue-subgrid, external-pill, unframed-strip, colored-line,
+    dark-theme, rounded-tile, and full-screen Retina mobile/desktop Nonogram screenshots.
+    """
+    img_h, img_w = gray.shape[:2]
+    is_hi_res = min(img_h, img_w) >= 850
+    init_thresholds = ((14.0, 10.0),) if is_hi_res else ((14.0, 10.0), (8.0, 6.0), (5.0, 4.5))
+    reg = _detect_native(bgr, gray, allow_small_rc=not is_hi_res, thresholds=init_thresholds)
+    if reg is not None:
+        has_margins = (
+            (reg["x_lines"][0] - reg["x_clue_left"]) >= 12
+            and (reg["y_lines"][0] - reg["y_clue_top"]) >= 12
+        )
+        det_dims = (len(reg["y_lines"]) - 1, len(reg["x_lines"]) - 1)
+        if has_margins and (expected_dims is None or det_dims == expected_dims):
+            return reg
+        if not has_margins:
+            reg = None
+
+    # Universal scale-invariant detector (max-pooled edges + framed/projection boxes + periodic lattice)
+    u_reg = _detect_universal_grid(bgr, gray, expected_dims=expected_dims)
+    u_ok = (
+        u_reg is not None
+        and (expected_dims is None or (len(u_reg["y_lines"]) - 1, len(u_reg["x_lines"]) - 1) == expected_dims)
+    )
+
+    # Layout UNet guard & rescue: runs when universal detector missed, gave wrong dims, or disagrees with UNet (IoU < 0.55)
+    layout_det = get_layout_detector()
+    if layout_det.available:
+        l_pred = layout_det.predict(bgr, min_conf=0.62)
+        if l_pred is not None:
+            need_layout = not u_ok
+            if u_ok and u_reg is not None:
+                u_box = (u_reg["x_lines"][0], u_reg["y_lines"][0], u_reg["x_lines"][-1], u_reg["y_lines"][-1])
+                if _box_iou(u_box, l_pred["grid_box"]) < 0.55:
+                    need_layout = True
+            if need_layout:
+                l_reg = _refine_grid_inside_box(
+                    bgr,
+                    gray,
+                    l_pred["grid_box"],
+                    l_pred["x_clue_left"],
+                    l_pred["y_clue_top"],
+                    expected_dims=expected_dims,
+                )
+                if l_reg is not None:
+                    det_dims = (len(l_reg["y_lines"]) - 1, len(l_reg["x_lines"]) - 1)
+                    if expected_dims is None or det_dims == expected_dims:
+                        return l_reg
+
+    if u_ok and u_reg is not None:
+        return u_reg
+
+    # Legacy downscaled pyramid fallback as final safety net
+    if min(img_h, img_w) > 560:
+        for target_short in (500.0, 700.0):
+            if min(img_h, img_w) <= target_short * 1.15:
+                continue
+            sc = target_short / float(min(img_h, img_w))
+            sw = max(120, int(round(img_w * sc)))
+            sh = max(120, int(round(img_h * sc)))
+            bgr_s = cv2.resize(bgr, (sw, sh), interpolation=cv2.INTER_AREA)
+            gray_s = cv2.resize(gray, (sw, sh), interpolation=cv2.INTER_AREA)
+            s_reg = _detect_native(bgr_s, gray_s, allow_small_rc=True)
+            if s_reg is not None:
+                work_full = gray.copy()
+                if float(np.median(work_full)) < 127.0:
+                    work_full = 255 - work_full
+                yl_full = [int(round(y / sc)) for y in s_reg["y_lines"]]
+                xl_full = [int(round(x / sc)) for x in s_reg["x_lines"]]
+                yt_full = int(round(s_reg["y_clue_top"] / sc))
+                xl_clue = int(round(s_reg["x_clue_left"] / sc))
+                if not s_reg.get("subcell_mode", False):
+                    yt_full = _trim_top_ui_header_gap(bgr, yl_full, xl_full, yt_full)
+                    xl_clue = _trim_left_ui_margin(bgr, yl_full, xl_full, xl_clue)
+                return {
+                    "bgr": bgr,
+                    "work_gray": work_full,
+                    "y_lines": yl_full,
+                    "x_lines": xl_full,
+                    "y_clue_top": max(0, yt_full),
+                    "x_clue_left": max(0, xl_clue),
+                    "subcell_mode": s_reg.get("subcell_mode", False),
+                    "n_clue_rows": s_reg.get("n_clue_rows", 0),
+                    "n_clue_cols": s_reg.get("n_clue_cols", 0),
+                }
+
+    if is_hi_res:
+        reg_low = _detect_native(bgr, gray, allow_small_rc=True, thresholds=((8.0, 6.0), (5.0, 4.5)))
+        if reg_low is not None:
+            return reg_low
+
+    return reg
 
 
 class NonogramOCR:
@@ -393,46 +1505,17 @@ class NonogramOCR:
     def __init__(self, use_neural_model: bool = True) -> None:
         self.templates: Dict[int, List[np.ndarray]] = {d: [] for d in range(10)}
         self._build_template_bank()
-        self.neural_clf: Optional[TrainedDigitClassifier] = (
-            TrainedDigitClassifier() if use_neural_model else None
-        )
+        self.neural_clf: Optional[TrainedDigitClassifier] = None
+        self.cnn_clf: Optional[NonogramDigitCNN] = None
+        self._has_nonogram_model = False
+        if use_neural_model:
+            self._has_nonogram_model = os.path.exists(NONOGRAM_MODEL_PATH)
+            model_path = NONOGRAM_MODEL_PATH if self._has_nonogram_model else DEFAULT_MODEL_PATH
+            self.neural_clf = TrainedDigitClassifier(model_path=model_path)
+            self.cnn_clf = NonogramDigitCNN()
 
     def _build_template_bank(self) -> None:
-        font_names = [
-            "arial.ttf",
-            "arialbd.ttf",
-            "segoeui.ttf",
-            "segoeuib.ttf",
-            "calibri.ttf",
-            "calibrib.ttf",
-            "tahoma.ttf",
-            "tahomabd.ttf",
-            "verdana.ttf",
-            "verdanab.ttf",
-            "trebuc.ttf",
-        ]
-        fonts_dir = "C:/Windows/Fonts"
-        for fn in font_names:
-            fp = os.path.join(fonts_dir, fn)
-            if not os.path.exists(fp):
-                continue
-            for sz in [16, 20, 24, 32, 48]:
-                try:
-                    font = ImageFont.truetype(fp, sz)
-                except OSError:
-                    continue
-                for d in range(10):
-                    im = Image.new("L", (80, 80), 0)
-                    draw = ImageDraw.Draw(im)
-                    draw.text((12, 10), str(d), fill=255, font=font)
-                    arr = np.array(im)
-                    for thr in [80, 130, 170]:
-                        _, th = cv2.threshold(arr, thr, 255, cv2.THRESH_BINARY)
-                        ys, xs = np.where(th > 0)
-                        if len(xs) > 0:
-                            crop = th[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
-                            norm = cv2.resize(crop, (20, 28), interpolation=cv2.INTER_AREA)
-                            self.templates[d].append(norm.astype(np.float32) / 255.0)
+        self.templates = build_digit_template_bank()
 
     def classify_digit_with_info(
         self, crop_bin: np.ndarray, allow_zero: bool = True
@@ -445,12 +1528,12 @@ class NonogramOCR:
         h, w = crop.shape
 
         # Narrow aspect ratio or thin vertical middle stem strongly indicates '1'
-        if w / float(h) < 0.42:
+        if w / float(h) < 0.40:
             return 1, 0.95, 7, 0.50
 
         mid = crop[int(h * 0.28) : int(h * 0.78), :]
         _, m_xs = np.where(mid > 0)
-        if len(m_xs) > 0 and (np.ptp(m_xs) + 1) / float(h) < 0.25:
+        if len(m_xs) > 0 and (np.ptp(m_xs) + 1) / float(h) < 0.24:
             return 1, 0.93, 7, 0.50
 
         norm = cv2.resize(crop, (20, 28), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
@@ -472,13 +1555,32 @@ class NonogramOCR:
             digit_best[d] = best_for_d
 
         best_tmpl_score = max(digit_best.values())
-        if self.neural_clf is not None and best_tmpl_score < 0.78:
-            proba_map = self.neural_clf.predict_proba(crop, allow_zero=allow_zero)
-            if proba_map is not None:
-                for d in digits:
-                    if allow_zero and d == 0 and digit_best.get(0, 0.0) >= 0.75:
-                        continue
-                    digit_best[d] = 0.30 * proba_map[d] + 0.70 * digit_best[d]
+        cnn_proba = (
+            self.cnn_clf.predict_proba(crop, allow_zero=allow_zero)
+            if (self.cnn_clf is not None and self.cnn_clf.available)
+            else None
+        )
+        mlp_proba = (
+            self.neural_clf.predict_proba(crop, allow_zero=allow_zero)
+            if (self.neural_clf is not None and (self._has_nonogram_model or best_tmpl_score < 0.78 or cnn_proba is not None))
+            else None
+        )
+        if cnn_proba is not None and mlp_proba is not None:
+            for d in digits:
+                if not self._has_nonogram_model and allow_zero and d == 0 and digit_best.get(0, 0.0) >= 0.75:
+                    digit_best[d] = 0.68 * cnn_proba[d] + 0.32 * digit_best[d]
+                else:
+                    digit_best[d] = 0.52 * cnn_proba[d] + 0.33 * mlp_proba[d] + 0.15 * digit_best[d]
+        elif cnn_proba is not None:
+            for d in digits:
+                digit_best[d] = 0.68 * cnn_proba[d] + 0.32 * digit_best[d]
+        elif mlp_proba is not None:
+            nw = 0.62 if self._has_nonogram_model else 0.30
+            tw = 1.0 - nw
+            for d in digits:
+                if not self._has_nonogram_model and allow_zero and d == 0 and digit_best.get(0, 0.0) >= 0.75:
+                    continue
+                digit_best[d] = nw * mlp_proba[d] + tw * digit_best[d]
 
         ranked = sorted(digit_best.items(), key=lambda kv: kv[1], reverse=True)
         best_d, best_s = ranked[0]
@@ -523,18 +1625,84 @@ class NonogramOCR:
 
         return best_d, float(best_s), ru_d, float(ru_s)
 
-    def _binarize_color_strip(self, strip_bgr: np.ndarray, is_row: bool) -> np.ndarray:
+    def _extract_pill_badge_digits(
+        self, strip_bgr: np.ndarray, gray: np.ndarray, sat: np.ndarray, is_row: bool, expected_cell_dim: float
+    ) -> np.ndarray:
+        """Extract light or dark digits sitting inside saturated/dark rounded pill badges (#08, #10, #11)."""
+        h, w = gray.shape
+        out = np.zeros((h, w), dtype=np.uint8)
+        pill_mask = (sat > 85).astype(np.uint8) * 255
+        pill_mask = cv2.morphologyEx(pill_mask, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+        pill_mask = cv2.morphologyEx(pill_mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        cnts_p, _ = cv2.findContours(pill_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        max_pill_h = max(36.0, expected_cell_dim * 2.2) if not is_row else max(32.0, expected_cell_dim * 1.35)
+        max_pill_w = max(36.0, expected_cell_dim * 2.2) if is_row else max(32.0, expected_cell_dim * 1.35)
+        for c in cnts_p:
+            _, _, pw, ph = cv2.boundingRect(c)
+            if pw < 10 or ph < 10 or pw > max_pill_w or ph > max_pill_h or cv2.contourArea(c) < 0.48 * pw * ph:
+                continue
+            mask_p = np.zeros((h, w), dtype=np.uint8)
+            cv2.drawContours(mask_p, [c], -1, 255, -1)
+            k_er = 5 if min(pw, ph) >= 19 else 3
+            inner = cv2.erode(mask_p, np.ones((k_er, k_er), np.uint8)) > 0
+            if int(np.sum(inner)) < 16:
+                inner = cv2.erode(mask_p, np.ones((3, 3), np.uint8)) > 0
+            if int(np.sum(inner)) < 12 or float(np.median(sat[inner])) < 85.0:
+                continue
+            med_g = float(np.median(gray[inner]))
+            pts = gray[inner]
+            if med_g < 135.0:
+                if int(np.max(pts)) > med_g + 70.0 and int(np.max(pts)) > 175:
+                    thr = max(175.0, max(med_g + 80.0, (med_g + float(np.percentile(pts, 98))) * 0.56))
+                    pill_th = (inner & (gray > thr) & (sat < 105)).astype(np.uint8) * 255
+                else:
+                    continue
+            elif int(np.min(pts)) < med_g - 55.0:
+                thr = min(med_g - 42.0, (med_g + float(np.percentile(pts, 2))) * 0.52)
+                pill_th = (inner & (gray < thr)).astype(np.uint8) * 255
+            else:
+                continue
+            # Keep only real digit components inside pill (drop small glossy/corner edge reflections)
+            p_cnts, _ = cv2.findContours(pill_th, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            if p_cnts:
+                p_rects = [cv2.boundingRect(k) for k in p_cnts]
+                max_ph = max(r[3] for r in p_rects)
+                for rx, ry, rw, rh in p_rects:
+                    if rh >= max(7, int(round(max_ph * 0.55))):
+                        out[ry : ry + rh, rx : rx + rw] = np.maximum(
+                            out[ry : ry + rh, rx : rx + rw], pill_th[ry : ry + rh, rx : rx + rw]
+                        )
+        return out
+
+    def _binarize_color_strip(
+        self, strip_bgr: np.ndarray, is_row: bool, expected_cell_dim: float = 30.0
+    ) -> np.ndarray:
         """
-        Color-invariant clue foreground segmentation: handles light backgrounds, gradient backgrounds,
-        muted clues, orange clues, and light clue cards on dark outer margins.
+        Color-invariant clue foreground segmentation: handles light backgrounds, gradient/striped
+        backgrounds, faint greyed-out completed clues, saturated pill badges, and dark margins.
         """
         if strip_bgr.size == 0 or strip_bgr.shape[0] < 4 or strip_bgr.shape[1] < 4:
             return np.zeros((strip_bgr.shape[0], strip_bgr.shape[1]), dtype=np.uint8)
 
         gray = cv2.cvtColor(strip_bgr, cv2.COLOR_BGR2GRAY)
-        dark_outer = float(np.percentile(gray, 85)) > 175.0 and float(np.percentile(gray, 15)) < 85.0
+        sat = cv2.cvtColor(strip_bgr, cv2.COLOR_BGR2HSV)[:, :, 1]
+        h, w = gray.shape
 
-        if dark_outer:
+        span = h if is_row else w
+        m = min(max(2, span // 6), max(0, span // 2 - 2))
+        interior_gray = (gray[m : h - m, :] if is_row else gray[:, m : w - m]) if span - 2 * m >= 3 else gray
+        interior_bgr = (strip_bgr[m : h - m, :] if is_row else strip_bgr[:, m : w - m]) if span - 2 * m >= 3 else strip_bgr
+        interior_sat = (sat[m : h - m, :] if is_row else sat[:, m : w - m]) if span - 2 * m >= 3 else sat
+
+        dark_outer = float(np.percentile(interior_gray, 85)) > 175.0 and float(np.percentile(interior_gray, 15)) < 85.0
+        med_int_all = float(np.median(interior_gray))
+        th_badges = (
+            self._extract_pill_badge_digits(strip_bgr, gray, sat, is_row, expected_cell_dim)
+            if (med_int_all > 140.0 and float(np.percentile(interior_sat, 95)) > 75.0)
+            else np.zeros((h, w), dtype=np.uint8)
+        )
+
+        if dark_outer and not np.any(th_badges):
             card = (gray > 140).astype(np.uint8)
             card_closed = cv2.morphologyEx(card, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
             card_inner = cv2.erode(card_closed, np.ones((5, 5), np.uint8)) > 0
@@ -547,52 +1715,133 @@ class NonogramOCR:
             dist = np.linalg.norm(strip_bgr.astype(np.float32) - bg_bgr, axis=2)
             inside_dist = dist[card_inner]
             if inside_dist.size < 12:
-                return np.zeros((strip_bgr.shape[0], strip_bgr.shape[1]), dtype=np.uint8)
+                return np.zeros((h, w), dtype=np.uint8)
             max_d = float(np.partition(inside_dist.ravel(), -min(12, inside_dist.size))[-min(12, inside_dist.size)])
             if max_d < 42.0:
-                return np.zeros((strip_bgr.shape[0], strip_bgr.shape[1]), dtype=np.uint8)
+                return np.zeros((h, w), dtype=np.uint8)
             thr_d = min(85.0, max(38.0, 0.24 * max_d))
             th = ((dist > thr_d) & card_inner).astype(np.uint8) * 255
         else:
-            # Uniform light background (no gradient) -> crisp standard threshold preserves thin anti-aliased strokes
-            bg_line = np.percentile(strip_bgr, 85, axis=0 if is_row else 1)
+            bg_line = np.percentile(interior_bgr, 80, axis=0 if is_row else 1)
             bg_inner = bg_line[4:-4] if len(bg_line) > 10 else bg_line
-            if float(np.median(gray)) > 195.0 and float(np.std(bg_inner)) < 14.0:
-                th = (gray < 155).astype(np.uint8) * 255
+            med_int = float(np.median(interior_gray))
+            if med_int > 195.0 and float(np.std(bg_inner)) < 14.0:
+                bg_ref = float(np.percentile(interior_gray, 80))
+                th = ((gray < bg_ref - 32.0) & (gray < 216)).astype(np.uint8) * 255
             else:
                 work_bgr = strip_bgr.astype(np.float32)
-                if float(np.median(gray)) < 110.0:
+                work_int = interior_bgr.astype(np.float32)
+                if med_int < 110.0:
                     work_bgr = 255.0 - work_bgr
-                if is_row:
-                    bg_prof = np.percentile(work_bgr, 92, axis=0, keepdims=True).astype(np.float32)
-                else:
-                    bg_prof = np.percentile(work_bgr, 92, axis=1, keepdims=True).astype(np.float32)
+                    work_int = 255.0 - work_int
+                axis_bg = 0 if is_row else 1
+                bg_prof = np.percentile(work_int, 75, axis=axis_bg, keepdims=True).astype(np.float32)
                 dist = np.linalg.norm(work_bgr - bg_prof, axis=2)
                 bg_luma = np.mean(bg_prof, axis=2)
                 px_luma = np.mean(work_bgr, axis=2)
                 k_top = min(12, dist.size)
                 max_d = float(np.partition(dist.ravel(), -k_top)[-k_top]) if dist.size >= 1 else 0.0
-                if max_d < 42.0:
-                    return np.zeros((strip_bgr.shape[0], strip_bgr.shape[1]), dtype=np.uint8)
-                thr_d = max(34.0, 0.36 * max_d)
-                luma_diff = np.maximum(0.0, bg_luma - px_luma)
-                max_ld = float(np.partition(luma_diff.ravel(), -k_top)[-k_top])
-                luma_delta = max(18.0, 0.25 * max_ld)
-                th = ((dist > thr_d) & (px_luma < bg_luma - luma_delta)).astype(np.uint8) * 255
+                if max_d < 36.0:
+                    th = np.zeros((h, w), dtype=np.uint8)
+                else:
+                    thr_d = min(72.0, max(32.0, 0.28 * max_d))
+                    max_ld = float(np.partition(np.maximum(0.0, bg_luma - px_luma).ravel(), -k_top)[-k_top])
+                    luma_delta = min(45.0, max(18.0, 0.22 * max_ld))
+                    th = ((dist > thr_d) & (px_luma < bg_luma - luma_delta)).astype(np.uint8) * 255
 
-        # Clear only continuous full-span divider lines (>90% of strip), never chopping individual digits
+        if np.any(th_badges):
+            dil_badges = cv2.dilate((th_badges > 0).astype(np.uint8), np.ones((7, 7), np.uint8)) > 0
+            th[dil_badges] = 0
+            th = np.maximum(th, th_badges)
+
+        # Strip hollow closed clue-card frame components so RETR_EXTERNAL exposes interior digits
+        num_cc, cc_labels, cc_stats, _ = cv2.connectedComponentsWithStats(th, 8)
+        for lbl in range(1, num_cc):
+            cw = int(cc_stats[lbl, cv2.CC_STAT_WIDTH])
+            ch_c = int(cc_stats[lbl, cv2.CC_STAT_HEIGHT])
+            c_area = int(cc_stats[lbl, cv2.CC_STAT_AREA])
+            is_frame = (
+                (is_row and cw >= max(int(expected_cell_dim * 1.15), int(w * 0.45)) and ch_c >= int(h * 0.72))
+                or ((not is_row) and ch_c >= max(int(expected_cell_dim * 1.15), int(h * 0.45)) and cw >= int(w * 0.72))
+            )
+            if is_frame and (c_area / float(max(1, cw * ch_c))) < 0.50:
+                th[cc_labels == lbl] = 0
+
+        # Dual-Pass Pass 2: Safe recovery of faint greyed-out completed digits inside inset strip interior
+        if not dark_outer:
+            iy0 = min(h // 3, max(2, h // 6))
+            iy1 = max(iy0 + 2, h - iy0)
+            ix0 = min(w // 3, max(2, w // 6))
+            ix1 = max(ix0 + 2, w - ix0)
+            interior_mask = np.zeros((h, w), dtype=bool)
+            interior_mask[iy0:iy1, ix0:ix1] = True
+            if np.any(th):
+                interior_mask &= ~(cv2.dilate((th > 0).astype(np.uint8), np.ones((7, 7), np.uint8)) > 0)
+            if np.any(interior_mask):
+                g_work = (255 - gray) if med_int_all < 110.0 else gray
+                k_bg = max(13, int(round(expected_cell_dim * 0.50)) | 1)
+                bg_loc = cv2.morphologyEx(g_work, cv2.MORPH_CLOSE, np.ones((k_bg, k_bg), np.uint8))
+                diff_f = np.maximum(0.0, bg_loc.astype(np.float32) - g_work.astype(np.float32))
+                max_df = float(np.percentile(diff_f[interior_mask], 98))
+                if 11.0 <= max_df <= 52.0:
+                    faint_raw = ((diff_f >= max(9.0, 0.45 * max_df)) & interior_mask).astype(np.uint8) * 255
+                    fcnts, _ = cv2.findContours(faint_raw, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                    p1_cnts, _ = cv2.findContours(th, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                    min_mature_h = (
+                        max(8, int(expected_cell_dim * 0.28))
+                        if expected_cell_dim <= 95.0
+                        else max(18, int(expected_cell_dim * 0.14))
+                    )
+                    p1_mature = [
+                        cv2.boundingRect(c)
+                        for c in p1_cnts
+                        if cv2.boundingRect(c)[3] >= min_mature_h and cv2.boundingRect(c)[2] >= 3
+                    ]
+                    if p1_mature:
+                        ref_h = float(np.median([b[3] for b in p1_mature]))
+                        min_fh = max(8, int(round(ref_h * 0.68)))
+                        max_fh = max(min_fh + 2, int(round(ref_h * 1.28)))
+                        max_fw = max(8, int(round(ref_h * 1.15)))
+                    else:
+                        min_fh = (
+                            max(7, int(expected_cell_dim * 0.30))
+                            if expected_cell_dim <= 95.0
+                            else max(18, int(expected_cell_dim * 0.14))
+                        )
+                        max_fh = max(min_fh + 2, int(expected_cell_dim * 0.80))
+                        max_fw = max(8, int(expected_cell_dim * 1.30))
+                    for fc in fcnts:
+                        fx, fy, fw, fh = cv2.boundingRect(fc)
+                        area_f = cv2.contourArea(fc)
+                        if not (min_fh <= fh <= max_fh and max(3, int(round(fh * 0.22))) <= fw <= max_fw):
+                            continue
+                        if not (0.20 <= (fw / float(fh)) <= 1.30 and area_f >= 14):
+                            continue
+                        if fw <= 3 and (fy <= iy0 + 1 or fy + fh >= iy1 - 1 or fx <= ix0 + 1 or fx + fw >= ix1 - 1):
+                            continue
+                        if any(
+                            min(fx + fw, bx + bw) > max(fx, bx) and min(fy + fh, by + bh) > max(fy, by)
+                            for bx, by, bw, bh in p1_mature
+                        ):
+                            continue
+                        fill_f = float(np.mean(faint_raw[fy : fy + fh, fx : fx + fw] > 0))
+                        if 0.18 <= fill_f <= 0.85:
+                            full_f = (diff_f[fy : fy + fh, fx : fx + fw] >= max(9.0, 0.45 * max_df)).astype(np.uint8) * 255
+                            th[fy : fy + fh, fx : fx + fw] = np.maximum(th[fy : fy + fh, fx : fx + fw], full_f)
+
+        # Clear only continuous edge-to-edge divider lines, never chopping tall '1' digits
         for cc in range(th.shape[1]):
-            if float(np.mean(th[:, cc] > 0)) > 0.90:
+            if float(np.mean(th[:, cc] > 0)) > 0.92 and th[0, cc] > 0 and th[-1, cc] > 0:
                 th[:, cc] = 0
         for rr in range(th.shape[0]):
-            if float(np.mean(th[rr, :] > 0)) > 0.90:
+            if float(np.mean(th[rr, :] > 0)) > 0.92 and th[rr, 0] > 0 and th[rr, -1] > 0:
                 th[rr, :] = 0
         return th
 
-    def _read_subcell_number(self, cell: np.ndarray) -> Tuple[int, float, float]:
-        """Reads a single clue sub-cell (possibly 1 or 2 touching digits). Returns (value, min_score, min_margin)."""
+    def _read_subcell_digits(self, cell: np.ndarray) -> List[Tuple[int, float, float, int]]:
+        """Reads digits inside one clue sub-cell as [(digit, score, margin, runner_up), ...]."""
         if cell.size == 0 or int(cell.max()) - int(cell.min()) < 35:
-            return 0, 1.0, 1.0
+            return []
 
         work_cell = cell.copy()
         if float(np.median(work_cell)) < 127.0:
@@ -601,7 +1850,7 @@ class NonogramOCR:
         up = cv2.resize(work_cell, (0, 0), fx=4, fy=4, interpolation=cv2.INTER_CUBIC)
         p_min, p_max = float(np.percentile(up, 2)), float(np.percentile(up, 90))
         if p_max - p_min < 35:
-            return 0, 1.0, 1.0
+            return []
         thr_val = p_min + 0.55 * (p_max - p_min)
         th = (up < thr_val).astype(np.uint8) * 255
 
@@ -628,45 +1877,373 @@ class NonogramOCR:
             key=lambda b: b[0],
         )
         if not boxes:
-            return 0, 1.0, 1.0
+            return []
 
-        val = 0
-        min_score = 1.0
-        min_margin = 1.0
+        out: List[Tuple[int, float, float, int]] = []
         for x, y, w, h in boxes:
             sub = th[y : y + h, x : x + w]
             if w / float(h) > 0.85 and w >= 20:
                 col_sum = np.sum(sub > 0, axis=0)
                 s_min, s_max = max(2, int(w * 0.30)), min(w - 2, int(w * 0.70))
                 sp = s_min + int(np.argmin(col_sum[s_min:s_max]))
-                d1, s1, _, ru1 = self.classify_digit_with_info(sub[:, :sp], allow_zero=(val > 0))
-                d2, s2, _, ru2 = self.classify_digit_with_info(sub[:, sp:], allow_zero=True)
-                val = val * 100 + d1 * 10 + d2
-                min_score = min(min_score, s1, s2)
-                min_margin = min(min_margin, s1 - ru1, s2 - ru2)
+                d1, s1, ru1_d, ru1_s = self.classify_digit_with_info(sub[:, :sp], allow_zero=(len(out) > 0))
+                d2, s2, ru2_d, ru2_s = self.classify_digit_with_info(sub[:, sp:], allow_zero=True)
+                out.append((d1, s1, s1 - ru1_s, ru1_d))
+                out.append((d2, s2, s2 - ru2_s, ru2_d))
             else:
-                d, s, _, ru = self.classify_digit_with_info(sub, allow_zero=(val > 0))
-                val = val * 10 + d
-                min_score = min(min_score, s)
-                min_margin = min(min_margin, s - ru)
+                d, s, ru_d, ru_s = self.classify_digit_with_info(sub, allow_zero=(len(out) > 0))
+                out.append((d, s, s - ru_s, ru_d))
+        return out
 
+    def _read_subcell_number(self, cell: np.ndarray) -> Tuple[int, float, float]:
+        """Reads a single clue sub-cell (possibly 1 or 2 touching digits). Returns (value, min_score, min_margin)."""
+        digits_info = self._read_subcell_digits(cell)
+        if not digits_info:
+            return 0, 1.0, 1.0
+        val = 0
+        min_score = 1.0
+        min_margin = 1.0
+        for d, s, m, _ in digits_info:
+            val = val * 10 + d
+            min_score = min(min_score, s)
+            min_margin = min(min_margin, m)
         return val, min_score, min_margin
+
+    def _classify_box_digits_top2(
+        self, sub_th: np.ndarray, box_w: int, box_h: int, allow_zero_first: bool, max_val: int = 55
+    ) -> List[Tuple[int, float, float, int]]:
+        """Classify 1 or 2-digit fused bounding box into [(digit, score, margin, runner_up), ...]."""
+        aspect = box_w / float(max(1, box_h))
+        should_split = False
+        sp = box_w // 2
+        if box_w >= 11 and aspect >= 0.72:
+            col_sum = np.sum(sub_th > 0, axis=0)
+            sw = sub_th.shape[1]
+            s_min = max(2, int(sw * 0.24))
+            s_max = min(sw - 2, int(sw * 0.72))
+            if s_max > s_min:
+                sp = s_min + int(np.argmin(col_sum[s_min:s_max]))
+                valley = float(col_sum[sp])
+                left_peak = float(np.max(col_sum[:sp])) if sp > 0 else 0.0
+                right_peak = float(np.max(col_sum[sp:])) if sp < sw else 0.0
+                sh_sub = float(sub_th.shape[0])
+                if aspect > 0.90:
+                    should_split = True
+                elif (
+                    valley <= 0.14 * sh_sub
+                    and min(left_peak, right_peak) >= 0.55 * sh_sub
+                    and sp <= 0.50 * sw
+                ):
+                    should_split = True
+
+        if should_split:
+            d1, s1, ru1_d, ru1_s = self.classify_digit_with_info(sub_th[:, :sp], allow_zero=allow_zero_first)
+            d2, s2, ru2_d, ru2_s = self.classify_digit_with_info(sub_th[:, sp:], allow_zero=True)
+            if 0 < d1 * 10 + d2 <= max_val or aspect > 0.95:
+                return [(d1, s1, s1 - ru1_s, ru1_d), (d2, s2, s2 - ru2_s, ru2_d)]
+
+        d, s, ru_d, ru_s = self.classify_digit_with_info(sub_th, allow_zero=allow_zero_first)
+        return [(d, s, s - ru_s, ru_d)]
+
+    def _classify_box_digits(
+        self, sub_th: np.ndarray, box_w: int, box_h: int, allow_zero_first: bool, max_val: int = 55
+    ) -> List[Tuple[int, float, float]]:
+        """Classify 1 or 2-digit fused bounding box into [(digit, score, margin), ...]."""
+        return [(d, s, m) for d, s, m, _ in self._classify_box_digits_top2(sub_th, box_w, box_h, allow_zero_first, max_val)]
 
     def _extract_digit_boxes(self, th: np.ndarray, expected_cell_dim: float) -> List[Tuple[int, int, int, int]]:
         cnts, _ = cv2.findContours(th, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         boxes: List[Tuple[int, int, int, int]] = []
         sh, sw = th.shape[:2]
-        min_h = max(6, int(expected_cell_dim * 0.24))
+        min_h = max(5, int(expected_cell_dim * 0.19)) if expected_cell_dim <= 95.0 else max(16, int(expected_cell_dim * 0.12))
         max_h = max(min_h + 4, int(expected_cell_dim * 0.92))
         max_w = max(18, int(expected_cell_dim * 1.65))
         for k in cnts:
             x, y, w, h = cv2.boundingRect(k)
-            # Ignore narrow border line fragments flush against left/right strip edges
-            if (x <= 1 or x + w >= sw - 1) and w <= 3 and h >= 2.8 * w:
+            # Ignore continuous divider/frame line fragments flush against strip edges (never drop short '1' digits)
+            if (x <= 1 or x + w >= sw - 1) and w <= 3 and h >= 2.8 * w and (y <= 1 or y + h >= sh - 1 or h >= int(0.72 * sh)):
                 continue
             if min_h <= h <= max_h and 2 <= w <= max_w and w / float(h) <= 1.85:
                 boxes.append((x, y, w, h))
         return boxes
+
+    @staticmethod
+    def _record_clue_alts(
+        clue_alts: List[Tuple[float, bool, int, int, int, int]],
+        digits_info: List[Tuple[int, float, float, int]],
+        is_row: bool,
+        line_idx: int,
+        clue_idx: int,
+        max_len: int,
+    ) -> int:
+        """Assemble integer clue from digits and record valid runner-up swaps into `clue_alts`."""
+        val = 0
+        for d, _, _, _ in digits_info:
+            val = val * 10 + d
+        if val <= 0:
+            return val
+        if len(digits_info) == 1:
+            _, _, m, ru_d = digits_info[0]
+            if 0 < ru_d <= max_len and ru_d != val:
+                clue_alts.append((m, is_row, line_idx, clue_idx, val, ru_d))
+        elif len(digits_info) == 2:
+            d1, _, m1, ru1 = digits_info[0]
+            d2, _, m2, ru2 = digits_info[1]
+            c1 = ru1 * 10 + d2
+            if ru1 > 0 and 0 < c1 <= max_len and c1 != val:
+                clue_alts.append((m1, is_row, line_idx, clue_idx, val, c1))
+            c2 = d1 * 10 + ru2
+            if 0 < c2 <= max_len and c2 != val:
+                clue_alts.append((m2, is_row, line_idx, clue_idx, val, c2))
+        return val
+
+    @staticmethod
+    def _box_fg_color(
+        strip_bgr: np.ndarray, strip_bin: np.ndarray, x: int, y: int, w: int, h: int
+    ) -> np.ndarray:
+        """Return median BGR float32 color of foreground pixels inside `(x, y, w, h)`."""
+        roi_bgr = strip_bgr[y : y + h, x : x + w]
+        roi_bin = strip_bin[y : y + h, x : x + w]
+        if roi_bgr.size > 0 and roi_bin.size > 0:
+            fg = roi_bgr[roi_bin > 0]
+            if len(fg) > 0:
+                return np.median(fg, axis=0).astype(np.float32)
+            return np.median(roi_bgr.reshape(-1, 3), axis=0).astype(np.float32)
+        return np.zeros(3, dtype=np.float32)
+
+    @staticmethod
+    def _fg_chroma_dist(c1: np.ndarray, c2: np.ndarray) -> float:
+        """Luminance-invariant chromaticity distance (immune to thin-stroke anti-aliasing brightness shift)."""
+        ch1 = c1 - float(np.mean(c1))
+        ch2 = c2 - float(np.mean(c2))
+        return float(np.linalg.norm(ch1 - ch2))
+
+    @staticmethod
+    def _estimate_board_gap_ratio(
+        rows_raw: List[Tuple[List[Tuple[int, int, int, float, float, int, np.ndarray]], float, float, float]],
+        C: int,
+    ) -> float:
+        """
+        Estimate the intra-number vs inter-number horizontal gap ratio threshold across ALL
+        rows of the board using value-bound (`<= C`) + foreground color-difference cues + 1D Otsu.
+        """
+        all_gaps: List[float] = []
+        known_inter: List[float] = []
+        for expanded, med_h, _, _ in rows_raw:
+            if len(expanded) < 2:
+                continue
+            denom = max(4.0, float(med_h))
+            for idx in range(1, len(expanded)):
+                px0, px1, pd, _, _, _, pcol = expanded[idx - 1]
+                cx0, cx1, cd, _, _, _, ccol = expanded[idx]
+                gap_r = (cx0 - px1) / denom
+                if not (0.0 <= gap_r <= 1.35):
+                    continue
+                all_gaps.append(gap_r)
+                col_dist = NonogramOCR._fg_chroma_dist(pcol, ccol)
+                if pd == 0 or (pd * 10 + cd) > C or col_dist > 42.0:
+                    known_inter.append(gap_r)
+
+        thr = 0.34
+        if len(all_gaps) >= 8:
+            vals = np.sort(np.array(all_gaps, dtype=np.float64))
+            n = len(vals)
+            best_var = -1.0
+            best_t = thr
+            for k in range(2, n - 1):
+                if abs(vals[k] - vals[k - 1]) < 1e-4:
+                    continue
+                lo = vals[:k]
+                hi = vals[k:]
+                mu0 = float(np.mean(lo))
+                mu1 = float(np.mean(hi))
+                var_b = (k / float(n)) * ((n - k) / float(n)) * ((mu1 - mu0) ** 2)
+                if var_b > best_var:
+                    best_var = var_b
+                    best_t = 0.5 * (vals[k - 1] + vals[k])
+            lo_side = vals[vals <= best_t]
+            hi_side = vals[vals > best_t]
+            if (
+                len(lo_side) >= 2
+                and len(hi_side) >= 2
+                and (float(np.mean(hi_side)) - float(np.mean(lo_side))) >= 0.14
+                and float(np.mean(lo_side)) <= 0.30
+            ):
+                thr = float(best_t)
+
+        if len(known_inter) >= 3:
+            p20_inter = float(np.percentile(known_inter, 20)) * 0.78
+            thr = min(thr, p20_inter)
+
+        return float(np.clip(thr, 0.18, 0.44))
+
+    @staticmethod
+    def _repair_clues_with_constraints(
+        row_clues: List[List[int]],
+        col_clues: List[List[int]],
+        R: int,
+        C: int,
+        clue_alts: List[Tuple[float, bool, int, int, int, int]],
+        split_merge_alts: Optional[List[Tuple[float, str, bool, int, int, int, int]]] = None,
+    ) -> Tuple[List[List[int]], List[List[int]], bool]:
+        """
+        Enforce Nonogram structural constraints (line capacity, row_sum == col_sum) and
+        verify solvability with the C++ solver, swapping lowest-margin top-2 OCR candidates when needed.
+        """
+        r_out = [list(r) for r in row_clues]
+        c_out = [list(c) for c in col_clues]
+        changed = False
+
+        # Stage 1: Fix lines violating capacity sum(line) + len(line) - 1 <= max_len
+        for is_row, lines, max_len in ((True, r_out, C), (False, c_out, R)):
+            for li, line in enumerate(lines):
+                if _line_clues_fit(line, max_len):
+                    continue
+                cur_delta = sum(sum(x) for x in r_out) - sum(sum(x) for x in c_out)
+                best_fix = None
+                for m, a_row, a_li, ci, ov, nv in clue_alts:
+                    if a_row != is_row or a_li != li or ci >= len(line) or line[ci] != ov:
+                        continue
+                    cand_line = list(line)
+                    cand_line[ci] = nv
+                    if _line_clues_fit(cand_line, max_len):
+                        eff = (nv - ov) if is_row else (ov - nv)
+                        key = (abs(cur_delta + eff), m)
+                        if best_fix is None or key < best_fix[0]:
+                            best_fix = (key, cand_line)
+                if best_fix is not None:
+                    lines[li] = best_fix[1]
+                    changed = True
+                else:
+                    # Try splitting a falsely fused 2-digit number v >= 10 into two digits
+                    for ci, v in enumerate(line):
+                        if v >= 10 and (v % 10) > 0:
+                            cand_line = line[:ci] + [v // 10, v % 10] + line[ci + 1 :]
+                            if _line_clues_fit(cand_line, max_len):
+                                lines[li] = cand_line
+                                changed = True
+                                break
+
+        row_sum = sum(sum(r) for r in r_out)
+        col_sum = sum(sum(c) for c in c_out)
+
+        def _valid_alt(a: Tuple[float, bool, int, int, int, int]) -> bool:
+            _, a_row, li, ci, ov, _ = a
+            lst = r_out[li] if a_row else c_out[li]
+            return ci < len(lst) and lst[ci] == ov
+
+        sorted_alts = sorted((a for a in clue_alts if a[0] < 0.40 and _valid_alt(a)), key=lambda a: a[0])[:18]
+
+        def _apply_swaps(swaps: Tuple[Tuple[float, bool, int, int, int, int], ...]) -> Optional[Tuple[List[List[int]], List[List[int]]]]:
+            cr = [list(r) for r in r_out]
+            cc = [list(c) for c in c_out]
+            seen_pos = set()
+            for _, a_row, li, ci, ov, nv in swaps:
+                pos = (a_row, li, ci)
+                if pos in seen_pos:
+                    return None
+                seen_pos.add(pos)
+                target_lst = cr[li] if a_row else cc[li]
+                if ci >= len(target_lst) or target_lst[ci] != ov:
+                    return None
+                target_lst[ci] = nv
+            for _, a_row, li, _, _, _ in swaps:
+                if a_row and not _line_clues_fit(cr[li], C):
+                    return None
+                if (not a_row) and not _line_clues_fit(cc[li], R):
+                    return None
+            return cr, cc
+
+        # Stage 2: Restore row_sum == col_sum using lowest-margin 1-swap or 2-swap verified by C++ solver
+        if row_sum != col_sum:
+            target = col_sum - row_sum  # Need net (new_row_sum - new_col_sum) change == target
+            cands: List[Tuple[float, Tuple[Tuple[float, bool, int, int, int, int], ...], List[List[int]], List[List[int]]]] = []
+            for a in sorted_alts:
+                _, a_row, _, _, ov, nv = a
+                eff = (nv - ov) if a_row else (ov - nv)
+                if eff == target:
+                    res_pair = _apply_swaps((a,))
+                    if res_pair is not None:
+                        cands.append((a[0], (a,), res_pair[0], res_pair[1]))
+            top10 = sorted_alts[:10]
+            pair_cands: List[Tuple[float, Tuple[Tuple[float, bool, int, int, int, int], ...], List[List[int]], List[List[int]]]] = []
+            for i in range(len(top10)):
+                ai = top10[i]
+                ei = (ai[5] - ai[4]) if ai[1] else (ai[4] - ai[5])
+                for j in range(i + 1, len(top10)):
+                    aj = top10[j]
+                    ej = (aj[5] - aj[4]) if aj[1] else (aj[4] - aj[5])
+                    if ei + ej == target:
+                        res_pair = _apply_swaps((ai, aj))
+                        if res_pair is not None:
+                            pair_cands.append((ai[0] + aj[0], (ai, aj), res_pair[0], res_pair[1]))
+            pair_cands.sort(key=lambda t: t[0])
+            cands.sort(key=lambda t: t[0])
+            probe_list = (cands[:6] + pair_cands[:4])[:10]
+
+            fallback_none: Optional[Tuple[List[List[int]], List[List[int]]]] = None
+            for cost, swaps, cr, cc in probe_list:
+                solved = _can_solve_nonogram(cr, cc, timeout_sec=0.25)
+                if solved is True:
+                    return cr, cc, True
+                if solved is None and len(swaps) == 1 and cost < 0.20 and fallback_none is None:
+                    fallback_none = (cr, cc)
+
+            # Stage 2b: Try single borderline digit split/merge correction (`[a, b] <-> [10*a+b]`)
+            if split_merge_alts:
+                sm_sorted = sorted(split_merge_alts, key=lambda x: x[0])[:12]
+                for sm_cost, kind, is_row_sm, li, ci, a_d, b_d in sm_sorted:
+                    merged_val = a_d * 10 + b_d
+                    eff = (9 * a_d) if kind == "merge" else (-9 * a_d)
+                    if not is_row_sm:
+                        eff = -eff
+                    if eff != target:
+                        continue
+                    cr = [list(r) for r in r_out]
+                    cc = [list(c) for c in c_out]
+                    lst = cr[li] if is_row_sm else cc[li]
+                    max_l = C if is_row_sm else R
+                    if kind == "merge":
+                        if ci + 1 >= len(lst) or lst[ci] != a_d or lst[ci + 1] != b_d:
+                            continue
+                        lst[ci : ci + 2] = [merged_val]
+                    else:
+                        if ci >= len(lst) or lst[ci] != merged_val or b_d <= 0:
+                            continue
+                        lst[ci : ci + 1] = [a_d, b_d]
+                    if not _line_clues_fit(lst, max_l):
+                        continue
+                    solved = _can_solve_nonogram(cr, cc, timeout_sec=0.25)
+                    if solved is True:
+                        return cr, cc, True
+                    if solved is None and sm_cost < 0.25 and fallback_none is None:
+                        fallback_none = (cr, cc)
+
+            if fallback_none is not None:
+                return fallback_none[0], fallback_none[1], True
+            return r_out, c_out, changed
+
+        # Stage 3: Sum already matches — verify solvability, and only probe paired swaps if solver says NO_SOLUTION
+        solved_cur = _can_solve_nonogram(r_out, c_out, timeout_sec=0.25)
+        if solved_cur is False:
+            top10 = [a for a in sorted_alts if a[0] < 0.25][:10]
+            pair_zero = []
+            for i in range(len(top10)):
+                ai = top10[i]
+                ei = (ai[5] - ai[4]) if ai[1] else (ai[4] - ai[5])
+                for j in range(i + 1, len(top10)):
+                    aj = top10[j]
+                    ej = (aj[5] - aj[4]) if aj[1] else (aj[4] - aj[5])
+                    if ei + ej == 0:
+                        res_pair = _apply_swaps((ai, aj))
+                        if res_pair is not None:
+                            pair_zero.append((ai[0] + aj[0], res_pair[0], res_pair[1]))
+            pair_zero.sort(key=lambda t: t[0])
+            for _, cr, cc in pair_zero[:8]:
+                if _can_solve_nonogram(cr, cc, timeout_sec=0.25) is True:
+                    return cr, cc, True
+
+        return r_out, c_out, changed
 
     def extract_clues(self, img_path: str) -> Dict[str, Any]:
         bgr = cv2.imread(img_path)
@@ -701,6 +2278,8 @@ class NonogramOCR:
         col_clues: List[List[int]] = []
         row_scores: List[Tuple[float, float]] = []
         col_scores: List[Tuple[float, float]] = []
+        clue_alts: List[Tuple[float, bool, int, int, int, int]] = []
+        split_merge_alts: List[Tuple[float, str, bool, int, int, int, int]] = []
 
         if reg["subcell_mode"]:
             n_clue_cols = reg["n_clue_cols"]
@@ -715,11 +2294,13 @@ class NonogramOCR:
                 for cc in range(n_clue_cols):
                     cx0 = int(round(x_clue_left + cc * (x_lines[0] - x_clue_left) / float(n_clue_cols))) + pad_x
                     cx1 = int(round(x_clue_left + (cc + 1) * (x_lines[0] - x_clue_left) / float(n_clue_cols))) - pad_x
-                    val, s, m = self._read_subcell_number(work[ry0:ry1, cx0:cx1])
-                    if val > 0:
-                        nums.append(val)
-                        r_min_s = min(r_min_s, s)
-                        r_min_m = min(r_min_m, m)
+                    d_info = self._read_subcell_digits(work[ry0:ry1, cx0:cx1])
+                    if d_info:
+                        val = self._record_clue_alts(clue_alts, d_info, True, r, len(nums), C)
+                        if val > 0:
+                            nums.append(val)
+                            r_min_s = min(r_min_s, min(x[1] for x in d_info))
+                            r_min_m = min(r_min_m, min(x[2] for x in d_info))
                 row_clues.append(nums)
                 row_scores.append((r_min_s, r_min_m))
 
@@ -730,21 +2311,27 @@ class NonogramOCR:
                 for rc in range(n_clue_rows):
                     ry0 = int(round(y_clue_top + rc * (y_lines[0] - y_clue_top) / float(n_clue_rows))) + pad_y
                     ry1 = int(round(y_clue_top + (rc + 1) * (y_lines[0] - y_clue_top) / float(n_clue_rows))) - pad_y
-                    val, s, m = self._read_subcell_number(work[ry0:ry1, cx0:cx1])
-                    if val > 0:
-                        nums.append(val)
-                        c_min_s = min(c_min_s, s)
-                        c_min_m = min(c_min_m, m)
+                    d_info = self._read_subcell_digits(work[ry0:ry1, cx0:cx1])
+                    if d_info:
+                        val = self._record_clue_alts(clue_alts, d_info, False, c, len(nums), R)
+                        if val > 0:
+                            nums.append(val)
+                            c_min_s = min(c_min_s, min(x[1] for x in d_info))
+                            c_min_m = min(c_min_m, min(x[2] for x in d_info))
                 col_clues.append(nums)
                 col_scores.append((c_min_s, c_min_m))
         else:
-            pad_strip = 2 if min(avg_cell_h, avg_cell_w) >= 20 else 1
-            # Extract per row strip
+            base_pad = 2 if min(avg_cell_h, avg_cell_w) >= 20 else 1
+            # Pass A: Extract digits & foreground colors across all row strips
+            rows_raw: List[Tuple[List[Tuple[int, int, int, float, float, int, np.ndarray]], float, float, float]] = []
             for r in range(R):
+                raw_strip = bgr[y_lines[r] : y_lines[r + 1], x_clue_left : x_lines[0]]
+                med_raw = float(np.median(raw_strip)) if raw_strip.size else 240.0
+                pad_strip = 1 if med_raw < 195.0 else base_pad
                 ry0 = max(0, y_lines[r] + pad_strip)
                 ry1 = min(bgr.shape[0], y_lines[r + 1] - pad_strip)
                 strip_bgr = bgr[ry0:ry1, x_clue_left : max(x_clue_left, x_lines[0] - pad_strip)]
-                strip = self._binarize_color_strip(strip_bgr, is_row=True)
+                strip = self._binarize_color_strip(strip_bgr, is_row=True, expected_cell_dim=avg_cell_h)
                 boxes = sorted(self._extract_digit_boxes(strip, avg_cell_h), key=lambda b: b[0])
                 upscale = 2 if (boxes and max(b[3] for b in boxes) < 12) else 1
                 strip_cls = (
@@ -753,52 +2340,90 @@ class NonogramOCR:
                     else strip
                 )
 
-                expanded: List[Tuple[int, int, int, float, float]] = []
+                expanded: List[Tuple[int, int, int, float, float, int, np.ndarray]] = []
                 for x, y, w, h in boxes:
                     sub = strip_cls[y * upscale : (y + h) * upscale, x * upscale : (x + w) * upscale]
                     _, sub_th = cv2.threshold(sub, 127, 255, cv2.THRESH_BINARY) if upscale > 1 else (0, sub)
-                    if w / float(h) > 0.90 and w >= 12:
-                        col_sum = np.sum(sub_th > 0, axis=0)
-                        sw = sub_th.shape[1]
-                        s_min, s_max = max(2, int(sw * 0.28)), min(sw - 2, int(sw * 0.72))
-                        sp = s_min + int(np.argmin(col_sum[s_min:s_max]))
-                        d1, s1, _, ru1 = self.classify_digit_with_info(sub_th[:, :sp], allow_zero=(len(expanded) > 0))
-                        d2, s2, _, ru2 = self.classify_digit_with_info(sub_th[:, sp:], allow_zero=True)
+                    preds = self._classify_box_digits_top2(sub_th, w, h, allow_zero_first=(len(expanded) > 0), max_val=C)
+                    if len(preds) == 2:
                         mid_x = x + w // 2
-                        expanded.append((x, mid_x, d1, s1, s1 - ru1))
-                        expanded.append((mid_x, x + w, d2, s2, s2 - ru2))
+                        fg1 = self._box_fg_color(strip_bgr, strip, x, y, max(1, mid_x - x), h)
+                        fg2 = self._box_fg_color(strip_bgr, strip, mid_x, y, max(1, x + w - mid_x), h)
+                        expanded.append((x, mid_x, preds[0][0], preds[0][1], preds[0][2], preds[0][3], fg1))
+                        expanded.append((mid_x, x + w, preds[1][0], preds[1][1], preds[1][2], preds[1][3], fg2))
                     else:
-                        d, s, _, ru = self.classify_digit_with_info(sub_th, allow_zero=(len(expanded) > 0))
-                        expanded.append((x, x + w, d, s, s - ru))
+                        fg1 = self._box_fg_color(strip_bgr, strip, x, y, w, h)
+                        expanded.append((x, x + w, preds[0][0], preds[0][1], preds[0][2], preds[0][3], fg1))
 
                 med_h = float(np.median([b[3] for b in boxes])) if boxes else 10.0
-                nums = []
-                r_min_s, r_min_m = 1.0, 1.0
-                gap_thr = max(4.5, 0.36 * med_h)
+                r_min_s = min((e[3] for e in expanded), default=1.0)
+                r_min_m = min((e[4] for e in expanded), default=1.0)
+                rows_raw.append((expanded, med_h, r_min_s, r_min_m))
 
-                for x0_d, x1_d, d, s, m in expanded:
-                    r_min_s = min(r_min_s, s)
-                    r_min_m = min(r_min_m, m)
+            # Pass B: Global board-level gap threshold + color consistency + value bound
+            board_gap_ratio = self._estimate_board_gap_ratio(rows_raw, C)
+            for r, (expanded, med_h, r_min_s, r_min_m) in enumerate(rows_raw):
+                # Token entry: [val, x1, digits_info, last_fg, last_gap, last_eff_gap, color_ok]
+                tokens: List[List[Any]] = []
+                gap_thr = max(3.5, board_gap_ratio * med_h)
+
+                for x0_d, x1_d, d, s, m, ru_d, fg_bgr in expanded:
+                    eff_gap = gap_thr * 1.35 if d == 0 else gap_thr
+                    gap_prev = (x0_d - tokens[-1][1]) if tokens else 9999.0
+                    col_ok = (self._fg_chroma_dist(fg_bgr, tokens[-1][3]) <= 42.0) if tokens else False
                     if (
-                        nums
-                        and 0 < nums[-1][0] < 10
-                        and (x0_d - nums[-1][1]) <= gap_thr
-                        and (nums[-1][0] * 10 + d) <= C
+                        tokens
+                        and 0 < tokens[-1][0] < 10
+                        and col_ok
+                        and gap_prev <= eff_gap
+                        and (tokens[-1][0] * 10 + d) <= C
                     ):
-                        nums[-1] = (nums[-1][0] * 10 + d, x1_d)
+                        tokens[-1][0] = tokens[-1][0] * 10 + d
+                        tokens[-1][1] = x1_d
+                        tokens[-1][2].append((d, s, m, ru_d))
+                        tokens[-1][3] = fg_bgr
+                        tokens[-1][4] = gap_prev
+                        tokens[-1][5] = eff_gap
+                        tokens[-1][6] = col_ok
                     else:
-                        if d > 0 or not nums:
-                            nums.append((d, x1_d))
+                        if d > 0 or not tokens:
+                            tokens.append([d, x1_d, [(d, s, m, ru_d)], fg_bgr, gap_prev, eff_gap, col_ok])
 
-                row_clues.append([v for v, _ in nums if v > 0])
+                valid_tokens = [tok for tok in tokens if tok[0] > 0]
+                row_list: List[int] = []
+                for idx_t, tok in enumerate(valid_tokens):
+                    v, _, d_info, _, gap_in, eff_g, _ = tok
+                    self._record_clue_alts(clue_alts, d_info, True, r, len(row_list), C)
+                    row_list.append(v)
+                    if len(d_info) == 2 and d_info[1][0] > 0 and 0.62 * eff_g <= gap_in <= eff_g:
+                        cost = abs(gap_in / max(1e-6, eff_g) - 1.0)
+                        split_merge_alts.append((cost, "split", True, r, idx_t, d_info[0][0], d_info[1][0]))
+                for idx_t in range(len(valid_tokens) - 1):
+                    v1, _, d1_info, _, _, _, _ = valid_tokens[idx_t]
+                    v2, _, d2_info, _, gap_between, eff_g, col_ok = valid_tokens[idx_t + 1]
+                    if (
+                        len(d1_info) == 1
+                        and len(d2_info) == 1
+                        and col_ok
+                        and 1 <= v1 < 10
+                        and (v1 * 10 + v2) <= C
+                        and eff_g < gap_between <= 1.55 * eff_g
+                    ):
+                        cost = abs(gap_between / max(1e-6, eff_g) - 1.0)
+                        split_merge_alts.append((cost, "merge", True, r, idx_t, v1, v2))
+
+                row_clues.append(row_list)
                 row_scores.append((r_min_s, r_min_m))
 
             # Extract per col strip
             for c in range(C):
+                raw_cstrip = bgr[y_clue_top : y_lines[0], x_lines[c] : x_lines[c + 1]]
+                med_craw = float(np.median(raw_cstrip)) if raw_cstrip.size else 240.0
+                pad_strip = 1 if med_craw < 195.0 else base_pad
                 cx0 = max(0, x_lines[c] + pad_strip)
                 cx1 = min(bgr.shape[1], x_lines[c + 1] - pad_strip)
-                strip_bgr = bgr[y_clue_top : max(y_clue_top, y_lines[0] - pad_strip), cx0:cx1]
-                strip = self._binarize_color_strip(strip_bgr, is_row=False)
+                strip_bgr = bgr[y_clue_top : max(y_clue_top, y_lines[0] - 1), cx0:cx1]
+                strip = self._binarize_color_strip(strip_bgr, is_row=False, expected_cell_dim=avg_cell_w)
                 boxes = self._extract_digit_boxes(strip, avg_cell_w)
                 boxes = sorted(boxes, key=lambda b: b[1] + b[3] * 0.5)
 
@@ -822,25 +2447,51 @@ class NonogramOCR:
                 for _, lboxes in levels:
                     lboxes = sorted(lboxes, key=lambda b: b[0])
                     val = 0
+                    prev_fg: Optional[np.ndarray] = None
+                    d_info_col: List[Tuple[int, float, float, int]] = []
                     for x, y, w, h in lboxes:
                         sub = strip_cls[y * upscale : (y + h) * upscale, x * upscale : (x + w) * upscale]
                         _, sub_th = cv2.threshold(sub, 127, 255, cv2.THRESH_BINARY) if upscale > 1 else (0, sub)
-                        if w / float(h) > 0.90 and w >= 12:
-                            col_sum = np.sum(sub_th > 0, axis=0)
-                            sw = sub_th.shape[1]
-                            s_min, s_max = max(2, int(sw * 0.28)), min(sw - 2, int(sw * 0.72))
-                            sp = s_min + int(np.argmin(col_sum[s_min:s_max]))
-                            d1, s1, _, ru1 = self.classify_digit_with_info(sub_th[:, :sp], allow_zero=(val > 0))
-                            d2, s2, _, ru2 = self.classify_digit_with_info(sub_th[:, sp:], allow_zero=True)
-                            val = val * 100 + d1 * 10 + d2
-                            c_min_s = min(c_min_s, s1, s2)
-                            c_min_m = min(c_min_m, s1 - ru1, s2 - ru2)
+                        box_fg = self._box_fg_color(strip_bgr, strip, x, y, w, h)
+                        preds_box = self._classify_box_digits_top2(sub_th, w, h, allow_zero_first=(val > 0), max_val=R)
+                        if len(preds_box) == 2:
+                            # Emit any previous pending digit if incompatible
+                            if val > 0:
+                                self._record_clue_alts(clue_alts, d_info_col, False, c, len(nums_col), R)
+                                nums_col.append(val)
+                                val = 0
+                                d_info_col = []
+                            for d, s, m, ru_d in preds_box:
+                                val = val * 10 + d
+                                d_info_col.append((d, s, m, ru_d))
+                                c_min_s = min(c_min_s, s)
+                                c_min_m = min(c_min_m, m)
+                            prev_fg = box_fg
                         else:
-                            d, s, _, ru = self.classify_digit_with_info(sub_th, allow_zero=(val > 0))
-                            val = val * 10 + d
+                            d, s, m, ru_d = preds_box[0]
                             c_min_s = min(c_min_s, s)
-                            c_min_m = min(c_min_m, s - ru)
+                            c_min_m = min(c_min_m, m)
+                            col_same = (prev_fg is None) or (self._fg_chroma_dist(box_fg, prev_fg) <= 42.0)
+                            can_append_zero = (d == 0 and val > 0 and val * 10 <= R)
+                            if val > 0 and ((not col_same and not can_append_zero) or (val * 10 + d > R)):
+                                self._record_clue_alts(clue_alts, d_info_col, False, c, len(nums_col), R)
+                                nums_col.append(val)
+                                if d > 0:
+                                    val = d
+                                    d_info_col = [(d, s, m, ru_d)]
+                                    prev_fg = box_fg
+                                else:
+                                    val = 0
+                                    d_info_col = []
+                                    prev_fg = None
+                            else:
+                                if val == 0 and d == 0:
+                                    continue
+                                val = val * 10 + d
+                                d_info_col.append((d, s, m, ru_d))
+                                prev_fg = box_fg
                     if val > 0:
+                        self._record_clue_alts(clue_alts, d_info_col, False, c, len(nums_col), R)
                         nums_col.append(val)
 
                 col_clues.append(nums_col)
@@ -857,6 +2508,12 @@ class NonogramOCR:
                 "success": False,
                 "error": "No valid Nonogram row/column clues were detected outside the grid. Please ensure this is a Nonogram puzzle.",
             }
+
+        row_clues, col_clues, auto_repaired = self._repair_clues_with_constraints(
+            row_clues, col_clues, R, C, clue_alts, split_merge_alts=split_merge_alts
+        )
+        row_sum = sum(sum(r) for r in row_clues)
+        col_sum = sum(sum(c) for c in col_clues)
 
         uncertain_rows: List[int] = [
             r for r, (s, _) in enumerate(row_scores) if row_clues[r] and s < 0.74
@@ -883,4 +2540,5 @@ class NonogramOCR:
             "uncertain_cols": sorted(uncertain_cols),
             "row_total": int(row_sum),
             "col_total": int(col_sum),
+            "auto_repaired": auto_repaired,
         }

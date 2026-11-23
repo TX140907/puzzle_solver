@@ -49,16 +49,29 @@ def _compute_hog_20x28(patch: np.ndarray) -> np.ndarray:
 
 
 def crop_to_active_digit(crop_bin: np.ndarray) -> Optional[np.ndarray]:
-    """Tightly crop a binary digit image (foreground > 0) to its active bounding box."""
+    """
+    Tightly crop a digit image to its active foreground bounding box while preserving
+    soft anti-aliased grayscale shading `[0..255]` when intermediate values are present.
+    """
     if crop_bin is None or crop_bin.size == 0:
         return None
-    ys, xs = np.where(crop_bin > 0)
+    c_max = int(np.max(crop_bin))
+    if c_max <= 0:
+        return None
+    active_thr = max(16, int(round(c_max * 0.14)))
+    ys, xs = np.where(crop_bin > active_thr)
     if len(xs) == 0:
+        ys, xs = np.where(crop_bin > 0)
+        if len(xs) == 0:
+            return None
+    raw_sub = crop_bin[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
+    if raw_sub.shape[0] < 3 or raw_sub.shape[1] < 1:
         return None
-    sub = (crop_bin[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1] > 0).astype(np.uint8) * 255
-    if sub.shape[0] < 3 or sub.shape[1] < 1:
-        return None
-    return sub
+    if bool(np.any((raw_sub > 0) & (raw_sub < 255))):
+        hi = max(float(active_thr + 1), float(np.percentile(raw_sub[raw_sub > active_thr], 98)) if np.any(raw_sub > active_thr) else float(c_max))
+        norm = np.where(raw_sub > active_thr, raw_sub.astype(np.float32) * (255.0 / hi), 0.0)
+        return np.clip(np.round(norm), 0, 255).astype(np.uint8)
+    return (raw_sub > 0).astype(np.uint8) * 255
 
 
 def normalize_digit_patch(crop_bin: np.ndarray) -> np.ndarray:
@@ -318,3 +331,67 @@ class TrainedDigitClassifier:
         best_d, best_p = ranked[0]
         ru_d, ru_p = ranked[1] if len(ranked) > 1 else (best_d, 0.0)
         return best_d, float(best_p), ru_d, float(ru_p)
+
+
+def build_digit_template_bank() -> Dict[int, List[np.ndarray]]:
+    """Build normalized 20x28 binary digit templates (0-9) using Windows or Linux system fonts."""
+    from PIL import Image, ImageDraw, ImageFont
+
+    windows_fonts = [
+        "arial.ttf",
+        "arialbd.ttf",
+        "segoeui.ttf",
+        "segoeuib.ttf",
+        "calibri.ttf",
+        "calibrib.ttf",
+        "tahoma.ttf",
+        "tahomabd.ttf",
+        "verdana.ttf",
+        "verdanab.ttf",
+        "trebuc.ttf",
+    ]
+    linux_font_paths = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf",
+        "/usr/share/fonts/truetype/crosextra/Carlito-Bold.ttf",
+        "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+        "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
+        "/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf",
+        "/usr/share/fonts/truetype/ubuntu/Ubuntu-B.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+    ]
+
+    candidate_paths: List[str] = []
+    win_fonts_dir = os.path.join(os.environ.get("WINDIR", "C:/Windows"), "Fonts")
+    for fn in windows_fonts:
+        candidate_paths.append(os.path.join(win_fonts_dir, fn))
+    candidate_paths.extend(linux_font_paths)
+
+    templates: Dict[int, List[np.ndarray]] = {d: [] for d in range(10)}
+    seen = set()
+    for fp in candidate_paths:
+        if fp in seen or not os.path.exists(fp):
+            continue
+        seen.add(fp)
+        for sz in [16, 20, 24, 32, 48]:
+            try:
+                font = ImageFont.truetype(fp, sz)
+            except OSError:
+                continue
+            for d in range(10):
+                im = Image.new("L", (80, 80), 0)
+                draw = ImageDraw.Draw(im)
+                draw.text((12, 10), str(d), fill=255, font=font)
+                arr = np.array(im)
+                for thr in [80, 130, 170]:
+                    _, th = cv2.threshold(arr, thr, 255, cv2.THRESH_BINARY)
+                    ys, xs = np.where(th > 0)
+                    if len(xs) > 0:
+                        crop = th[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
+                        norm = cv2.resize(crop, (20, 28), interpolation=cv2.INTER_AREA)
+                        templates[d].append(norm.astype(np.float32) / 255.0)
+    return templates

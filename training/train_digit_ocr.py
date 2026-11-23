@@ -80,6 +80,155 @@ def _eval_mlp(
     return acc, loss
 
 
+def _train_mlp_torch(
+    X_tr_norm: np.ndarray,
+    y_train: np.ndarray,
+    sample_weights: np.ndarray,
+    X_va_norm: np.ndarray,
+    y_val: np.ndarray,
+    feat_mean: np.ndarray,
+    feat_std: np.ndarray,
+    epochs: int,
+    batch_size: int,
+    lr: float,
+    seed: int,
+    patience: int,
+    init_weights: Optional[Dict[str, np.ndarray]] = None,
+) -> Dict[str, np.ndarray]:
+    """PyTorch GPU/CPU accelerated 3-layer ReLU MLP trainer exporting pure-NumPy float32 weights."""
+    import torch
+    import torch.nn as nn
+    import torch.nn.functional as F
+
+    torch.manual_seed(seed)
+    n_samples, feat_dim = X_tr_norm.shape
+    num_classes = 10
+    use_cuda = torch.cuda.is_available() and n_samples >= 8000
+    device = torch.device("cuda" if use_cuda else "cpu")
+    print(f"Training Nonogram MLP backend: PyTorch ({device.type}) | train={n_samples}, val={len(y_val)}")
+
+    class _MLP(nn.Module):
+        def __init__(self) -> None:
+            super().__init__()
+            self.fc1 = nn.Linear(feat_dim, 256)
+            self.fc2 = nn.Linear(256, 128)
+            self.fc3 = nn.Linear(128, num_classes)
+            nn.init.kaiming_normal_(self.fc1.weight, nonlinearity="relu")
+            nn.init.zeros_(self.fc1.bias)
+            nn.init.kaiming_normal_(self.fc2.weight, nonlinearity="relu")
+            nn.init.zeros_(self.fc2.bias)
+            nn.init.kaiming_normal_(self.fc3.weight, nonlinearity="relu")
+            nn.init.zeros_(self.fc3.bias)
+
+        def forward(self, x: torch.Tensor, train_mode: bool = True) -> torch.Tensor:
+            if train_mode:
+                x = x + 0.04 * torch.randn_like(x)
+            h1 = F.relu(self.fc1(x))
+            if train_mode:
+                h1 = F.dropout(h1, p=0.20, training=True)
+            h2 = F.relu(self.fc2(h1))
+            if train_mode:
+                h2 = F.dropout(h2, p=0.15, training=True)
+            return self.fc3(h2)
+
+    model = _MLP().to(device)
+    if init_weights is not None:
+        with torch.no_grad():
+            model.fc1.weight.copy_(torch.from_numpy(init_weights["W1"].T.astype(np.float32)).to(device))
+            model.fc1.bias.copy_(torch.from_numpy(init_weights["b1"].reshape(-1).astype(np.float32)).to(device))
+            model.fc2.weight.copy_(torch.from_numpy(init_weights["W2"].T.astype(np.float32)).to(device))
+            model.fc2.bias.copy_(torch.from_numpy(init_weights["b2"].reshape(-1).astype(np.float32)).to(device))
+            model.fc3.weight.copy_(torch.from_numpy(init_weights["W3"].T.astype(np.float32)).to(device))
+            model.fc3.bias.copy_(torch.from_numpy(init_weights["b3"].reshape(-1).astype(np.float32)).to(device))
+    opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
+
+    X_tr_t = torch.from_numpy(X_tr_norm.astype(np.float32, copy=False)).to(device)
+    y_tr_t = torch.from_numpy(y_train.astype(np.int64, copy=False)).to(device)
+    w_tr_t = torch.from_numpy(sample_weights.astype(np.float32, copy=False)).to(device)
+    has_val = len(y_val) > 0
+    if has_val:
+        X_va_t = torch.from_numpy(X_va_norm.astype(np.float32, copy=False)).to(device)
+        y_va_t = torch.from_numpy(y_val.astype(np.int64, copy=False)).to(device)
+
+    best_val_acc = -1.0
+    best_val_loss = 1e9
+    best_weights: Optional[Dict[str, np.ndarray]] = None
+    no_improve_epochs = 0
+
+    for ep in range(1, epochs + 1):
+        if ep <= 3:
+            cur_lr = lr * (ep / 3.0)
+        else:
+            progress = (ep - 3) / float(max(1, epochs - 3))
+            cur_lr = lr * (0.05 + 0.95 * 0.5 * (1.0 + float(np.cos(np.pi * progress))))
+        for pg in opt.param_groups:
+            pg["lr"] = cur_lr
+
+        model.train()
+        perm = torch.randperm(n_samples, device=device)
+        loss_sum = 0.0
+        n_batches = 0
+        for start in range(0, n_samples, batch_size):
+            idx = perm[start : start + batch_size]
+            opt.zero_grad(set_to_none=True)
+            logits = model(X_tr_t[idx], train_mode=True)
+            loss = (F.cross_entropy(logits, y_tr_t[idx], reduction="none") * w_tr_t[idx]).mean()
+            loss.backward()
+            opt.step()
+            loss_sum += float(loss.item())
+            n_batches += 1
+
+        model.eval()
+        with torch.no_grad():
+            tr_preds = model(X_tr_t, train_mode=False).argmax(dim=1)
+            tr_acc = float((tr_preds == y_tr_t).float().mean().item())
+            if has_val:
+                va_logits = model(X_va_t, train_mode=False)
+                va_acc = float((va_logits.argmax(dim=1) == y_va_t).float().mean().item())
+                va_loss = float(F.cross_entropy(va_logits, y_va_t).item())
+            else:
+                va_acc = tr_acc
+                va_loss = loss_sum / max(1, n_batches)
+
+        improved = (
+            best_weights is None
+            or va_acc > best_val_acc + 1e-4
+            or (abs(va_acc - best_val_acc) <= 1e-4 and va_loss < best_val_loss - 1e-4)
+        )
+        if improved:
+            best_val_acc = va_acc
+            best_val_loss = va_loss
+            no_improve_epochs = 0
+            best_weights = {
+                "W1": model.fc1.weight.detach().cpu().numpy().T.astype(np.float32).copy(),
+                "b1": model.fc1.bias.detach().cpu().numpy().reshape(1, -1).astype(np.float32).copy(),
+                "W2": model.fc2.weight.detach().cpu().numpy().T.astype(np.float32).copy(),
+                "b2": model.fc2.bias.detach().cpu().numpy().reshape(1, -1).astype(np.float32).copy(),
+                "W3": model.fc3.weight.detach().cpu().numpy().T.astype(np.float32).copy(),
+                "b3": model.fc3.bias.detach().cpu().numpy().reshape(1, -1).astype(np.float32).copy(),
+                "feat_mean": feat_mean.copy(),
+                "feat_std": feat_std.copy(),
+            }
+        else:
+            no_improve_epochs += 1
+
+        if ep == 1 or ep % 5 == 0 or ep == epochs:
+            print(
+                f"Epoch {ep:02d}/{epochs:02d} | lr={cur_lr:.5f} | loss={loss_sum/max(1,n_batches):.4f} "
+                f"| train_acc={100*tr_acc:.2f}% | val_acc={100*va_acc:.2f}% | best_val={100*best_val_acc:.2f}%"
+            )
+
+        if patience > 0 and ep >= max(8, patience) and no_improve_epochs >= patience:
+            print(
+                f"Early stopping at epoch {ep:02d}/{epochs:02d} "
+                f"(no val improvement for {patience} epochs; best_val={100*best_val_acc:.2f}%)."
+            )
+            break
+
+    assert best_weights is not None
+    return best_weights
+
+
 def train_mlp(
     X_train: np.ndarray,
     y_train: np.ndarray,
@@ -92,21 +241,33 @@ def train_mlp(
     newspaper_weight: float = 4.0,
     photo_weight: float = 2.5,
     seed: int = 42,
+    patience: int = 0,
+    inplace_norm: bool = False,
+    init_weights: Optional[Dict[str, np.ndarray]] = None,
 ) -> Dict[str, np.ndarray]:
-    """Train a 3-layer ReLU MLP in pure NumPy using AdamW + cosine decay + domain/class weights."""
+    """Train a 3-layer ReLU MLP (PyTorch GPU/CPU when installed, else pure NumPy fallback)."""
     rng = np.random.default_rng(seed)
     n_samples, feat_dim = X_train.shape
     num_classes = 10
 
-    feat_mean = np.mean(X_train, axis=0, keepdims=True).astype(np.float32)
-    feat_std = np.maximum(np.std(X_train, axis=0, keepdims=True), 1e-4).astype(np.float32)
-    X_tr_norm = (X_train - feat_mean) / feat_std
+    if init_weights is not None and "feat_mean" in init_weights and "feat_std" in init_weights:
+        feat_mean = init_weights["feat_mean"].astype(np.float32).copy()
+        feat_std = np.maximum(init_weights["feat_std"].astype(np.float32), 1e-4).copy()
+    else:
+        feat_mean = np.mean(X_train, axis=0, keepdims=True).astype(np.float32)
+        feat_std = np.maximum(np.std(X_train, axis=0, keepdims=True), 1e-4).astype(np.float32)
+    if inplace_norm and X_train.dtype == np.float32:
+        X_train -= feat_mean
+        X_train /= feat_std
+        X_tr_norm = X_train
+    else:
+        X_tr_norm = (X_train - feat_mean) / feat_std
     X_va_norm = (X_val - feat_mean) / feat_std if len(X_val) > 0 else X_val
 
     # Inverse class frequency + domain importance weights
     counts = np.bincount(y_train, minlength=num_classes).astype(np.float32)
     class_w = np.where(counts > 0, float(n_samples) / (num_classes * np.maximum(counts, 1.0)), 1.0)
-    class_w = np.clip(class_w, 0.4, 3.0)
+    class_w = np.clip(class_w, 0.4, 5.0)
 
     dom_map = {
         DOMAIN_NEWSPAPER: newspaper_weight,
@@ -118,16 +279,41 @@ def train_mlp(
     sample_weights = class_w[y_train] * dom_w
     sample_weights /= float(np.mean(sample_weights))
 
-    # He initialization for 1044 -> 256 -> 128 -> 10
+    try:
+        return _train_mlp_torch(
+            X_tr_norm,
+            y_train,
+            sample_weights,
+            X_va_norm,
+            y_val,
+            feat_mean,
+            feat_std,
+            epochs=epochs,
+            batch_size=batch_size,
+            lr=lr,
+            seed=seed,
+            patience=patience,
+            init_weights=init_weights,
+        )
+    except Exception:
+        pass
+
+    # He initialization for 1044 -> 256 -> 128 -> 10 (or warm-start from `init_weights`)
     h1_dim, h2_dim = 256, 128
-    params: Dict[str, np.ndarray] = {
-        "W1": (rng.normal(0.0, np.sqrt(2.0 / feat_dim), (feat_dim, h1_dim))).astype(np.float32),
-        "b1": np.zeros((1, h1_dim), dtype=np.float32),
-        "W2": (rng.normal(0.0, np.sqrt(2.0 / h1_dim), (h1_dim, h2_dim))).astype(np.float32),
-        "b2": np.zeros((1, h2_dim), dtype=np.float32),
-        "W3": (rng.normal(0.0, np.sqrt(2.0 / h2_dim), (h2_dim, num_classes))).astype(np.float32),
-        "b3": np.zeros((1, num_classes), dtype=np.float32),
-    }
+    if init_weights is not None:
+        params: Dict[str, np.ndarray] = {
+            k: init_weights[k].astype(np.float32).copy()
+            for k in ("W1", "b1", "W2", "b2", "W3", "b3")
+        }
+    else:
+        params = {
+            "W1": (rng.normal(0.0, np.sqrt(2.0 / feat_dim), (feat_dim, h1_dim))).astype(np.float32),
+            "b1": np.zeros((1, h1_dim), dtype=np.float32),
+            "W2": (rng.normal(0.0, np.sqrt(2.0 / h1_dim), (h1_dim, h2_dim))).astype(np.float32),
+            "b2": np.zeros((1, h2_dim), dtype=np.float32),
+            "W3": (rng.normal(0.0, np.sqrt(2.0 / h2_dim), (h2_dim, num_classes))).astype(np.float32),
+            "b3": np.zeros((1, num_classes), dtype=np.float32),
+        }
 
     m_state = {k: np.zeros_like(v) for k, v in params.items()}
     v_state = {k: np.zeros_like(v) for k, v in params.items()}
@@ -137,6 +323,7 @@ def train_mlp(
     best_val_acc = -1.0
     best_val_loss = 1e9
     best_weights: Optional[Dict[str, np.ndarray]] = None
+    no_improve_epochs = 0
 
     keep1, keep2 = 0.80, 0.85
 
@@ -212,21 +399,32 @@ def train_mlp(
         tr_acc, _ = _eval_mlp(snap, X_tr_norm, y_train)
         va_acc, va_loss = _eval_mlp(snap, X_va_norm, y_val) if len(y_val) > 0 else (tr_acc, float(np.mean(epoch_losses)))
 
-        improved = va_acc > best_val_acc or (abs(va_acc - best_val_acc) < 1e-4 and va_loss < best_val_loss)
+        improved = (
+            best_weights is None
+            or va_acc > best_val_acc + 1e-4
+            or (abs(va_acc - best_val_acc) <= 1e-4 and va_loss < best_val_loss - 1e-4)
+        )
         if improved:
             best_val_acc = va_acc
             best_val_loss = va_loss
+            no_improve_epochs = 0
             best_weights = {
                 **{k: v.copy() for k, v in params.items()},
                 "feat_mean": feat_mean.copy(),
                 "feat_std": feat_std.copy(),
             }
+        else:
+            no_improve_epochs += 1
 
         if ep == 1 or ep % 5 == 0 or ep == epochs:
             print(
                 f"Epoch {ep:02d}/{epochs:02d} | lr={cur_lr:.5f} | loss={np.mean(epoch_losses):.4f} "
                 f"| train_acc={100*tr_acc:.2f}% | val_acc={100*va_acc:.2f}% | best_val={100*best_val_acc:.2f}%"
             )
+
+        if patience > 0 and ep >= max(8, patience) and no_improve_epochs >= patience:
+            print(f"Early stopping at epoch {ep:02d}/{epochs:02d} (no val improvement for {patience} epochs; best_val={100*best_val_acc:.2f}%).")
+            break
 
     assert best_weights is not None
     return best_weights

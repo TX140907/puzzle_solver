@@ -9,6 +9,7 @@ venv/
 
 # Downloaded datasets & training cache (rebuild via training/prepare_dataset.py)
 dataset_cache/
+cache/
 
 # Generated debug outputs
 debug_output/
