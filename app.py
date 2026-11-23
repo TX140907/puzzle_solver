@@ -455,7 +455,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Access-Control-Max-Age", "86400")
 
-    def _send_json(self, status_code: int, payload: Dict[str, Any]) -> None:
+    def _send_json(self, status_code: int, payload: Dict[str, Any], include_body: bool = True) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status_code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -464,7 +464,8 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
         self._send_cors_headers()
         self._send_security_headers(is_html=False)
         self.end_headers()
-        self.wfile.write(body)
+        if include_body:
+            self.wfile.write(body)
 
     def _get_client_ip(self) -> str:
         peer_ip = self.client_address[0]
@@ -562,16 +563,16 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             raise RequestError(400, "JSON root payload must be an object.")
         return data
 
-    def do_GET(self) -> None:
+    def _serve_get_or_head(self, include_body: bool) -> None:
         if not self._validate_host_header():
-            self._send_json(403, {"success": False, "error": "Forbidden host."})
+            self._send_json(403, {"success": False, "error": "Forbidden host."}, include_body=include_body)
             return
 
         path = self.path.split("?")[0]
         if path in ("/", "/index.html"):
             index_path = os.path.join(WEB_DIR, "index.html")
             if not os.path.exists(index_path):
-                self._send_json(404, {"success": False, "error": "Not found."})
+                self._send_json(404, {"success": False, "error": "Not found."}, include_body=include_body)
                 return
             with open(index_path, "rb") as f:
                 data = f.read()
@@ -581,7 +582,8 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-store")
             self._send_security_headers(is_html=True)
             self.end_headers()
-            self.wfile.write(data)
+            if include_body:
+                self.wfile.write(data)
             return
 
         if path == "/api/health":
@@ -595,10 +597,17 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                         "mlp": bool(NONOGRAM_OCR._has_nonogram_model),
                     },
                 },
+                include_body=include_body,
             )
             return
 
-        self._send_json(404, {"success": False, "error": "Not found."})
+        self._send_json(404, {"success": False, "error": "Not found."}, include_body=include_body)
+
+    def do_GET(self) -> None:
+        self._serve_get_or_head(include_body=True)
+
+    def do_HEAD(self) -> None:
+        self._serve_get_or_head(include_body=False)
 
     def do_OPTIONS(self) -> None:
         if not self._validate_host_header():
