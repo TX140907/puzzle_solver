@@ -7,25 +7,25 @@
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://puzzlesolver.xyz/about.html</loc>
+    <loc>https://puzzlesolver.xyz/about</loc>
     <lastmod>2026-11-24</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.7</priority>
   </url>
   <url>
-    <loc>https://puzzlesolver.xyz/contact.html</loc>
+    <loc>https://puzzlesolver.xyz/contact</loc>
     <lastmod>2026-11-24</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>
   <url>
-    <loc>https://puzzlesolver.xyz/privacy.html</loc>
+    <loc>https://puzzlesolver.xyz/privacy</loc>
     <lastmod>2026-11-24</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
   <url>
-    <loc>https://puzzlesolver.xyz/terms.html</loc>
+    <loc>https://puzzlesolver.xyz/terms</loc>
     <lastmod>2026-11-24</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
