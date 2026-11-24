@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="description" content="PuzzleSolver — Instant OCR & C++/constraint solver for Killer Sudoku, Classic Sudoku, and Nonogram puzzles from screenshots or manual entry.">
     <meta name="theme-color" content="#4f46e5">
     <meta name="api-base" content="">
@@ -72,32 +72,105 @@
             color: #9f1239;
             border-color: #fecdd3;
         }
+
+        /* Touch ergonomics & safe areas */
+        html {
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            padding-left: env(safe-area-inset-left);
+            padding-right: env(safe-area-inset-right);
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        button, #sudoku-board > div, #nonogram-board-grid {
+            touch-action: manipulation;
+        }
+        #sudoku-board.drawing-active,
+        #sudoku-board.drawing-active > div {
+            touch-action: none;
+        }
+
+        /* Landscape phones (wide but short viewport, e.g. 667x375 to 932x430) */
+        @media (orientation: landscape) and (max-height: 540px) {
+            #app-header {
+                position: static;
+            }
+            #app-header .header-inner {
+                min-height: 44px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+            }
+            #app-main {
+                padding: 8px 12px;
+                gap: 10px;
+            }
+            #dropzone-label {
+                padding: 8px 12px;
+            }
+            #sudoku-workspace,
+            #nonogram-workspace {
+                grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+                gap: 12px;
+                align-items: start;
+            }
+            #sudoku-board-card,
+            #sudoku-tools-card,
+            #nonogram-board-card,
+            #nonogram-tools-card {
+                padding: 10px 12px;
+                gap: 10px;
+            }
+            #sudoku-board-frame {
+                max-width: min(420px, calc(100dvh - 88px));
+            }
+            #numpad-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 6px;
+            }
+            #numpad-grid .numpad-btn {
+                height: 36px;
+                aspect-ratio: auto;
+                font-size: 1rem;
+            }
+            .numpad-erase-btn {
+                display: none;
+            }
+            #nonogram-board-scroll {
+                max-height: calc(100dvh - 110px);
+            }
+            #tool-subtitle,
+            #board-hint,
+            #nonogram-board-hint,
+            #upload-subtitle {
+                display: none;
+            }
+        }
     </style>
 </head>
 <body class="text-slate-800 antialiased min-h-screen flex flex-col">
 
     <!-- HEADER -->
-    <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-50">
-        <div class="max-w-6xl mx-auto px-3 sm:px-4 min-h-16 py-2 flex flex-wrap items-center justify-between gap-2.5">
+    <header id="app-header" class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-50">
+        <div class="header-inner max-w-6xl mx-auto px-3 sm:px-4 min-h-14 sm:min-h-16 py-1.5 sm:py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-2.5">
             <div class="flex items-center gap-2 shrink-0">
-                <svg class="w-7 h-7 sm:w-8 sm:h-8 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <svg class="w-6 h-6 sm:w-8 sm:h-8 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path>
                 </svg>
-                <h1 class="text-lg sm:text-xl font-bold text-slate-800 tracking-tight">Puzzle<span class="text-indigo-600">Solver</span></h1>
+                <h1 class="text-base sm:text-xl font-bold text-slate-800 tracking-tight">Puzzle<span class="text-indigo-600">Solver</span></h1>
             </div>
 
             <!-- Puzzle Mode Switcher -->
-            <div class="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 max-w-full overflow-x-auto" role="tablist" aria-label="Puzzle solver mode">
+            <div class="w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200" role="tablist" aria-label="Puzzle solver mode">
                 <button id="btn-mode-killer" type="button" role="tab" aria-selected="true"
-                        class="px-2.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm whitespace-nowrap">
+                        class="px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm whitespace-nowrap text-center">
                     Killer Sudoku
                 </button>
                 <button id="btn-mode-classic" type="button" role="tab" aria-selected="false"
-                        class="px-2.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap">
+                        class="px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap text-center">
                     Classic Sudoku
                 </button>
                 <button id="btn-mode-nonogram" type="button" role="tab" aria-selected="false"
-                        class="px-2.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap">
+                        class="px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap text-center">
                     Nonogram
                 </button>
             </div>
@@ -111,36 +184,36 @@
     </header>
 
     <!-- MAIN -->
-    <main class="flex-1 w-full max-w-5xl mx-auto p-4 sm:p-5 lg:p-6 flex flex-col gap-4 lg:gap-5">
+    <main id="app-main" class="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-5 lg:p-6 flex flex-col gap-3 sm:gap-4 lg:gap-5">
 
         <!-- TOP BAR: Compact Image Upload Dropzone -->
         <section id="upload-section">
             <div id="dropzone-label" role="button" tabindex="0" aria-label="Upload puzzle screenshot"
-                 class="group w-full bg-white rounded-2xl border-2 border-dashed border-slate-300 hover:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 px-4 py-3 sm:px-5 sm:py-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 cursor-pointer transition-all hover:bg-indigo-50/40 shadow-sm">
-                <div class="flex items-center gap-3.5 text-center sm:text-left">
-                    <div class="shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white flex items-center justify-center transition-colors">
+                 class="group w-full bg-white rounded-2xl border-2 border-dashed border-slate-300 hover:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 px-3 py-2.5 sm:px-5 sm:py-3.5 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3 cursor-pointer transition-all hover:bg-indigo-50/40 shadow-sm">
+                <div class="flex items-center gap-2.5 sm:gap-3.5 w-full sm:w-auto text-left">
+                    <div class="shrink-0 w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-indigo-50 text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white flex items-center justify-center transition-colors">
                         <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
                         </svg>
                     </div>
-                    <div>
-                        <h3 id="upload-title" class="text-sm sm:text-base font-bold text-slate-800">Upload a Killer Sudoku Screenshot</h3>
-                        <p id="upload-subtitle" class="text-xs sm:text-sm text-slate-500">
+                    <div class="min-w-0">
+                        <h3 id="upload-title" class="text-sm sm:text-base font-bold text-slate-800 truncate">Upload a Killer Sudoku Screenshot</h3>
+                        <p id="upload-subtitle" class="hidden sm:block text-xs sm:text-sm text-slate-500">
                             Drop a screenshot anywhere, paste (<kbd class="px-1.5 py-0.5 text-[11px] bg-slate-100 border border-slate-300 rounded">Ctrl+V</kbd>), or browse &middot; JPG, PNG, WEBP (max 10 MB)
                         </p>
                     </div>
                 </div>
 
-                <div class="flex flex-wrap items-center justify-center sm:justify-end gap-2 shrink-0">
-                    <span class="inline-flex items-center gap-2 bg-indigo-600 group-hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors whitespace-nowrap">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-center sm:justify-end gap-2 w-full sm:w-auto shrink-0">
+                    <span class="inline-flex items-center justify-center gap-1.5 sm:gap-2 bg-indigo-600 group-hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl shadow-sm transition-colors whitespace-nowrap">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
                         </svg>
                         Upload Image
                     </span>
                     <button id="btn-camera-capture" type="button"
-                            class="inline-flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-sm font-semibold px-3.5 py-2.5 rounded-xl shadow-sm transition-colors whitespace-nowrap">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            class="inline-flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs sm:text-sm font-semibold px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl shadow-sm transition-colors whitespace-nowrap">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
                         </svg>
@@ -179,37 +252,37 @@
         </div>
 
         <!-- MAIN WORKSPACE: Sudoku Board & Tools -->
-        <div id="sudoku-workspace" class="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-5 lg:gap-6">
+        <div id="sudoku-workspace" class="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-3 sm:gap-5 lg:gap-6">
 
             <!-- LEFT COLUMN: Sudoku Board -->
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 flex flex-col">
-                <div class="flex justify-between items-start gap-3 mb-4">
+            <section id="sudoku-board-card" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-6 flex flex-col">
+                <div class="flex justify-between items-start gap-2 sm:gap-3 mb-2.5 sm:mb-4">
                     <div>
-                        <h2 class="text-lg font-semibold text-slate-800">Sudoku Board (9&times;9)</h2>
+                        <h2 class="text-base sm:text-lg font-semibold text-slate-800">Sudoku Board (9&times;9)</h2>
                         <p id="board-hint" class="text-xs text-slate-500 mt-0.5">Click once to select a cell; click twice to select its entire cage.</p>
                     </div>
-                    <div class="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 shrink-0">
-                        <button id="btn-new-puzzle-top" type="button" class="hidden text-sm font-semibold px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-sm whitespace-nowrap">
+                    <div class="flex flex-wrap items-center justify-end gap-1 sm:gap-2 shrink-0">
+                        <button id="btn-new-puzzle-top" type="button" class="hidden text-xs sm:text-sm font-semibold px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-sm whitespace-nowrap">
                             Solve New
                         </button>
-                        <button id="btn-exit-play" type="button" class="hidden text-sm font-medium text-slate-600 hover:text-indigo-600 border border-slate-300 rounded-lg px-2.5 py-1 transition-colors whitespace-nowrap">
+                        <button id="btn-exit-play" type="button" class="hidden text-xs sm:text-sm font-medium text-slate-600 hover:text-indigo-600 border border-slate-300 rounded-lg px-2 sm:px-2.5 py-1 transition-colors whitespace-nowrap">
                             Edit Puzzle
                         </button>
                         <button id="btn-undo-sudoku" type="button" disabled title="Undo (Ctrl+Z)"
-                                class="text-sm font-medium text-slate-600 hover:text-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors px-2 py-1 whitespace-nowrap">
+                                class="text-xs sm:text-sm font-medium text-slate-600 hover:text-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors px-1.5 sm:px-2 py-1 whitespace-nowrap">
                             Undo
                         </button>
-                        <button id="btn-reset-play" type="button" class="hidden text-sm font-medium text-amber-700 hover:text-amber-800 border border-amber-300 bg-amber-50 hover:bg-amber-100 rounded-lg px-2.5 py-1 transition-colors whitespace-nowrap">
+                        <button id="btn-reset-play" type="button" class="hidden text-xs sm:text-sm font-medium text-amber-700 hover:text-amber-800 border border-amber-300 bg-amber-50 hover:bg-amber-100 rounded-lg px-2 sm:px-2.5 py-1 transition-colors whitespace-nowrap">
                             Reset
                         </button>
-                        <button id="btn-clear-board" type="button" class="text-sm text-slate-500 hover:text-red-500 transition-colors px-2 py-1 whitespace-nowrap">
+                        <button id="btn-clear-board" type="button" class="text-xs sm:text-sm text-slate-500 hover:text-red-500 transition-colors px-1.5 sm:px-2 py-1 whitespace-nowrap">
                             Clear Board
                         </button>
                     </div>
                 </div>
 
                 <!-- Board Container -->
-                <div class="w-full flex-1 flex flex-col items-center justify-center bg-slate-50 rounded-xl border border-slate-100 p-2 sm:p-4">
+                <div class="w-full flex-1 flex flex-col items-center justify-center bg-slate-50 rounded-xl border border-slate-100 p-1 sm:p-4">
                     <div id="sudoku-board-frame" class="w-full max-w-[450px] aspect-square bg-slate-800 border-4 border-slate-800 shadow-md relative select-none">
                         <div id="sudoku-board" class="w-full h-full grid grid-cols-9 grid-rows-9 gap-px bg-slate-800"></div>
                         <svg id="cage-svg" viewBox="0 0 900 900" class="absolute inset-0 w-full h-full pointer-events-none z-20"></svg>
@@ -254,45 +327,45 @@
             </section>
 
             <!-- RIGHT COLUMN: Setup Tools -->
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 flex flex-col gap-5">
-                <div>
-                    <h2 class="text-lg font-semibold text-slate-800 mb-1">Setup Tools</h2>
-                    <p id="tool-subtitle" class="text-sm text-slate-500">Select a cell to enter a digit, or click twice on a caged cell to select the whole cage and set its sum.</p>
+            <section id="sudoku-tools-card" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5 sm:p-6 flex flex-col gap-3.5 sm:gap-5">
+                <div class="hidden sm:block">
+                    <h2 class="text-base sm:text-lg font-semibold text-slate-800 mb-0.5 sm:mb-1">Setup Tools</h2>
+                    <p id="tool-subtitle" class="hidden sm:block text-sm text-slate-500">Select a cell to enter a digit, or click twice on a caged cell to select the whole cage and set its sum.</p>
                 </div>
 
                 <!-- Cage Sum Input -->
-                <div id="cage-sum-section" class="bg-slate-50 p-4 rounded-xl border border-slate-200">
-                    <div class="flex items-center justify-between mb-2">
-                        <label for="cage-sum-input" class="block text-sm font-medium text-slate-700">Cage Sum</label>
+                <div id="cage-sum-section" class="order-2 lg:order-1 bg-slate-50 p-3 sm:p-4 rounded-xl border border-slate-200">
+                    <div class="flex items-center justify-between mb-1.5 sm:mb-2">
+                        <label for="cage-sum-input" class="block text-xs sm:text-sm font-medium text-slate-700">Cage Sum</label>
                         <span id="cage-selection-badge" class="text-xs font-medium text-slate-400">No cage selected</span>
                     </div>
                     <div class="flex gap-2">
-                        <input id="cage-sum-input" type="number" min="1" max="45" placeholder="e.g. 15"
-                               class="w-full px-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all bg-white disabled:bg-slate-100 disabled:text-slate-400"
+                        <input id="cage-sum-input" type="number" inputmode="numeric" enterkeyhint="done" min="1" max="45" placeholder="e.g. 15"
+                               class="w-full px-3 sm:px-4 py-2 border border-slate-300 rounded-lg text-base sm:text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-all bg-white disabled:bg-slate-100 disabled:text-slate-400"
                                disabled>
                         <button id="btn-assign-sum" type="button" disabled
-                                class="bg-slate-800 hover:bg-slate-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-4 py-2 rounded-lg font-medium transition-colors whitespace-nowrap">
+                                class="bg-slate-800 hover:bg-slate-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white px-3.5 sm:px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap">
                             Set Sum
                         </button>
                     </div>
                 </div>
 
                 <!-- Number Pad 1-9 / Confirm & Cancel during Draw Cage mode -->
-                <div>
-                    <div class="flex items-center justify-between mb-2">
-                        <label id="keypad-label" class="block text-sm font-medium text-slate-700">Enter or Clear Digit</label>
+                <div id="sudoku-keypad-section" class="order-1 lg:order-2">
+                    <div class="flex items-center justify-between mb-1.5 sm:mb-2">
+                        <label id="keypad-label" class="block text-xs sm:text-sm font-medium text-slate-700">Enter or Clear Digit</label>
                     </div>
 
-                    <div id="sudoku-input-tools" class="grid grid-cols-2 gap-2.5 mb-2.5">
+                    <div id="sudoku-input-tools" class="grid grid-cols-2 gap-2 sm:gap-2.5 mb-2 sm:mb-2.5">
                         <button id="btn-erase-digit" type="button" title="Erase cell (Backspace / Delete / 0)"
-                                class="py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:border-rose-400 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 font-semibold text-sm shadow-sm flex items-center justify-center gap-2 transition-all">
+                                class="py-2 sm:py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:border-rose-400 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 font-semibold text-xs sm:text-sm shadow-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all">
                             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
                             </svg>
                             <span>Erase</span>
                         </button>
                         <button id="btn-toggle-note" type="button" title="Toggle Take Note (N)"
-                                class="py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:border-indigo-400 hover:bg-indigo-50 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 font-semibold text-sm shadow-sm flex items-center justify-center gap-2 transition-all">
+                                class="py-2 sm:py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:border-indigo-400 hover:bg-indigo-50 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 font-semibold text-xs sm:text-sm shadow-sm flex items-center justify-center gap-1.5 sm:gap-2 transition-all">
                             <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path>
                             </svg>
@@ -302,16 +375,17 @@
                     </div>
 
                     <!-- Mode 1: Number Pad 1-9 -->
-                    <div id="numpad-grid" class="grid grid-cols-3 gap-2 sm:gap-3">
-                        <button type="button" data-digit="1" class="numpad-btn aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xl font-semibold rounded-xl transition-all shadow-sm">1</button>
-                        <button type="button" data-digit="2" class="numpad-btn aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xl font-semibold rounded-xl transition-all shadow-sm">2</button>
-                        <button type="button" data-digit="3" class="numpad-btn aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xl font-semibold rounded-xl transition-all shadow-sm">3</button>
-                        <button type="button" data-digit="4" class="numpad-btn aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xl font-semibold rounded-xl transition-all shadow-sm">4</button>
-                        <button type="button" data-digit="5" class="numpad-btn aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xl font-semibold rounded-xl transition-all shadow-sm">5</button>
-                        <button type="button" data-digit="6" class="numpad-btn aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xl font-semibold rounded-xl transition-all shadow-sm">6</button>
-                        <button type="button" data-digit="7" class="numpad-btn aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xl font-semibold rounded-xl transition-all shadow-sm">7</button>
-                        <button type="button" data-digit="8" class="numpad-btn aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xl font-semibold rounded-xl transition-all shadow-sm">8</button>
-                        <button type="button" data-digit="9" class="numpad-btn aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-xl font-semibold rounded-xl transition-all shadow-sm">9</button>
+                    <div id="numpad-grid" class="grid grid-cols-5 lg:grid-cols-3 gap-1.5 sm:gap-2 lg:gap-3">
+                        <button type="button" data-digit="1" class="numpad-btn h-12 sm:h-12 lg:h-auto lg:aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-lg lg:text-xl font-semibold rounded-xl transition-all shadow-sm">1</button>
+                        <button type="button" data-digit="2" class="numpad-btn h-12 sm:h-12 lg:h-auto lg:aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-lg lg:text-xl font-semibold rounded-xl transition-all shadow-sm">2</button>
+                        <button type="button" data-digit="3" class="numpad-btn h-12 sm:h-12 lg:h-auto lg:aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-lg lg:text-xl font-semibold rounded-xl transition-all shadow-sm">3</button>
+                        <button type="button" data-digit="4" class="numpad-btn h-12 sm:h-12 lg:h-auto lg:aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-lg lg:text-xl font-semibold rounded-xl transition-all shadow-sm">4</button>
+                        <button type="button" data-digit="5" class="numpad-btn h-12 sm:h-12 lg:h-auto lg:aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-lg lg:text-xl font-semibold rounded-xl transition-all shadow-sm">5</button>
+                        <button type="button" data-digit="6" class="numpad-btn h-12 sm:h-12 lg:h-auto lg:aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-lg lg:text-xl font-semibold rounded-xl transition-all shadow-sm">6</button>
+                        <button type="button" data-digit="7" class="numpad-btn h-12 sm:h-12 lg:h-auto lg:aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-lg lg:text-xl font-semibold rounded-xl transition-all shadow-sm">7</button>
+                        <button type="button" data-digit="8" class="numpad-btn h-12 sm:h-12 lg:h-auto lg:aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-lg lg:text-xl font-semibold rounded-xl transition-all shadow-sm">8</button>
+                        <button type="button" data-digit="9" class="numpad-btn h-12 sm:h-12 lg:h-auto lg:aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-lg lg:text-xl font-semibold rounded-xl transition-all shadow-sm">9</button>
+                        <button id="btn-numpad-erase" type="button" aria-label="Erase cell" title="Erase cell" class="numpad-erase-btn lg:hidden h-12 bg-rose-50 border border-rose-200 hover:bg-rose-100 disabled:opacity-45 disabled:cursor-not-allowed text-rose-700 text-lg font-bold rounded-xl transition-all shadow-sm flex items-center justify-center">&#9003;</button>
                     </div>
 
                     <!-- Mode 2: Confirm (✓), Cancel (✕), and Stop during Draw Cage -->
@@ -344,16 +418,16 @@
                 </div>
 
                 <!-- Cage Actions & Solve Button -->
-                <div id="actions-footer" class="mt-auto grid grid-cols-2 gap-3 pt-4 border-t border-slate-100">
+                <div id="actions-footer" class="order-3 mt-auto grid grid-cols-2 gap-2 sm:gap-3 pt-3 sm:pt-4 border-t border-slate-100">
                     <button id="btn-draw-cage" type="button"
-                            class="col-span-1 bg-indigo-100 hover:bg-indigo-200 disabled:opacity-50 disabled:cursor-not-allowed text-indigo-700 font-medium py-3 px-4 rounded-xl transition-colors flex items-center justify-center gap-2">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            class="col-span-1 bg-indigo-100 hover:bg-indigo-200 disabled:opacity-50 disabled:cursor-not-allowed text-indigo-700 font-medium text-sm py-2.5 sm:py-3 px-3 sm:px-4 rounded-xl transition-colors flex items-center justify-center gap-1.5 sm:gap-2">
+                        <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
                         </svg>
                         <span>Draw Cage</span>
                     </button>
                     <button id="btn-delete-cage" type="button" disabled
-                            class="col-span-1 bg-rose-100 hover:bg-rose-200 disabled:opacity-45 disabled:cursor-not-allowed text-rose-700 font-medium py-3 px-4 rounded-xl transition-colors">
+                            class="col-span-1 bg-rose-100 hover:bg-rose-200 disabled:opacity-45 disabled:cursor-not-allowed text-rose-700 font-medium text-sm py-2.5 sm:py-3 px-3 sm:px-4 rounded-xl transition-colors">
                         Delete Cage
                     </button>
                     <div id="classic-hint-panel" class="hidden col-span-2 space-y-2.5">
@@ -393,7 +467,7 @@
                         </button>
                     </div>
                     <button id="btn-play-puzzle" type="button"
-                            class="col-span-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-bold py-3.5 px-4 rounded-xl transition-all shadow-md shadow-emerald-200 text-base flex items-center justify-center gap-2">
+                            class="col-span-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-bold py-2.5 sm:py-3.5 px-4 rounded-xl transition-all shadow-md shadow-emerald-200 text-sm sm:text-base flex items-center justify-center gap-2">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"></path>
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
@@ -405,15 +479,15 @@
                         <span>Hide Solution</span>
                     </button>
                     <button id="btn-solve-manual" type="button"
-                            class="col-span-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-4 px-4 rounded-xl transition-all shadow-md shadow-indigo-200 text-lg mt-1 flex items-center justify-center gap-2">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            class="col-span-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 sm:py-4 px-4 rounded-xl transition-all shadow-md shadow-indigo-200 text-base sm:text-lg mt-1 flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
                         </svg>
                         <span>Solve Puzzle</span>
                     </button>
                     <button id="btn-new-puzzle" type="button"
-                            class="hidden col-span-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-4 px-4 rounded-xl transition-all shadow-md shadow-emerald-200 text-lg mt-1 flex items-center justify-center gap-2">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            class="hidden col-span-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3 sm:py-4 px-4 rounded-xl transition-all shadow-md shadow-emerald-200 text-base sm:text-lg mt-1 flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
                         </svg>
                         <span>Solve New</span>
@@ -433,35 +507,35 @@
         </div>
 
         <!-- MAIN WORKSPACE: Nonogram Board & Controls -->
-        <div id="nonogram-workspace" class="hidden grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-5 lg:gap-6 items-start">
+        <div id="nonogram-workspace" class="hidden grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-3 sm:gap-5 lg:gap-6 items-start">
 
             <!-- LEFT COLUMN: Nonogram Board + Size Selector immediately below -->
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 flex flex-col gap-4">
-                <div class="flex justify-between items-start gap-3">
+            <section id="nonogram-board-card" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-6 flex flex-col gap-3 sm:gap-4">
+                <div class="flex justify-between items-start gap-2 sm:gap-3">
                     <div>
-                        <h2 id="nonogram-board-title" class="text-lg font-semibold text-slate-800">Nonogram Board (10&times;10)</h2>
+                        <h2 id="nonogram-board-title" class="text-base sm:text-lg font-semibold text-slate-800">Nonogram Board (10&times;10)</h2>
                         <p id="nonogram-board-hint" class="text-xs text-slate-500 mt-0.5">
                             Enter space-separated clues per row/column. Leave empty or enter 0 for blank lines.
                         </p>
                     </div>
-                    <div class="flex items-center gap-2 shrink-0">
-                        <button id="btn-nonogram-new-top" type="button" class="hidden text-sm font-semibold px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-sm whitespace-nowrap">
+                    <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+                        <button id="btn-nonogram-new-top" type="button" class="hidden text-xs sm:text-sm font-semibold px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-sm whitespace-nowrap">
                             Solve New
                         </button>
                         <button id="btn-nonogram-undo" type="button" disabled title="Undo (Ctrl+Z)"
-                                class="text-sm font-medium text-slate-600 hover:text-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors px-2 py-1 whitespace-nowrap">
+                                class="text-xs sm:text-sm font-medium text-slate-600 hover:text-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors px-1.5 sm:px-2 py-1 whitespace-nowrap">
                             Undo
                         </button>
-                        <button id="btn-nonogram-clear" type="button" class="text-sm text-slate-500 hover:text-red-500 transition-colors px-2 py-1 whitespace-nowrap">
+                        <button id="btn-nonogram-clear" type="button" class="text-xs sm:text-sm text-slate-500 hover:text-red-500 transition-colors px-1.5 sm:px-2 py-1 whitespace-nowrap">
                             Clear Board
                         </button>
                     </div>
                 </div>
 
                 <!-- Scrollable Nonogram Board Area -->
-                <div class="w-full bg-slate-50 rounded-xl border border-slate-100 p-3 sm:p-4 relative flex flex-col items-center justify-center">
-                    <div id="nonogram-board-scroll" class="w-full max-h-[640px] overflow-auto flex justify-center">
-                        <div id="nonogram-board-grid" class="inline-block select-none"></div>
+                <div class="w-full bg-slate-50 rounded-xl border border-slate-100 p-2 sm:p-4 relative">
+                    <div id="nonogram-board-scroll" class="w-full max-h-[58vh] sm:max-h-[640px] overflow-auto">
+                        <div id="nonogram-board-grid" class="block w-max mx-auto select-none"></div>
                     </div>
 
                     <!-- Loading Overlay for Nonogram -->
@@ -475,7 +549,7 @@
                 </div>
 
                 <!-- Grid Size Selector immediately below the board -->
-                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 sm:p-3.5 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
                     <div class="flex flex-wrap items-center gap-1.5">
                         <span class="text-xs font-semibold text-slate-600 mr-1">Grid Size:</span>
                         <button type="button" data-size="5x5" class="nono-preset-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:border-indigo-500 hover:text-indigo-700 transition-colors">5&times;5</button>
@@ -485,14 +559,14 @@
                     </div>
                     <div class="flex items-center gap-1.5">
                         <label for="nonogram-rows-input" class="text-xs font-medium text-slate-600">Rows</label>
-                        <input id="nonogram-rows-input" type="number" min="1" max="50" value="10"
-                               class="w-16 px-2 py-1 text-xs font-semibold text-center bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <input id="nonogram-rows-input" type="number" inputmode="numeric" enterkeyhint="done" min="1" max="50" value="10"
+                               class="w-16 px-2 py-1 text-base sm:text-xs font-semibold text-center bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
                         <span class="text-xs font-bold text-slate-400">&times;</span>
                         <label for="nonogram-cols-input" class="text-xs font-medium text-slate-600">Cols</label>
-                        <input id="nonogram-cols-input" type="number" min="1" max="50" value="10"
-                               class="w-16 px-2 py-1 text-xs font-semibold text-center bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
+                        <input id="nonogram-cols-input" type="number" inputmode="numeric" enterkeyhint="done" min="1" max="50" value="10"
+                               class="w-16 px-2 py-1 text-base sm:text-xs font-semibold text-center bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none">
                         <button id="btn-nonogram-resize" type="button"
-                                class="px-3 py-1 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-white transition-colors">
+                                class="px-3 py-1.5 sm:py-1 text-xs font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-white transition-colors">
                             Apply
                         </button>
                     </div>
@@ -500,7 +574,7 @@
             </section>
 
             <!-- RIGHT COLUMN: Solve Button & Result Information -->
-            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 flex flex-col gap-5">
+            <section id="nonogram-tools-card" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5 sm:p-6 flex flex-col gap-3.5 sm:gap-5">
                 <div>
                     <h2 class="text-lg font-semibold text-slate-800 mb-1">Solve &amp; Results</h2>
                     <p class="text-sm text-slate-500">Upload a screenshot above to extract clues for review and hints, or enter clues manually and click Solve.</p>
@@ -794,6 +868,7 @@
         const keypadLabelEl = document.getElementById('keypad-label');
         const sudokuInputToolsEl = document.getElementById('sudoku-input-tools');
         const btnEraseDigitEl = document.getElementById('btn-erase-digit');
+        const btnNumpadEraseEl = document.getElementById('btn-numpad-erase');
         const btnToggleNoteEl = document.getElementById('btn-toggle-note');
         const noteModeBadgeEl = document.getElementById('note-mode-badge');
 
@@ -1243,7 +1318,7 @@
                     cell.dataset.r = r;
                     cell.dataset.c = c;
 
-                    let baseClass = 'relative flex items-center justify-center text-xl sm:text-2xl cursor-pointer transition-colors bg-white ';
+                    let baseClass = 'relative flex items-center justify-center text-lg sm:text-2xl cursor-pointer transition-colors bg-white ';
                     if (r % 3 === 2 && r !== 8) baseClass += 'border-b-2 border-b-slate-800 ';
                     if (c % 3 === 2 && c !== 8) baseClass += 'border-r-2 border-r-slate-800 ';
                     cell.className = baseClass;
@@ -1256,7 +1331,7 @@
                     notesGridEl.className = 'notes-grid hidden absolute inset-0 grid grid-cols-3 grid-rows-3 p-0.5 pointer-events-none select-none z-10';
                     for (let d = 1; d <= 9; d++) {
                         const nSpan = document.createElement('span');
-                        nSpan.className = 'flex items-center justify-center text-[9px] sm:text-[10px] leading-none font-semibold text-slate-500';
+                        nSpan.className = 'flex items-center justify-center text-[8px] sm:text-[10px] leading-none font-semibold text-slate-500';
                         notesGridEl.appendChild(nSpan);
                     }
                     cell.appendChild(notesGridEl);
@@ -1608,6 +1683,7 @@
             actionsFooterEl.classList.toggle('hidden', showDrawActions);
             sudokuInputToolsEl.classList.toggle('hidden', showDrawActions || state.isSolvedView);
             btnEraseDigitEl.disabled = locked || state.isSolvedView;
+            if (btnNumpadEraseEl) btnNumpadEraseEl.disabled = btnEraseDigitEl.disabled;
             btnEraseDigitEl.classList.toggle('col-span-2', !state.isPlayMode);
             if (state.isPlayMode && state.isNoteMode) {
                 btnToggleNoteEl.className = 'py-2.5 px-3 rounded-xl border-2 border-indigo-600 bg-indigo-50 text-indigo-700 font-semibold text-sm shadow-sm flex items-center justify-center gap-2 transition-all';
@@ -1670,6 +1746,7 @@
             const undoCount = state.isPlayMode ? state.playUndoStack.length : state.sudokuUndoStack.length;
 
             btnDrawCageEl.disabled = locked || state.isDrawingMode || state.isSolvedView || state.isPlayMode;
+            boardEl.classList.toggle('drawing-active', !isClassic && state.isDrawingMode);
             btnDeleteCageEl.disabled = locked || state.isDrawingMode || state.isSolvedView || state.isPlayMode || !activeCageForDelete;
             btnUndoSudokuEl.disabled = locked || state.isDrawingMode || state.isSolvedView || undoCount === 0;
             btnUndoPlaySideEl.disabled = locked || state.isSolvedView || state.playUndoStack.length === 0;
@@ -1753,7 +1830,7 @@
                 boardHintEl.textContent = state.isPlayMode
                     ? 'Play mode: original digits and cages are locked. Use Note (N) for candidates or Undo / Reset anytime.'
                     : (state.isDrawingMode
-                        ? 'Draw Cage mode: Click adjacent cells to add, click a selected cell again to remove it, then press ✓.'
+                        ? 'Draw Cage mode: Tap or swipe adjacent cells to add, tap a selected cell to remove, then press ✓.'
                         : (state.isSolvedView
                             ? 'Full solution displayed. Click "Solve New" to enter or upload another puzzle.'
                             : 'Click once to select a cell; click twice on a caged cell to select its cage and set sum.'));
@@ -1761,10 +1838,33 @@
         }
 
         // ======================== TƯƠNG TÁC BẢNG & TÔ VÙNG ========================
+        let suppressDrawClickUntil = 0;
+        let drawSwipe = {
+            active: false,
+            pointerId: null,
+            startR: -1,
+            startC: -1,
+            lastKey: '',
+            didDrag: false,
+            startedInDrawing: false,
+        };
+
+        function getBoardCellFromClientPoint(clientX, clientY) {
+            const rect = boardEl.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) return null;
+            if (clientX < rect.left || clientX >= rect.right || clientY < rect.top || clientY >= rect.bottom) {
+                return null;
+            }
+            const c = Math.min(8, Math.max(0, Math.floor(((clientX - rect.left) / rect.width) * 9)));
+            const r = Math.min(8, Math.max(0, Math.floor(((clientY - rect.top) / rect.height) * 9)));
+            return { r, c };
+        }
+
         function handleCellClick(r, c) {
             if (state.isLoading) return;
 
             if (state.isDrawingMode) {
+                if (Date.now() < suppressDrawClickUntil) return;
                 handleDrawModeCellClick(r, c);
                 return;
             }
@@ -1900,6 +2000,101 @@
             renderAll();
         }
 
+        function handleDrawSwipeEnterCell(r, c) {
+            if (!state.isDrawingMode) return;
+            if (state.drawingCells.length === 0) {
+                handleDrawModeCellClick(r, c);
+                return;
+            }
+
+            // Swipe back over the previous cell undoes the last drawn cell cleanly
+            const len = state.drawingCells.length;
+            if (len >= 2 && state.drawingCells[len - 2][0] === r && state.drawingCells[len - 2][1] === c) {
+                const candidate = state.drawingCells.slice(0, len - 1);
+                if (isCellsConnected(candidate)) {
+                    state.drawingCells = candidate;
+                    renderAll();
+                }
+                return;
+            }
+
+            if (state.drawingCells.some(([dr, dc]) => dr === r && dc === c)) {
+                return;
+            }
+
+            const isAdjacent = state.drawingCells.some(
+                ([dr, dc]) => Math.abs(dr - r) + Math.abs(dc - c) === 1
+            );
+            if (!isAdjacent) return;
+
+            const overlappingCage = findCageByCell(r, c);
+            if (overlappingCage && overlappingCage.id !== state.expandingCageId) {
+                return;
+            }
+
+            state.drawingCells.push([r, c]);
+            renderAll();
+        }
+
+        boardEl.addEventListener('pointerdown', (e) => {
+            if (state.gameMode !== 'killer' || !state.isDrawingMode || state.isLoading || e.button === 2) return;
+            const cell = getBoardCellFromClientPoint(e.clientX, e.clientY);
+            if (!cell) return;
+
+            e.preventDefault();
+            try {
+                if (boardEl.setPointerCapture) boardEl.setPointerCapture(e.pointerId);
+            } catch (_) {}
+
+            const alreadyInDrawing = state.drawingCells.some(([dr, dc]) => dr === cell.r && dc === cell.c);
+            drawSwipe = {
+                active: true,
+                pointerId: e.pointerId,
+                startR: cell.r,
+                startC: cell.c,
+                lastKey: `${cell.r},${cell.c}`,
+                didDrag: false,
+                startedInDrawing: alreadyInDrawing,
+            };
+
+            if (!alreadyInDrawing) {
+                handleDrawModeCellClick(cell.r, cell.c);
+            }
+        });
+
+        boardEl.addEventListener('pointermove', (e) => {
+            if (!drawSwipe.active || e.pointerId !== drawSwipe.pointerId || !state.isDrawingMode) return;
+            e.preventDefault();
+            const cell = getBoardCellFromClientPoint(e.clientX, e.clientY);
+            if (!cell) return;
+
+            const key = `${cell.r},${cell.c}`;
+            if (key === drawSwipe.lastKey) return;
+            drawSwipe.didDrag = true;
+            drawSwipe.lastKey = key;
+            handleDrawSwipeEnterCell(cell.r, cell.c);
+        });
+
+        function finishDrawSwipe(e) {
+            if (!drawSwipe.active || e.pointerId !== drawSwipe.pointerId) return;
+            const { didDrag, startedInDrawing, startR, startC } = drawSwipe;
+            drawSwipe.active = false;
+            drawSwipe.pointerId = null;
+            try {
+                if (boardEl.hasPointerCapture && boardEl.hasPointerCapture(e.pointerId)) {
+                    boardEl.releasePointerCapture(e.pointerId);
+                }
+            } catch (_) {}
+
+            if (e.type === 'pointerup' && !didDrag && startedInDrawing && state.isDrawingMode) {
+                handleDrawModeCellClick(startR, startC);
+            }
+            suppressDrawClickUntil = Date.now() + 400;
+        }
+
+        boardEl.addEventListener('pointerup', finishDrawSwipe);
+        boardEl.addEventListener('pointercancel', finishDrawSwipe);
+
         function startDrawMode() {
             if (state.isLoading || state.isSolvedView) return;
             state.cagesSnapshot = cloneCages(state.cages);
@@ -1910,7 +2105,7 @@
             state.selectedCell = null;
             state.selectedCageId = null;
             cageSumInputEl.value = '';
-            showBanner('info', 'Draw Cage mode: Click adjacent cells to form a cage, optionally enter Cage Sum, press ✓ to save and continue, or Stop when done.');
+            showBanner('info', 'Draw Cage mode: Tap or swipe adjacent cells to form a cage, optionally enter Cage Sum, press ✓ to save, or Stop when done.');
             renderAll();
         }
 
@@ -2033,6 +2228,7 @@
                 if (state.drawingCells.length === 0) return;
                 state.drawingSum = val;
                 showBanner('success', `Set sum = ${val} for current cage. Click more cells or press ✓ to save.`);
+                cageSumInputEl.blur();
                 renderAll();
                 return;
             }
@@ -2048,6 +2244,7 @@
             state.solutionGrid = null;
             showBanner('success', `Assigned sum = ${val} to the ${cage.cells.length}-cell cage.`);
             saveDraftToStorage();
+            cageSumInputEl.blur();
             renderAll();
         }
 
@@ -4199,8 +4396,33 @@
             return { validFormat: true, clues };
         }
 
+        function getNonogramViewportMode() {
+            if (window.innerHeight <= 540 && window.innerWidth > window.innerHeight) {
+                return 'mobile-landscape';
+            }
+            if (window.innerWidth < 640) {
+                return 'mobile-portrait';
+            }
+            return 'desktop';
+        }
+
         function getNonogramCellSizePx(rows, cols) {
             const maxDim = Math.max(rows, cols);
+            const vpMode = getNonogramViewportMode();
+            if (vpMode === 'mobile-portrait') {
+                if (maxDim <= 5) return { cell: 38, rowHdr: 92, colHdr: 90, fontCls: 'text-sm' };
+                if (maxDim <= 10) return { cell: 24, rowHdr: 92, colHdr: 90, fontCls: 'text-[11px]' };
+                if (maxDim <= 15) return { cell: 21, rowHdr: 110, colHdr: 98, fontCls: 'text-[10px]' };
+                if (maxDim <= 25) return { cell: 18, rowHdr: 124, colHdr: 106, fontCls: 'text-[9px]' };
+                return { cell: 16, rowHdr: 132, colHdr: 112, fontCls: 'text-[9px]' };
+            }
+            if (vpMode === 'mobile-landscape') {
+                if (maxDim <= 5) return { cell: 34, rowHdr: 86, colHdr: 82, fontCls: 'text-xs' };
+                if (maxDim <= 10) return { cell: 22, rowHdr: 92, colHdr: 84, fontCls: 'text-[10px]' };
+                if (maxDim <= 15) return { cell: 20, rowHdr: 106, colHdr: 92, fontCls: 'text-[10px]' };
+                if (maxDim <= 25) return { cell: 17, rowHdr: 118, colHdr: 100, fontCls: 'text-[9px]' };
+                return { cell: 15, rowHdr: 126, colHdr: 106, fontCls: 'text-[9px]' };
+            }
             if (maxDim <= 5) return { cell: 46, rowHdr: 120, colHdr: 112, fontCls: 'text-sm' };
             if (maxDim <= 10) return { cell: 34, rowHdr: 132, colHdr: 118, fontCls: 'text-xs' };
             if (maxDim <= 15) return { cell: 26, rowHdr: 146, colHdr: 126, fontCls: 'text-[11px]' };
@@ -4495,6 +4717,7 @@
 
                 const ta = document.createElement('textarea');
                 ta.rows = 1;
+                ta.enterKeyHint = 'next';
                 ta.value = ng.colTexts[c] || '';
                 ta.dataset.clueAxis = 'col';
                 ta.dataset.clueIndex = String(c);
@@ -4547,6 +4770,7 @@
             for (let r = 0; r < ng.rows; r++) {
                 const inp = document.createElement('input');
                 inp.type = 'text';
+                inp.enterKeyHint = 'next';
                 inp.value = ng.rowTexts[r] || '';
                 inp.dataset.clueAxis = 'row';
                 inp.dataset.clueIndex = String(r);
@@ -5256,7 +5480,11 @@
         btnModeKillerEl.addEventListener('click', () => switchGameMode('killer'));
         btnModeClassicEl.addEventListener('click', () => switchGameMode('classic'));
         btnModeNonogramEl.addEventListener('click', () => switchGameMode('nonogram'));
-        btnNonogramResizeEl.addEventListener('click', () => resizeNonogramGrid(nonogramRowsInputEl.value, nonogramColsInputEl.value));
+        btnNonogramResizeEl.addEventListener('click', () => {
+            resizeNonogramGrid(nonogramRowsInputEl.value, nonogramColsInputEl.value);
+            nonogramRowsInputEl.blur();
+            nonogramColsInputEl.blur();
+        });
         btnNonogramSolveEl.addEventListener('click', solveNonogramManual);
         btnNonogramNewEl.addEventListener('click', () => resetNonogramBoard(true));
         btnNonogramNewTopEl.addEventListener('click', () => resetNonogramBoard(true));
@@ -5335,6 +5563,9 @@
         btnUndoSudokuEl.addEventListener('click', undoSudoku);
         btnClearBoardEl.addEventListener('click', () => resetToNewPuzzle(true));
         btnEraseDigitEl.addEventListener('click', () => setDigitOnSelectedCell(0));
+        if (btnNumpadEraseEl) {
+            btnNumpadEraseEl.addEventListener('click', () => setDigitOnSelectedCell(0));
+        }
 
         document.querySelectorAll('.numpad-btn').forEach(btn => {
             btn.addEventListener('click', () => {
@@ -5498,6 +5729,23 @@
                     }
                 }
             }
+        });
+
+        let lastNonoViewportMode = getNonogramViewportMode();
+        let nonoResizeTimer = null;
+        window.addEventListener('resize', () => {
+            clearTimeout(nonoResizeTimer);
+            nonoResizeTimer = setTimeout(() => {
+                const nextMode = getNonogramViewportMode();
+                if (nextMode !== lastNonoViewportMode) {
+                    lastNonoViewportMode = nextMode;
+                    if (state.gameMode === 'nonogram') {
+                        buildNonogramBoardDOM();
+                        renderNonogramPlayGrid();
+                        validateNonogramState(!state.nonogram.isSolved);
+                    }
+                }
+            }, 150);
         });
 
         // Khởi chạy ban đầu
