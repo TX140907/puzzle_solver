@@ -6,6 +6,11 @@
     <meta name="description" content="PuzzleSolver — Instant OCR & C++/constraint solver for Killer Sudoku, Classic Sudoku, and Nonogram puzzles from screenshots or manual entry.">
     <meta name="theme-color" content="#4f46e5">
     <meta name="api-base" content="">
+    <link rel="canonical" href="https://puzzlesolver.xyz/">
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="PuzzleSolver — Killer Sudoku, Classic Sudoku &amp; Nonogram AI Solver">
+    <meta property="og:description" content="Instant OCR &amp; C++/constraint solver for Killer Sudoku, Classic Sudoku, and Nonogram puzzles from screenshots or manual entry.">
+    <meta property="og:url" content="https://puzzlesolver.xyz/">
     <title>PuzzleSolver — Killer Sudoku, Classic Sudoku &amp; Nonogram AI Solver</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M7 7h7v7H7zM18 7h7v7h-7zM7 18h7v7H7zM18 18h7v7h-7z' fill='%23ffffff' opacity='.92'/%3E%3C/svg%3E">
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -96,6 +101,12 @@
                     Nonogram
                 </button>
             </div>
+
+            <nav aria-label="Primary links" class="hidden md:flex items-center gap-4 text-sm font-medium text-slate-600 shrink-0">
+                <a href="#puzzle-guides" class="hover:text-indigo-600 transition-colors">Guides &amp; FAQ</a>
+                <a href="/about.html" class="hover:text-indigo-600 transition-colors">About</a>
+                <a href="/contact.html" class="hover:text-indigo-600 transition-colors">Contact</a>
+            </nav>
         </div>
     </header>
 
@@ -580,13 +591,117 @@
             </section>
         </div>
 
+        <!-- EDITORIAL GUIDES, SOLVING STRATEGIES & FAQ -->
+        <section id="puzzle-guides" aria-label="Puzzle guides, strategies, and FAQ" class="mt-4 pt-6 border-t border-slate-200 space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-7 space-y-5">
+                <div class="max-w-2xl">
+                    <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600">How It Works</p>
+                    <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">Instant Puzzle OCR, Hints &amp; Exact Solving</h2>
+                    <p class="text-sm text-slate-600 mt-1.5 leading-relaxed">
+                        PuzzleSolver combines computer-vision grid extraction, neural digit recognition, and fast C++ constraint solvers so you can analyze screenshots or play step by step without copying dozens of clues by hand.
+                    </p>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-4 space-y-1.5">
+                        <h3 class="text-sm font-bold text-slate-800">1. Upload or Paste Screenshot</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            Select <strong>Killer Sudoku</strong>, <strong>Classic Sudoku</strong>, or <strong>Nonogram</strong> above, then drop an image, press <kbd class="px-1 py-0.5 bg-white border border-slate-300 rounded text-[11px]">Ctrl+V</kbd>, or capture with your camera.
+                        </p>
+                    </div>
+                    <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-4 space-y-1.5">
+                        <h3 class="text-sm font-bold text-slate-800">2. Verify Clues &amp; Cages</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            Any low-confidence Nonogram clue is highlighted in yellow so you can double-check it quickly. In Killer Sudoku, you can also draw or adjust dashed cages directly on the 9&times;9 grid.
+                        </p>
+                    </div>
+                    <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-4 space-y-1.5">
+                        <h3 class="text-sm font-bold text-slate-800">3. Solve or Learn Next Step</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            Reveal the full solution immediately, export a solved Nonogram as PNG/text, or switch to <strong>Play Mode</strong> with pencil marks and logical arithmetic hints.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <article class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-2.5">
+                    <h3 class="text-base font-bold text-slate-900">Killer Sudoku Rules &amp; Tricks</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        Every row, column, and 3&times;3 box must contain digits 1&ndash;9 without repeats, and digits inside each dashed cage must sum to its corner clue with no duplicates inside the cage.
+                    </p>
+                    <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm text-slate-600">
+                        <li><strong>Rule of 45:</strong> Each complete row, column, and 3&times;3 box sums to <strong>45</strong>. Compare cages spilling across a boundary to find exact &ldquo;innie&rdquo; or &ldquo;outie&rdquo; cell values.</li>
+                        <li><strong>Unique Sum Pairs:</strong> A 2-cell cage summing to <code class="px-1 bg-slate-100 rounded">3</code> is always <code class="px-1 bg-slate-100 rounded">{1,2}</code>; <code class="px-1 bg-slate-100 rounded">4</code> is <code class="px-1 bg-slate-100 rounded">{1,3}</code>; <code class="px-1 bg-slate-100 rounded">16</code> is <code class="px-1 bg-slate-100 rounded">{7,9}</code>; <code class="px-1 bg-slate-100 rounded">17</code> is <code class="px-1 bg-slate-100 rounded">{8,9}</code>.</li>
+                    </ul>
+                </article>
+
+                <article class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-2.5">
+                    <h3 class="text-base font-bold text-slate-900">Classic Sudoku Techniques</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        Classic Sudoku starts with pre-filled givens across a 9&times;9 grid. Systematic candidate elimination avoids guesswork on medium and hard boards.
+                    </p>
+                    <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm text-slate-600">
+                        <li><strong>Cross-Hatching &amp; Hidden Singles:</strong> Scan each 3&times;3 box for digits that only have one legal cell left in that unit.</li>
+                        <li><strong>Naked Pairs &amp; Pointing Pairs:</strong> If two cells in a box share the exact same two candidates, remove those digits from the rest of that unit.</li>
+                    </ul>
+                </article>
+
+                <article class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-2.5">
+                    <h3 class="text-base font-bold text-slate-900">Nonogram / Picross Logic</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        Row and column numbers describe consecutive runs of filled squares in order, separated by at least one empty cell.
+                    </p>
+                    <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm text-slate-600">
+                        <li><strong>Line Overlap:</strong> Compare the leftmost and rightmost valid placements of a clue; any cell filled in both shifts is guaranteed filled.</li>
+                        <li><strong>Edge Clamping &amp; Crosses:</strong> Mark known empty squares early to split long lines into smaller independent segments.</li>
+                    </ul>
+                </article>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-7 space-y-4">
+                <h2 class="text-lg sm:text-xl font-extrabold text-slate-900">Frequently Asked Questions</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                    <div class="space-y-1">
+                        <h3 class="font-bold text-slate-800">What screenshots work best for OCR?</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            Clean in-app screenshots or cropped board photos in PNG, JPG, or WEBP (up to 10 MB) give the highest accuracy. Try to include the entire grid and all clue headers without heavy glare or steep perspective tilt.
+                        </p>
+                    </div>
+                    <div class="space-y-1">
+                        <h3 class="font-bold text-slate-800">What Nonogram grid sizes are supported?</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            Both the OCR detector and exact C++ solver handle rectangular and square Nonogram grids from 5&times;5 up to 35&times;35, including multi-digit clues and zero-clue lines.
+                        </p>
+                    </div>
+                    <div class="space-y-1">
+                        <h3 class="font-bold text-slate-800">Why are some Nonogram clues highlighted in yellow?</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            Yellow cells mark clues where OCR confidence was slightly lower or line totals disagreed. Click any highlighted box to edit the clue, then hit <strong>Solve Puzzle</strong>.
+                        </p>
+                    </div>
+                    <div class="space-y-1">
+                        <h3 class="font-bold text-slate-800">Are my uploaded puzzle screenshots saved?</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            No. Uploaded images are used transiently to extract puzzle clues and deleted automatically afterward. Read our <a href="/privacy.html" class="text-indigo-600 font-semibold hover:underline">Privacy Policy</a> for full details.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
     </main>
 
     <!-- FOOTER -->
     <footer class="bg-white border-t border-slate-200 mt-auto">
-        <div class="max-w-5xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs sm:text-sm text-slate-500">
+        <div class="max-w-5xl mx-auto px-4 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-500">
             <div>&copy; 2026 <span class="font-semibold text-slate-700">PuzzleSolver</span> &middot; Killer Sudoku, Classic Sudoku &amp; Nonogram Solver</div>
-            <div class="text-xs text-slate-400">On-Device OCR &middot; Exact C++ / Constraint Solver &middot; Privacy-First</div>
+            <nav aria-label="Footer navigation" class="flex flex-wrap items-center justify-center gap-4 text-xs">
+                <a href="#puzzle-guides" class="hover:text-indigo-600 transition-colors">Guides &amp; FAQ</a>
+                <a href="/about.html" class="hover:text-indigo-600 transition-colors">About</a>
+                <a href="/privacy.html" class="hover:text-indigo-600 transition-colors">Privacy Policy</a>
+                <a href="/terms.html" class="hover:text-indigo-600 transition-colors">Terms of Service</a>
+                <a href="/contact.html" class="hover:text-indigo-600 transition-colors">Contact</a>
+            </nav>
         </div>
     </footer>
 

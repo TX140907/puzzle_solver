@@ -31,11 +31,17 @@ def export_puzzle_for_cpp(
     return content
 
 
+SOLVER_TIMEOUT_SECONDS = 4.0
+
+
 def solve_killer_sudoku_bitmask_py(
     given_grid: np.ndarray,
     cages: List[Dict[str, Any]],
+    timeout_sec: float = SOLVER_TIMEOUT_SECONDS,
 ) -> Optional[np.ndarray]:
     """Pure-Python Bitmask + MRV + Cage Subset Pruning solver equivalent to killer_sudoku_solver.cpp."""
+    t0 = time.perf_counter()
+    nodes = 0
     subsets_by_count_sum: List[List[List[int]]] = [[[] for _ in range(46)] for _ in range(10)]
     popcount = [0] * 512
     lowest_digit = [0] * 512
@@ -111,6 +117,10 @@ def solve_killer_sudoku_bitmask_py(
         return valid
 
     def backtrack(rem_empty: int) -> bool:
+        nonlocal nodes
+        nodes += 1
+        if (nodes & 2047) == 0 and (time.perf_counter() - t0) > timeout_sec:
+            raise TimeoutError("Bitmask+MRV solver timed out")
         if rem_empty == 0:
             return True
 
@@ -184,6 +194,7 @@ def solve_puzzle(
     given_grid: np.ndarray,
     cages: List[Dict[str, Any]],
     puzzle_txt_path: str,
+    timeout_sec: float = SOLVER_TIMEOUT_SECONDS,
 ) -> Tuple[Optional[np.ndarray], str, float]:
     """Solve Killer Sudoku or Classic Sudoku via compiled C++ binary, falling back to Python Bitmask+MRV."""
     export_puzzle_for_cpp(given_grid, cages, puzzle_txt_path)
@@ -207,7 +218,7 @@ def solve_puzzle(
                 [exe_path, puzzle_txt_path],
                 capture_output=True,
                 text=True,
-                timeout=5,
+                timeout=timeout_sec,
                 check=False,
             )
         except subprocess.TimeoutExpired:
@@ -223,6 +234,10 @@ def solve_puzzle(
         if "NO_SOLUTION" in out:
             return None, f"C++ ({exe_name})", elapsed_ms
 
-    solution = solve_killer_sudoku_bitmask_py(given_grid, cages)
+    try:
+        solution = solve_killer_sudoku_bitmask_py(given_grid, cages, timeout_sec=timeout_sec)
+    except TimeoutError:
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        return None, "Bitmask+MRV Solver [timeout]", elapsed_ms
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     return solution, "Bitmask+MRV Solver", elapsed_ms

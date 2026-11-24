@@ -41,6 +41,8 @@ MAX_IMAGE_HEIGHT = 8000
 MAX_IMAGE_PIXELS = 25_000_000
 ALLOWED_IMAGE_FORMATS = {"PNG", "JPEG", "WEBP", "BMP"}
 SOCKET_TIMEOUT_SECONDS = 15
+SOLVER_TIMEOUT_SECONDS = 4
+SOLVER_ERROR_MESSAGE = "An error occurred while solving the puzzle."
 
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
@@ -222,7 +224,7 @@ def solve_nonogram_puzzle(
         [NONOGRAM_SOLVER_EXE, tmp_txt_path],
         capture_output=True,
         text=True,
-        timeout=15,
+        timeout=SOLVER_TIMEOUT_SECONDS,
         check=False,
     )
     solve_ms = (time.perf_counter() - t0) * 1000.0
@@ -568,19 +570,36 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             self._send_json(403, {"success": False, "error": "Forbidden host."}, include_body=include_body)
             return
 
+        static_routes = {
+            "/": ("index.html", "text/html; charset=utf-8", True),
+            "/index.html": ("index.html", "text/html; charset=utf-8", True),
+            "/about": ("about.html", "text/html; charset=utf-8", True),
+            "/about.html": ("about.html", "text/html; charset=utf-8", True),
+            "/privacy": ("privacy.html", "text/html; charset=utf-8", True),
+            "/privacy.html": ("privacy.html", "text/html; charset=utf-8", True),
+            "/terms": ("terms.html", "text/html; charset=utf-8", True),
+            "/terms.html": ("terms.html", "text/html; charset=utf-8", True),
+            "/contact": ("contact.html", "text/html; charset=utf-8", True),
+            "/contact.html": ("contact.html", "text/html; charset=utf-8", True),
+            "/robots.txt": ("robots.txt", "text/plain; charset=utf-8", False),
+            "/sitemap.xml": ("sitemap.xml", "application/xml; charset=utf-8", False),
+            "/ads.txt": ("ads.txt", "text/plain; charset=utf-8", False),
+        }
+
         path = self.path.split("?")[0]
-        if path in ("/", "/index.html"):
-            index_path = os.path.join(WEB_DIR, "index.html")
-            if not os.path.exists(index_path):
+        if path in static_routes:
+            rel_name, content_type, is_html = static_routes[path]
+            file_path = os.path.join(WEB_DIR, rel_name)
+            if not os.path.exists(file_path):
                 self._send_json(404, {"success": False, "error": "Not found."}, include_body=include_body)
                 return
-            with open(index_path, "rb") as f:
+            with open(file_path, "rb") as f:
                 data = f.read()
             self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
-            self._send_security_headers(is_html=True)
+            self._send_security_headers(is_html=is_html)
             self.end_headers()
             if include_body:
                 self.wfile.write(data)
@@ -821,7 +840,10 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                     )
                     return
 
-                solution, engine_name, solve_ms = solve_puzzle(given_grid, [], tmp_txt_path)
+                solution, engine_name, solve_ms = solve_puzzle(given_grid, [], tmp_txt_path, timeout_sec=SOLVER_TIMEOUT_SECONDS)
+                if "[timeout]" in engine_name:
+                    self._send_json(500, {"success": False, "error": SOLVER_ERROR_MESSAGE})
+                    return
                 if solution is None:
                     if not uncertain_cells and scored_cells:
                         uncertain_cells = [[int(r), int(c)] for _, r, c in scored_cells[:2]]
@@ -965,7 +987,10 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                 )
                 return
 
-            solution, engine_name, solve_ms = solve_puzzle(given_grid, cages, tmp_txt_path)
+            solution, engine_name, solve_ms = solve_puzzle(given_grid, cages, tmp_txt_path, timeout_sec=SOLVER_TIMEOUT_SECONDS)
+            if "[timeout]" in engine_name:
+                self._send_json(500, {"success": False, "error": SOLVER_ERROR_MESSAGE})
+                return
 
             if solution is None:
                 bad_cage_heads = [
@@ -1113,7 +1138,10 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                 self._send_json(400, {"success": False, "error": err_msg})
                 return
 
-            solution, engine_name, solve_ms = solve_puzzle(given_grid, normalized_cages, tmp_txt_path)
+            solution, engine_name, solve_ms = solve_puzzle(given_grid, normalized_cages, tmp_txt_path, timeout_sec=SOLVER_TIMEOUT_SECONDS)
+            if "[timeout]" in engine_name:
+                self._send_json(500, {"success": False, "error": SOLVER_ERROR_MESSAGE})
+                return
             if solution is None:
                 self._send_json(
                     200,
@@ -1280,7 +1308,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
         except RequestError as req_err:
             self._send_json(req_err.status_code, {"success": False, "error": req_err.message})
         except subprocess.TimeoutExpired:
-            self._send_json(500, {"success": False, "error": "Nonogram solver timed out on this puzzle."})
+            self._send_json(500, {"success": False, "error": SOLVER_ERROR_MESSAGE})
         except Exception as exc:
             sys.stderr.write(f"[ERROR] _handle_nonogram_solve_image: {exc!r}\n")
             sys.stderr.flush()
@@ -1353,7 +1381,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
         except RequestError as req_err:
             self._send_json(req_err.status_code, {"success": False, "error": req_err.message})
         except subprocess.TimeoutExpired:
-            self._send_json(500, {"success": False, "error": "Nonogram solver timed out on this puzzle."})
+            self._send_json(500, {"success": False, "error": SOLVER_ERROR_MESSAGE})
         except Exception as exc:
             sys.stderr.write(f"[ERROR] _handle_nonogram_solve_manual: {exc!r}\n")
             sys.stderr.flush()

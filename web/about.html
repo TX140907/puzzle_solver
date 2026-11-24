@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="About PuzzleSolver: how our OCR vision pipeline, ONNX neural digit recognition, and exact C++ constraint solvers solve Killer Sudoku, Classic Sudoku, and Nonograms.">
+    <meta name="theme-color" content="#4f46e5">
+    <link rel="canonical" href="https://puzzlesolver.xyz/about.html">
+    <title>About — PuzzleSolver</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M7 7h7v7H7zM18 7h7v7h-7zM7 18h7v7H7zM18 18h7v7h-7z' fill='%23ffffff' opacity='.92'/%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+    <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-50">
+        <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+            <a href="/" class="flex items-center gap-2 shrink-0 hover:opacity-90 transition-opacity">
+                <svg class="w-7 h-7 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path>
+                </svg>
+                <span class="text-lg font-bold text-slate-800 tracking-tight">Puzzle<span class="text-indigo-600">Solver</span></span>
+            </a>
+            <nav aria-label="Site navigation" class="flex items-center gap-4 text-sm font-medium text-slate-600">
+                <a href="/" class="hover:text-indigo-600 transition-colors">Solver</a>
+                <a href="/about.html" class="text-indigo-600 font-semibold">About</a>
+                <a href="/contact.html" class="hover:text-indigo-600 transition-colors">Contact</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-8 sm:py-10 space-y-6">
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-4">
+            <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600">About the Project</p>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900">Built for Logic Puzzle Players Who Hate Re-Typing Grids</h1>
+            <p class="text-sm sm:text-base text-slate-600 leading-relaxed">
+                <strong>PuzzleSolver</strong> was created to bridge the gap between mobile puzzle apps and desktop analysis tools. Instead of spending minutes manually copying 81 cells, dashed Killer Sudoku cages, or 20&times;20 Nonogram clue headers, you can paste or upload a screenshot and jump straight into solving, playing, or learning the next logical step.
+            </p>
+            <div class="pt-2">
+                <a href="/" class="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors">
+                    Open PuzzleSolver App &rarr;
+                </a>
+            </div>
+        </section>
+
+        <section class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-2">
+                <div class="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-sm">01</div>
+                <h2 class="font-bold text-slate-800">Computer Vision &amp; OCR</h2>
+                <p class="text-sm text-slate-600 leading-relaxed">
+                    Detects grid borders, dashed cage boundaries, and top/left Nonogram clue panels using OpenCV layout segmentation paired with ONNX neural digit classifiers and template matching.
+                </p>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-2">
+                <div class="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-sm">02</div>
+                <h2 class="font-bold text-slate-800">Exact C++ Solvers</h2>
+                <p class="text-sm text-slate-600 leading-relaxed">
+                    Solves Classic Sudoku, Killer Sudoku (sum-cage combinations + MRV backtracking), and large Nonograms (line propagation + contradiction search) in milliseconds.
+                </p>
+            </div>
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-2">
+                <div class="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-sm">03</div>
+                <h2 class="font-bold text-slate-800">Hints &amp; Interactive Play</h2>
+                <p class="text-sm text-slate-600 leading-relaxed">
+                    Instead of spoiling the entire board, use Play Mode with pencil marks, step-by-step arithmetic Killer hints, or highlight uncertain yellow OCR clues before solving.
+                </p>
+            </div>
+        </section>
+
+        <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-3">
+            <h2 class="text-lg font-bold text-slate-800">Supported Puzzle Formats</h2>
+            <ul class="list-disc pl-5 space-y-1.5 text-sm sm:text-base text-slate-600">
+                <li><strong>Killer Sudoku (9&times;9):</strong> Recognizes dashed cages, small corner sum clues, and pre-filled givens; includes interactive cage drawing and step-by-step sum/tuple hints.</li>
+                <li><strong>Classic Sudoku (9&times;9):</strong> Supports phone screenshots, web puzzles, and crisp newspaper captures with instant logical/backtracking solve and Play Mode.</li>
+                <li><strong>Nonogram / Picross (5&times;5 up to 35&times;35):</strong> Automatically detects grid size and row/column clue sequences across light, dark, and stylized puzzle apps, flagging uncertain digits for one-click review.</li>
+            </ul>
+        </section>
+    </main>
+
+    <footer class="bg-white border-t border-slate-200 mt-auto">
+        <div class="max-w-5xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-500">
+            <div>&copy; 2026 <span class="font-semibold text-slate-700">PuzzleSolver</span></div>
+            <nav aria-label="Footer navigation" class="flex flex-wrap items-center justify-center gap-4 text-xs">
+                <a href="/" class="hover:text-indigo-600 transition-colors">Home</a>
+                <a href="/about.html" class="text-indigo-600 font-semibold">About</a>
+                <a href="/privacy.html" class="hover:text-indigo-600 transition-colors">Privacy Policy</a>
+                <a href="/terms.html" class="hover:text-indigo-600 transition-colors">Terms of Service</a>
+                <a href="/contact.html" class="hover:text-indigo-600 transition-colors">Contact</a>
+            </nav>
+        </div>
+    </footer>
+</body>
+</html>
