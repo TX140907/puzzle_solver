@@ -12,6 +12,55 @@
     <meta property="og:description" content="Instant OCR &amp; C++/constraint solver for Killer Sudoku, Classic Sudoku, and Nonogram puzzles from screenshots or manual entry.">
     <meta property="og:url" content="https://puzzlesolver.xyz/">
     <title>PuzzleSolver — Killer Sudoku, Classic Sudoku &amp; Nonogram AI Solver</title>
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebApplication",
+          "name": "PuzzleSolver",
+          "url": "https://puzzlesolver.xyz/",
+          "applicationCategory": "GameApplication",
+          "operatingSystem": "Web",
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+          },
+          "description": "Free online Killer Sudoku solver, Classic Sudoku solver, and Nonogram (Picross) solver with screenshot OCR, swipe-to-draw cages, and step-by-step hints."
+        },
+        {
+          "@type": "FAQPage",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "What screenshots work best for OCR?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Clean in-app screenshots or cropped board photos in PNG, JPG, or WEBP (up to 10 MB) give the highest accuracy when the entire grid and clues are visible."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "What Nonogram grid sizes are supported?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Both the OCR detector and exact C++ solver handle rectangular and square Nonogram grids from 5x5 up to 35x35, including multi-digit clues and zero-clue lines."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Are my uploaded puzzle screenshots saved?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "No. Uploaded images are processed transiently to extract clues and automatically deleted afterward."
+              }
+            }
+          ]
+        }
+      ]
+    }
+    </script>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M7 7h7v7H7zM18 7h7v7h-7zM7 18h7v7H7zM18 18h7v7h-7z' fill='%23ffffff' opacity='.92'/%3E%3C/svg%3E">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -698,37 +747,52 @@
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <article class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-2.5">
-                    <h3 class="text-base font-bold text-slate-900">Killer Sudoku Rules &amp; Tricks</h3>
-                    <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                        Every row, column, and 3&times;3 box must contain digits 1&ndash;9 without repeats, and digits inside each dashed cage must sum to its corner clue with no duplicates inside the cage.
-                    </p>
-                    <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm text-slate-600">
-                        <li><strong>Rule of 45:</strong> Each complete row, column, and 3&times;3 box sums to <strong>45</strong>. Compare cages spilling across a boundary to find exact &ldquo;innie&rdquo; or &ldquo;outie&rdquo; cell values.</li>
-                        <li><strong>Unique Sum Pairs:</strong> A 2-cell cage summing to <code class="px-1 bg-slate-100 rounded">3</code> is always <code class="px-1 bg-slate-100 rounded">{1,2}</code>; <code class="px-1 bg-slate-100 rounded">4</code> is <code class="px-1 bg-slate-100 rounded">{1,3}</code>; <code class="px-1 bg-slate-100 rounded">16</code> is <code class="px-1 bg-slate-100 rounded">{7,9}</code>; <code class="px-1 bg-slate-100 rounded">17</code> is <code class="px-1 bg-slate-100 rounded">{8,9}</code>.</li>
-                    </ul>
+                <article class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between gap-3">
+                    <div class="space-y-2.5">
+                        <h3 class="text-base font-bold text-slate-900">Killer Sudoku Rules &amp; Tricks</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            Every row, column, and 3&times;3 box must contain digits 1&ndash;9 without repeats, and digits inside each dashed cage must sum to its corner clue with no duplicates inside the cage.
+                        </p>
+                        <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm text-slate-600">
+                            <li><strong>Rule of 45:</strong> Each complete row, column, and 3&times;3 box sums to <strong>45</strong>. Compare cages spilling across a boundary to find exact &ldquo;innie&rdquo; or &ldquo;outie&rdquo; cell values.</li>
+                            <li><strong>Unique Sum Pairs:</strong> A 2-cell cage summing to <code class="px-1 bg-slate-100 rounded">3</code> is always <code class="px-1 bg-slate-100 rounded">{1,2}</code>; <code class="px-1 bg-slate-100 rounded">4</code> is <code class="px-1 bg-slate-100 rounded">{1,3}</code>; <code class="px-1 bg-slate-100 rounded">16</code> is <code class="px-1 bg-slate-100 rounded">{7,9}</code>; <code class="px-1 bg-slate-100 rounded">17</code> is <code class="px-1 bg-slate-100 rounded">{8,9}</code>.</li>
+                        </ul>
+                    </div>
+                    <a href="/killer-sudoku-solver" class="text-xs sm:text-sm font-semibold text-indigo-600 hover:text-indigo-800 hover:underline pt-1">
+                        Killer Sudoku Solver &amp; Cage Chart &rarr;
+                    </a>
                 </article>
 
-                <article class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-2.5">
-                    <h3 class="text-base font-bold text-slate-900">Classic Sudoku Techniques</h3>
-                    <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                        Classic Sudoku starts with pre-filled givens across a 9&times;9 grid. Systematic candidate elimination avoids guesswork on medium and hard boards.
-                    </p>
-                    <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm text-slate-600">
-                        <li><strong>Cross-Hatching &amp; Hidden Singles:</strong> Scan each 3&times;3 box for digits that only have one legal cell left in that unit.</li>
-                        <li><strong>Naked Pairs &amp; Pointing Pairs:</strong> If two cells in a box share the exact same two candidates, remove those digits from the rest of that unit.</li>
-                    </ul>
+                <article class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between gap-3">
+                    <div class="space-y-2.5">
+                        <h3 class="text-base font-bold text-slate-900">Classic Sudoku Techniques</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            Classic Sudoku starts with pre-filled givens across a 9&times;9 grid. Systematic candidate elimination avoids guesswork on medium and hard boards.
+                        </p>
+                        <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm text-slate-600">
+                            <li><strong>Cross-Hatching &amp; Hidden Singles:</strong> Scan each 3&times;3 box for digits that only have one legal cell left in that unit.</li>
+                            <li><strong>Naked Pairs &amp; Pointing Pairs:</strong> If two cells in a box share the exact same two candidates, remove those digits from the rest of that unit.</li>
+                        </ul>
+                    </div>
+                    <a href="/sudoku-solver" class="text-xs sm:text-sm font-semibold text-indigo-600 hover:text-indigo-800 hover:underline pt-1">
+                        Classic Sudoku Solver Guide &rarr;
+                    </a>
                 </article>
 
-                <article class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-2.5">
-                    <h3 class="text-base font-bold text-slate-900">Nonogram / Picross Logic</h3>
-                    <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                        Row and column numbers describe consecutive runs of filled squares in order, separated by at least one empty cell.
-                    </p>
-                    <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm text-slate-600">
-                        <li><strong>Line Overlap:</strong> Compare the leftmost and rightmost valid placements of a clue; any cell filled in both shifts is guaranteed filled.</li>
-                        <li><strong>Edge Clamping &amp; Crosses:</strong> Mark known empty squares early to split long lines into smaller independent segments.</li>
-                    </ul>
+                <article class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between gap-3">
+                    <div class="space-y-2.5">
+                        <h3 class="text-base font-bold text-slate-900">Nonogram / Picross Logic</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            Row and column numbers describe consecutive runs of filled squares in order, separated by at least one empty cell.
+                        </p>
+                        <ul class="list-disc pl-4 space-y-1 text-xs sm:text-sm text-slate-600">
+                            <li><strong>Line Overlap:</strong> Compare the leftmost and rightmost valid placements of a clue; any cell filled in both shifts is guaranteed filled.</li>
+                            <li><strong>Edge Clamping &amp; Crosses:</strong> Mark known empty squares early to split long lines into smaller independent segments.</li>
+                        </ul>
+                    </div>
+                    <a href="/nonogram-solver" class="text-xs sm:text-sm font-semibold text-indigo-600 hover:text-indigo-800 hover:underline pt-1">
+                        Nonogram &amp; Picross Solver Guide &rarr;
+                    </a>
                 </article>
             </div>
 
@@ -769,8 +833,10 @@
     <footer class="bg-white border-t border-slate-200 mt-auto">
         <div class="max-w-5xl mx-auto px-4 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-500">
             <div>&copy; 2026 <span class="font-semibold text-slate-700">PuzzleSolver</span> &middot; Killer Sudoku, Classic Sudoku &amp; Nonogram Solver</div>
-            <nav aria-label="Footer navigation" class="flex flex-wrap items-center justify-center gap-4 text-xs">
-                <a href="#puzzle-guides" class="hover:text-indigo-600 transition-colors">Guides &amp; FAQ</a>
+            <nav aria-label="Footer navigation" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs">
+                <a href="/killer-sudoku-solver" class="hover:text-indigo-600 transition-colors">Killer Sudoku Solver</a>
+                <a href="/sudoku-solver" class="hover:text-indigo-600 transition-colors">Sudoku Solver</a>
+                <a href="/nonogram-solver" class="hover:text-indigo-600 transition-colors">Nonogram Solver</a>
                 <a href="/about" class="hover:text-indigo-600 transition-colors">About</a>
                 <a href="/privacy" class="hover:text-indigo-600 transition-colors">Privacy Policy</a>
                 <a href="/terms" class="hover:text-indigo-600 transition-colors">Terms of Service</a>
@@ -5750,6 +5816,10 @@
 
         // Khởi chạy ban đầu
         loadDraftFromStorage();
+        const urlMode = (new URLSearchParams(window.location.search).get('mode') || '').toLowerCase();
+        if (urlMode === 'killer' || urlMode === 'classic' || urlMode === 'nonogram') {
+            state.gameMode = urlMode;
+        }
         initBoardDOM();
         renderAll();
         buildNonogramBoardDOM();
