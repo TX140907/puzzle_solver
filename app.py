@@ -1,5 +1,6 @@
 import base64
 import binascii
+import ipaddress
 import json
 import os
 import re
@@ -64,6 +65,8 @@ RATE_LIMIT_LOCK = threading.Lock()
 RATE_LIMIT_HISTORY: Dict[str, List[float]] = {}
 RATE_LIMIT_WINDOW_SEC = 60.0
 RATE_LIMIT_MAX_POSTS = 45
+RATE_LIMIT_MAX_TRACKED_IPS = 4096
+_LAST_RATE_SWEEP_TIME = 0.0
 _LAST_CLEANUP_TIME = 0.0
 _CLEANUP_LOCK = threading.Lock()
 
@@ -94,10 +97,24 @@ def cleanup_stale_debug_files(max_age_sec: float = 600.0) -> None:
 
 
 def check_rate_limit(client_ip: str) -> bool:
-    """Sliding-window POST request limiter per client IP."""
+    """Sliding-window POST request limiter per client IP with bounded stale-entry eviction."""
+    global _LAST_RATE_SWEEP_TIME
     now = time.time()
     cutoff = now - RATE_LIMIT_WINDOW_SEC
     with RATE_LIMIT_LOCK:
+        if (now - _LAST_RATE_SWEEP_TIME >= RATE_LIMIT_WINDOW_SEC) or len(RATE_LIMIT_HISTORY) > RATE_LIMIT_MAX_TRACKED_IPS:
+            _LAST_RATE_SWEEP_TIME = now
+            stale_ips = [
+                ip for ip, timestamps in RATE_LIMIT_HISTORY.items()
+                if not timestamps or timestamps[-1] < cutoff
+            ]
+            for ip in stale_ips:
+                del RATE_LIMIT_HISTORY[ip]
+            if len(RATE_LIMIT_HISTORY) > RATE_LIMIT_MAX_TRACKED_IPS:
+                overflow = len(RATE_LIMIT_HISTORY) - RATE_LIMIT_MAX_TRACKED_IPS
+                for ip in list(RATE_LIMIT_HISTORY.keys())[:overflow]:
+                    del RATE_LIMIT_HISTORY[ip]
+
         hist = [ts for ts in RATE_LIMIT_HISTORY.get(client_ip, []) if ts >= cutoff]
         if len(hist) >= RATE_LIMIT_MAX_POSTS:
             RATE_LIMIT_HISTORY[client_ip] = hist
@@ -469,16 +486,24 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
         if include_body:
             self.wfile.write(body)
 
+    @staticmethod
+    def _is_private_or_loopback(ip: str) -> bool:
+        try:
+            addr = ipaddress.ip_address(ip)
+            return addr.is_private or addr.is_loopback or addr.is_link_local
+        except ValueError:
+            return ip in ("127.0.0.1", "::1") or ip.startswith(("10.", "192.168."))
+
     def _get_client_ip(self) -> str:
         peer_ip = self.client_address[0]
         xff = (self.headers.get("X-Forwarded-For") or "").strip()
-        if xff and (
-            peer_ip in ("127.0.0.1", "::1")
-            or peer_ip.startswith(("10.", "192.168.", "172."))
-        ):
-            first_ip = xff.split(",")[0].strip()
-            if first_ip:
-                return first_ip
+        if xff and self._is_private_or_loopback(peer_ip):
+            parts = [p.strip() for p in xff.split(",") if p.strip()]
+            for candidate in reversed(parts):
+                if not self._is_private_or_loopback(candidate):
+                    return candidate
+            if parts:
+                return parts[-1]
         return peer_ip
 
     def _validate_host_header(self) -> bool:
