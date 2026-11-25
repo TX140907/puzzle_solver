@@ -21,7 +21,11 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
-from vision.sudoku_board import extract_killer_sudoku_board
+from vision.sudoku_board import (
+    extract_killer_sudoku_board,
+    split_cells,
+    _rectify_warped_grid,
+)
 from vision.cage_detector import detect_cages
 from ocr.sudoku_ocr import KillerSudokuOCR
 from ocr.layout_detector import get_layout_detector
@@ -69,6 +73,55 @@ RATE_LIMIT_MAX_TRACKED_IPS = 4096
 _LAST_RATE_SWEEP_TIME = 0.0
 _LAST_CLEANUP_TIME = 0.0
 _CLEANUP_LOCK = threading.Lock()
+
+
+def detect_killer_cages_and_ocr(
+    board_color: np.ndarray,
+    cells_9x9: List[List[np.ndarray]],
+) -> Tuple[np.ndarray, List[List[np.ndarray]], List[Dict[str, Any]], int, np.ndarray, List[Dict[str, Any]], int]:
+    """Run Killer cage detection + OCR, using grid rectification as fallback for warped paper photos."""
+    _, cages = detect_cages(board_color)
+    max_cage_size = max((len(c["cells"]) for c in cages), default=0)
+    used_rectified = False
+
+    if len(cages) < 9 or max_cage_size > 9:
+        rect_board = _rectify_warped_grid(board_color)
+        if rect_board is not board_color:
+            _, rect_cages = detect_cages(rect_board)
+            rect_max_size = max((len(c["cells"]) for c in rect_cages), default=0)
+            if len(rect_cages) >= 9 and rect_max_size <= 9:
+                board_color = rect_board
+                cells_9x9 = split_cells(rect_board, grid_size=9)
+                cages = rect_cages
+                max_cage_size = rect_max_size
+                used_rectified = True
+
+    if len(cages) < 9 or max_cage_size > 9:
+        return board_color, cells_9x9, cages, 0, np.zeros((9, 9), dtype=int), [], max_cage_size
+
+    with OCR_LOCK:
+        cages, total_cage_sum = OCR_ENGINE.read_all_cage_sums(cells_9x9, cages)
+        if total_cage_sum != 405 and not used_rectified:
+            rect_board = _rectify_warped_grid(board_color)
+            if rect_board is not board_color:
+                _, rect_cages = detect_cages(rect_board)
+                rect_max_size = max((len(c["cells"]) for c in rect_cages), default=0)
+                if len(rect_cages) >= 9 and rect_max_size <= 9:
+                    rect_cells = split_cells(rect_board, grid_size=9)
+                    rect_cages, rect_sum = OCR_ENGINE.read_all_cage_sums(rect_cells, rect_cages)
+                    if (abs(rect_sum - 405), -len(rect_cages)) < (abs(total_cage_sum - 405), -len(cages)):
+                        board_color = rect_board
+                        cells_9x9 = rect_cells
+                        cages = rect_cages
+                        total_cage_sum = rect_sum
+                        max_cage_size = rect_max_size
+
+        cage_heads = {(int(c["head"][0]), int(c["head"][1])) for c in cages}
+        given_grid, uncertain_cells, _ = OCR_ENGINE.read_given_digits_with_uncertainty(
+            cells_9x9, cage_heads=cage_heads
+        )
+
+    return board_color, cells_9x9, cages, total_cage_sum, given_grid, uncertain_cells, max_cage_size
 
 
 def cleanup_stale_debug_files(max_age_sec: float = 600.0) -> None:
@@ -347,6 +400,48 @@ def validate_manual_puzzle(
                 return f"Sum of given digits ({given_sum}) exceeds the cage sum ({cage_sum})."
 
     return None
+
+
+def find_unreasonable_cage_heads(
+    given_grid: np.ndarray, cages: List[Dict[str, Any]]
+) -> List[List[int]]:
+    """Return sorted unique [r, c] head coordinates for cages with missing, out-of-range, or impossible sums."""
+    unreasonable: set = set()
+    for cage in cages:
+        cells = cage.get("cells") or []
+        if not cells:
+            continue
+        head = cage.get("head") or sorted(cells, key=lambda rc: (int(rc[0]), int(rc[1])))[0]
+        hr, hc = int(head[0]), int(head[1])
+        n = len(cells)
+        s_val = int(cage.get("sum") or 0)
+        if n < 1 or n > 9 or not (1 <= s_val <= 45):
+            unreasonable.add((hr, hc))
+            continue
+        min_possible = n * (n + 1) // 2
+        max_possible = n * (19 - n) // 2
+        if s_val < min_possible or s_val > max_possible:
+            unreasonable.add((hr, hc))
+            continue
+        filled = [
+            int(given_grid[int(r), int(col)])
+            for r, col in cells
+            if int(given_grid[int(r), int(col)]) > 0
+        ]
+        if len(set(filled)) != len(filled):
+            unreasonable.add((hr, hc))
+            continue
+        filled_sum = sum(filled)
+        if filled_sum > s_val or (len(filled) == n and filled_sum != s_val):
+            unreasonable.add((hr, hc))
+            continue
+        rem = n - len(filled)
+        if rem > 0 and filled:
+            used_set = set(filled)
+            avail = [d for d in range(1, 10) if d not in used_set]
+            if len(avail) < rem or s_val < filled_sum + sum(avail[:rem]) or s_val > filled_sum + sum(avail[-rem:]):
+                unreasonable.add((hr, hc))
+    return [[int(r), int(c)] for r, c in sorted(unreasonable)]
 
 
 def find_conflicting_cells(
@@ -914,8 +1009,9 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                 )
                 return
 
-            _, cages = detect_cages(board_color)
-            max_cage_size = max((len(c["cells"]) for c in cages), default=0)
+            board_color, cells_9x9, cages, total_cage_sum, given_grid, uncertain_cells, max_cage_size = (
+                detect_killer_cages_and_ocr(board_color, cells_9x9)
+            )
             if len(cages) < 9 or max_cage_size > 9:
                 with OCR_LOCK:
                     given_grid_chk = OCR_ENGINE.read_given_digits(cells_9x9)
@@ -957,10 +1053,6 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                 )
                 return
 
-            with OCR_LOCK:
-                cages, total_cage_sum = OCR_ENGINE.read_all_cage_sums(cells_9x9, cages)
-                given_grid, uncertain_cells, _ = OCR_ENGINE.read_given_digits_with_uncertainty(cells_9x9)
-
             invalid_sum_cages = sum(1 for c in cages if not (1 <= int(c.get("sum") or 0) <= 45))
             if invalid_sum_cages > 3 or total_cage_sum < 200:
                 payload_err: Dict[str, Any] = {
@@ -987,15 +1079,16 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             ]
 
             if extract_only:
-                bad_cage_heads = [
-                    [int(c["head"][0]), int(c["head"][1])]
-                    for c in cages
-                    if not (1 <= int(c.get("sum") or 0) <= 45)
-                ]
+                bad_cage_heads = find_unreasonable_cage_heads(given_grid, cages)
                 conflicting_cells = find_conflicting_cells(given_grid, cages)
                 merged_uncertain = _merge_coords(uncertain_cells, bad_cage_heads, conflicting_cells)
                 warn_msg = None
-                if total_cage_sum != 405:
+                if bad_cage_heads:
+                    warn_msg = (
+                        f"Detected {len(bad_cage_heads)} cage(s) with missing or unreasonable sums "
+                        "(highlighted in yellow). Please verify and edit them before solving."
+                    )
+                elif total_cage_sum != 405:
                     warn_msg = (
                         f"Detected {len(cages)} cages, total sum was {total_cage_sum}/405 "
                         f"(off by {total_cage_sum - 405:+d}). Inspect or edit cage sums before solving."
@@ -1010,6 +1103,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                         "mode": "killer",
                         "given_grid": given_grid.astype(int).tolist(),
                         "uncertain_cells": merged_uncertain,
+                        "unreasonable_cage_heads": bad_cage_heads,
                         "solution_grid": None,
                         "cages": cages_payload,
                         "total_cage_sum": int(total_cage_sum),
@@ -1024,14 +1118,15 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                 return
 
             if solution is None:
-                bad_cage_heads = [
-                    [int(c["head"][0]), int(c["head"][1])]
-                    for c in cages
-                    if not (1 <= int(c.get("sum") or 0) <= 45)
-                ]
+                bad_cage_heads = find_unreasonable_cage_heads(given_grid, cages)
                 conflicting_cells = find_conflicting_cells(given_grid, cages)
                 uncertain_cells = _merge_coords(uncertain_cells, bad_cage_heads, conflicting_cells)
-                if total_cage_sum != 405:
+                if bad_cage_heads:
+                    err_msg = (
+                        f"Detected {len(cages)} cages ({total_cage_sum}/405), with {len(bad_cage_heads)} cage(s) "
+                        "having missing or impossible corner sums highlighted in yellow. Please fix them manually."
+                    )
+                elif total_cage_sum != 405:
                     err_msg = (
                         f"Detected {len(cages)} cages, but the sum of clues was {total_cage_sum}/405 "
                         f"(off by {total_cage_sum - 405:+d} due to blur or glare). "
@@ -1050,6 +1145,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                         "error": err_msg,
                         "given_grid": given_grid.astype(int).tolist(),
                         "uncertain_cells": uncertain_cells,
+                        "unreasonable_cage_heads": bad_cage_heads,
                         "solution_grid": None,
                         "cages": cages_payload,
                         "total_cage_sum": int(total_cage_sum),

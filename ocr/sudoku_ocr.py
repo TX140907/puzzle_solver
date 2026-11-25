@@ -3,7 +3,7 @@ import sys
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from typing import List, Dict, Tuple, Any, Optional
+from typing import List, Dict, Tuple, Any, Optional, Iterable, Set
 
 PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PACKAGE_DIR not in sys.path:
@@ -13,6 +13,7 @@ from ocr.features import (
     TrainedDigitClassifier,
     build_digit_template_bank,
     extract_cell_digit_crop,
+    extract_digit_features,
 )
 
 
@@ -28,6 +29,15 @@ class KillerSudokuOCR:
         self.neural_clf: Optional[TrainedDigitClassifier] = (
             TrainedDigitClassifier() if use_neural_model else None
         )
+        self.hw_clfs: List[Tuple[float, TrainedDigitClassifier]] = []
+        if use_neural_model:
+            models_dir = os.path.join(PACKAGE_DIR, "models")
+            for weight, fname in ((0.25, "digit_ocr_hw1.npz"), (0.30, "digit_ocr_hw2.npz")):
+                mpath = os.path.join(models_dir, fname)
+                if os.path.exists(mpath):
+                    clf = TrainedDigitClassifier(model_path=mpath)
+                    if clf.reload_if_needed():
+                        self.hw_clfs.append((weight, clf))
 
     def _build_template_bank(self) -> None:
         self.templates = build_digit_template_bank()
@@ -42,15 +52,27 @@ class KillerSudokuOCR:
         crop = crop_bin[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
         h, w = crop.shape
 
-        # Chữ số '1' không chân rất hẹp
-        if w / float(h) < 0.42:
+        has_neural = use_neural and self.neural_clf is not None and self.neural_clf.reload_if_needed()
+
+        # Chữ số '1' dạng nét dọc cực mảnh (vạch thẳng đứng, không thể là 3/6/8/9 viết tay)
+        if w / float(h) < 0.24:
             return 1, 0.94, 0.35
 
-        # Chữ số '1' có gạch chân ngang (serif): phần thân giữa (28%..78% chiều cao) chỉ là 1 cột dọc hẹp
-        mid = crop[int(h * 0.28) : int(h * 0.78), :]
-        _, m_xs = np.where(mid > 0)
-        if len(m_xs) > 0 and (np.ptp(m_xs) + 1) / float(h) < 0.25:
-            return 1, 0.94, 0.35
+        # Chữ số '1' viết tay/serif có nét mũ trên hoặc gạch chân nhưng phần thân giữa (38%..82% chiều cao) chỉ là 1 cột dọc rất hẹp
+        if w / float(h) < 0.40:
+            mid = crop[int(h * 0.38) : int(h * 0.82), :]
+            _, m_xs = np.where(mid > 0)
+            if len(m_xs) > 0 and (np.ptp(m_xs) + 1) / float(h) < 0.16:
+                return 1, 0.94, 0.35
+
+        # Khi không dùng model neural (ví dụ fallback template cho tổng lồng), giữ heuristic nhận '1' hẹp / có chân
+        if not has_neural:
+            if w / float(h) < 0.42:
+                return 1, 0.94, 0.35
+            mid = crop[int(h * 0.28) : int(h * 0.78), :]
+            _, m_xs = np.where(mid > 0)
+            if len(m_xs) > 0 and (np.ptp(m_xs) + 1) / float(h) < 0.25:
+                return 1, 0.94, 0.35
 
         # Serif '7' (nhánh ngang trên đầy, chân dưới hẹp lệch tâm, góc giữa-trái trống) khi chưa nạp model neural
         if not allow_zero and h >= 22 and w / float(h) >= 0.48:
@@ -85,7 +107,24 @@ class KillerSudokuOCR:
 
         best_tmpl_score = max(digit_scores.values())
         if self.neural_clf is not None and (use_neural or best_tmpl_score < 0.72):
-            proba_map = self.neural_clf.predict_proba(crop, allow_zero=allow_zero)
+            if self.neural_clf.reload_if_needed():
+                feat = extract_digit_features(crop)
+                probs = self.neural_clf.predict_proba_from_features(feat, allow_zero=allow_zero)
+                proba_map: Optional[Dict[int, float]] = {d: float(probs[d]) for d in digits}
+                if self.hw_clfs:
+                    active_hw = [(w, c) for w, c in self.hw_clfs if c.reload_if_needed()]
+                    if active_hw:
+                        hw_w_sum = sum(w for w, _ in active_hw)
+                        base_w = max(0.0, 1.0 - hw_w_sum)
+                        total_w = base_w + hw_w_sum
+                        blended = {d: (base_w / total_w) * proba_map[d] for d in digits}
+                        for w, hw_clf in active_hw:
+                            hw_probs = hw_clf.predict_proba_from_features(feat, allow_zero=allow_zero)
+                            for d in digits:
+                                blended[d] += (w / total_w) * float(hw_probs[d])
+                        proba_map = blended
+            else:
+                proba_map = None
             if proba_map is not None:
                 w_ml = 0.70 if not allow_zero else 0.45
                 for d in digits:
@@ -99,11 +138,25 @@ class KillerSudokuOCR:
     def classify_digit(self, crop_bin: np.ndarray, allow_zero: bool = True, use_neural: bool = True) -> int:
         return self.classify_digit_with_info(crop_bin, allow_zero=allow_zero, use_neural=use_neural)[0]
 
-    def _read_single_cage_sum(self, cell_gray: np.ndarray, thr_ratio: float = 0.62) -> int:
+    def _read_single_cage_sum(
+        self, cell_gray: np.ndarray, thr_ratio: float = 0.62, cage_size: int = 0, use_neural: bool = False
+    ) -> int:
         """
         Cắt vùng góc trên-trái của ô đầu lồng (head cell 100x100 px) để đọc số tổng (Sum clue).
+        Hỗ trợ cả Dark Mode, lọc nhiễu ghi chú/chữ viết tay lớn chạm góc và ràng buộc biên tổng theo số ô của lồng.
         """
-        roi = cell_gray[2:34, 2:46].copy()
+        work_cell = cell_gray
+        if work_cell.size > 0:
+            inner = work_cell[6:-6, 6:-6] if min(work_cell.shape[:2]) >= 20 else work_cell
+            bg_med = float(np.median(inner))
+            tl_probe = work_cell[2:34, 2:46]
+            if tl_probe.size > 0 and bg_med < 155.0:
+                bright_c = float(np.percentile(tl_probe, 98.5) - bg_med)
+                dark_c = float(bg_med - np.percentile(tl_probe, 1.5))
+                if bright_c > 28.0 and dark_c < 25.0 and bright_c > dark_c * 1.5:
+                    work_cell = 255 - work_cell
+
+        roi = work_cell[2:34, 2:46].copy()
         p_min, p_max = np.percentile(roi, 2), np.percentile(roi, 90)
         if p_max - p_min < 25:
             return 0
@@ -111,45 +164,88 @@ class KillerSudokuOCR:
         thr_val = p_min + thr_ratio * (p_max - p_min)
         th = (roi < thr_val).astype(np.uint8) * 255
 
-        # Loại bỏ các vạch viền hoặc nét đứt sát mép trên (rr=0..4) và mép trái (cc=0..4)
-        for rr in range(5):
-            if np.mean(th[rr, :] > 0) > 0.50:
+        # Loại bỏ các vạch viền hoặc nét đứt sát mép trên (kể cả khi viền ngoài bị dịch xuống rr=0..12) và mép trái
+        th_h, th_w = th.shape[:2]
+        for rr in range(min(13, th_h)):
+            r_dens = float(np.mean(th[rr, :] > 0))
+            if r_dens > 0.78 or (
+                rr < 3 and r_dens > 0.50 and rr + 3 < th_h and float(np.mean(th[rr + 3, :] > 0)) < 0.25
+            ):
                 th[rr, :] = 0
-        for cc in range(5):
-            # Chỉ xóa cột cc nếu cách nó 3 px về bên phải là khoảng trắng (tức cc là nét viền dọc, không phải thân chữ số)
-            if np.mean(th[:, cc] > 0) > 0.50 and np.mean(th[:, cc + 3] > 0) < 0.25:
+        for cc in range(min(10, th_w)):
+            c_dens = float(np.mean(th[:, cc] > 0))
+            if c_dens > 0.78 or (
+                cc < 5 and c_dens > 0.50 and cc + 3 < th_w and float(np.mean(th[:, cc + 3] > 0)) < 0.25
+            ):
                 th[:, cc] = 0
 
         cnts, _ = cv2.findContours(th, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        boxes = sorted(
-            [
-                cv2.boundingRect(k)
-                for k in cnts
-                if 11 <= cv2.boundingRect(k)[3] <= 24
-                and cv2.boundingRect(k)[2] >= 2
-                and cv2.boundingRect(k)[1] <= 14
-            ],
-            key=lambda b: b[0],
-        )
+        raw_boxes = []
+        for k in cnts:
+            bx, by, bw, bh = cv2.boundingRect(k)
+            if 10 <= bh <= 24 and bw >= 2 and by <= 18:
+                bpx = int(np.sum(th[by : by + bh, bx : bx + bw] > 0))
+                if bpx >= 12:
+                    raw_boxes.append((bx, by, bw, bh, bpx))
+
+        # Loại mảnh nét đứt dọc/ngang nhỏ nằm ngay dưới hoặc chồng lên vùng x của chữ số chính to hơn
+        kept_boxes = []
+        for bx, by, bw, bh, bpx in raw_boxes:
+            subsumed_tick = False
+            for ox, oy, ow, oh, opx in raw_boxes:
+                if (bx, by, bw, bh) == (ox, oy, ow, oh):
+                    continue
+                x_ov = min(bx + bw, ox + ow) - max(bx, ox)
+                if bw <= 4 and x_ov >= max(1, bw * 0.5) and opx >= bpx * 2.5 and by >= oy + oh // 3:
+                    subsumed_tick = True
+                    break
+            if not subsumed_tick:
+                kept_boxes.append((bx, by, bw, bh))
+
+        boxes = sorted(kept_boxes, key=lambda b: b[0])
+        if not boxes:
+            return 0
+
+        # Chọn 1 hoặc cặp 2 chữ số nằm cùng hàng/cỡ ở góc trên-trái; bỏ qua mảnh vạch thừa đứng lẻ trước cặp chính
+        def _is_digit_pair(b0, b1) -> bool:
+            x0, y0, w0, h0 = b0
+            x1, y1, w1, h1 = b1
+            same_baseline = abs(y1 - y0) <= 5 and abs((y1 + h1) - (y0 + h0)) <= 6
+            same_size = 0.68 <= (h1 / float(max(1, h0))) <= 1.45
+            close_pair = (x1 - (x0 + w0)) <= 10
+            return close_pair and same_baseline and same_size
+
+        filtered_boxes = [boxes[0]]
+        if len(boxes) >= 2:
+            if _is_digit_pair(boxes[0], boxes[1]):
+                filtered_boxes = [boxes[0], boxes[1]]
+            elif len(boxes) >= 3 and boxes[0][2] <= 4 and _is_digit_pair(boxes[1], boxes[2]):
+                filtered_boxes = [boxes[1], boxes[2]]
 
         digit_crops: List[np.ndarray] = []
-        for x, y, w, h in boxes:
+        for x, y, w, h in filtered_boxes:
             sub = th[y : y + h, x : x + w]
             # Nếu bounding box quá rộng (2 chữ số dính nhau), tách đôi tại điểm thung lũng theo cột
-            if w / float(h) > 0.85 and w >= 15:
+            if w / float(h) > 0.85 and w >= 9:
                 col_sum = np.sum(sub > 0, axis=0)
-                s_min = max(4, int(w * 0.30))
-                s_max = min(w - 4, int(w * 0.65))
-                split_x = s_min + int(np.argmin(col_sum[s_min:s_max]))
-                digit_crops.append(sub[:, :split_x])
-                digit_crops.append(sub[:, split_x:])
-            else:
-                digit_crops.append(sub)
+                s_min = max(3, int(w * 0.28))
+                s_max = min(w - 3, int(w * 0.68))
+                if s_max > s_min:
+                    split_x = s_min + int(np.argmin(col_sum[s_min:s_max]))
+                    if int(col_sum[split_x]) <= max(2, int(round(h * 0.20))):
+                        digit_crops.append(sub[:, :split_x])
+                        digit_crops.append(sub[:, split_x:])
+                        continue
+            digit_crops.append(sub)
+
+        digits_read: List[int] = []
+        for i_d, dc in enumerate(digit_crops[:2]):
+            # Crisp corner cage sums rely on multi-font template matching first (falls back to ML if score < 0.72 or on retry)
+            d = self.classify_digit(dc, allow_zero=(i_d > 0), use_neural=use_neural)
+            digits_read.append(d)
 
         val = 0
-        for i_d, dc in enumerate(digit_crops[:2]):
-            # Crisp corner cage sums rely on multi-font template matching first (falls back to ML if score < 0.72)
-            d = self.classify_digit(dc, allow_zero=(i_d > 0), use_neural=False)
+        for d in digits_read:
             val = val * 10 + d
         return val
 
@@ -157,18 +253,30 @@ class KillerSudokuOCR:
         """
         Đọc số tổng cho toàn bộ các lồng.
         Sử dụng quy tắc bất biến của Killer Sudoku: Tổng tất cả các lồng trên bảng 9x9 = 405.
-        Tự động thử các ngưỡng nhị phân hóa gần nhau để chọn kết quả đạt chính xác tổng = 405.
+        Tự động thử các ngưỡng nhị phân hóa gần nhau (và chế độ neural nếu template chưa đạt 405) để chọn kết quả đạt chính xác tổng = 405.
         """
         best_sums: List[int] = []
         best_diff = 10**9
 
-        for ratio in [0.62, 0.58, 0.65, 0.54]:
+        attempts = [
+            (False, 0.62),
+            (False, 0.58),
+            (False, 0.65),
+            (False, 0.54),
+            (True, 0.62),
+            (True, 0.58),
+            (True, 0.65),
+            (True, 0.54),
+        ]
+        for use_ml, ratio in attempts:
             current_sums = []
             for cage in cages:
                 r, c = cage["head"]
                 cell_img = cells_9x9[r, c]
                 cell_gray = cv2.cvtColor(cell_img, cv2.COLOR_BGR2GRAY) if len(cell_img.shape) == 3 else cell_img
-                s_val = self._read_single_cage_sum(cell_gray, thr_ratio=ratio)
+                s_val = self._read_single_cage_sum(
+                    cell_gray, thr_ratio=ratio, cage_size=len(cage.get("cells", [])), use_neural=use_ml
+                )
                 current_sums.append(s_val)
 
             total = sum(current_sums)
@@ -185,12 +293,15 @@ class KillerSudokuOCR:
         return cages, sum(best_sums)
 
     def read_given_digits_with_uncertainty(
-        self, cells_9x9: np.ndarray
+        self,
+        cells_9x9: np.ndarray,
+        cage_heads: Optional[Iterable[Tuple[int, int]]] = None,
     ) -> Tuple[np.ndarray, List[List[int]], List[Tuple[float, int, int]]]:
         """
         Đọc các chữ số điền sẵn (Given digits) kèm danh sách các ô có độ tin cậy OCR thấp.
         Trả về (grid, uncertain_cells [[r, c], ...], scored_cells [(margin, r, c), ...]).
         """
+        head_set: Set[Tuple[int, int]] = {(int(hr), int(hc)) for hr, hc in cage_heads} if cage_heads else set()
         grid = np.zeros((9, 9), dtype=np.int32)
         uncertain_cells: List[List[int]] = []
         scored_cells: List[Tuple[float, int, int]] = []
@@ -198,7 +309,7 @@ class KillerSudokuOCR:
             for c in range(9):
                 cell_img = cells_9x9[r, c]
                 cell_gray = cv2.cvtColor(cell_img, cv2.COLOR_BGR2GRAY) if len(cell_img.shape) == 3 else cell_img
-                crop = extract_cell_digit_crop(cell_gray)
+                crop = extract_cell_digit_crop(cell_gray, has_cage_sum=((r, c) in head_set))
                 if crop is not None:
                     d, score, margin = self.classify_digit_with_info(crop, allow_zero=False, use_neural=True)
                     grid[r, c] = d
@@ -207,10 +318,14 @@ class KillerSudokuOCR:
                         uncertain_cells.append([int(r), int(c)])
         return grid, uncertain_cells, sorted(scored_cells, key=lambda x: x[0])
 
-    def read_given_digits(self, cells_9x9: np.ndarray) -> np.ndarray:
+    def read_given_digits(
+        self,
+        cells_9x9: np.ndarray,
+        cage_heads: Optional[Iterable[Tuple[int, int]]] = None,
+    ) -> np.ndarray:
         """
         Đọc các chữ số lớn đã điền sẵn (Given digits) ở vùng tâm của 81 ô.
         Hỗ trợ cả ảnh màn hình sắc nét lẫn ảnh chụp giấy/sách báo mờ hoặc chiếu sáng không đều.
         Trả về ma trận (9, 9) chứa các số 0..9 (0 là ô trống).
         """
-        return self.read_given_digits_with_uncertainty(cells_9x9)[0]
+        return self.read_given_digits_with_uncertainty(cells_9x9, cage_heads=cage_heads)[0]

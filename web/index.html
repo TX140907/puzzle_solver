@@ -1421,6 +1421,63 @@
             return cells.slice().sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]))[0];
         }
 
+        function getCageSumRange(cellCount) {
+            if (!cellCount || cellCount < 1 || cellCount > 9) return null;
+            return {
+                min: (cellCount * (cellCount + 1)) / 2,
+                max: (cellCount * (19 - cellCount)) / 2,
+            };
+        }
+
+        function isCageSumUnreasonable(cage) {
+            if (!cage || !cage.cells || cage.cells.length === 0) return false;
+            const n = cage.cells.length;
+            const head = getCageHead(cage.cells);
+            const headKey = head ? `${head[0]},${head[1]}` : '';
+            const hasSum = cage.sum !== null && cage.sum !== undefined && cage.sum > 0;
+            if (!hasSum) {
+                return (!cage.isDrawing && state.uncertainCells.has(headKey)) || n > 9;
+            }
+            const range = getCageSumRange(n);
+            const s = Number(cage.sum);
+            if (!range || !Number.isInteger(s) || s < 1 || s > 45 || s < range.min || s > range.max) {
+                return true;
+            }
+            const filled = [];
+            const seen = new Set();
+            let filledSum = 0;
+            for (const [r, c] of cage.cells) {
+                const v = state.givenGrid[r][c] || (state.isPlayMode ? state.playerGrid[r][c] : 0);
+                if (v > 0) {
+                    if (seen.has(v)) return true;
+                    seen.add(v);
+                    filled.push(v);
+                    filledSum += v;
+                }
+            }
+            if (filledSum > s || (filled.length === n && filledSum !== s)) {
+                return true;
+            }
+            const rem = n - filled.length;
+            if (rem > 0 && filled.length > 0) {
+                const avail = [];
+                for (let d = 1; d <= 9; d++) {
+                    if (!seen.has(d)) avail.push(d);
+                }
+                if (avail.length < rem) return true;
+                let minRem = 0;
+                let maxRem = 0;
+                for (let i = 0; i < rem; i++) {
+                    minRem += avail[i];
+                    maxRem += avail[avail.length - 1 - i];
+                }
+                if (s < filledSum + minRem || s > filledSum + maxRem) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
         function showBanner(type, message) {
             const styles = {
                 info: 'banner-info',
@@ -2105,7 +2162,8 @@
                     const [hr, hc] = head;
                     const hasSum = cage.sum !== null && cage.sum !== undefined && cage.sum > 0;
                     const labelStr = hasSum ? String(cage.sum) : '?';
-                    const cutWidth = labelStr.length >= 2 ? 33 : 21;
+                    const cutWidth = labelStr.length >= 2 ? 34 : 22;
+                    const isUnreasonableSum = !cage.isDrawing && isCageSumUnreasonable(cage);
 
                     // Khoét trống đường nét đứt ở góc trên-trái ô head
                     const hole = document.createElementNS(svgNS, 'rect');
@@ -2117,15 +2175,30 @@
                     hole.setAttribute('fill', 'black');
                     mask.appendChild(hole);
 
+                    if (isUnreasonableSum) {
+                        const warnRect = document.createElementNS(svgNS, 'rect');
+                        warnRect.setAttribute('x', String(hc * S + 2));
+                        warnRect.setAttribute('y', String(hr * S + 2));
+                        warnRect.setAttribute('width', String(cutWidth));
+                        warnRect.setAttribute('height', '24');
+                        warnRect.setAttribute('rx', '4');
+                        warnRect.setAttribute('fill', '#fde047');
+                        warnRect.setAttribute('stroke', '#d97706');
+                        warnRect.setAttribute('stroke-width', '1.8');
+                        labelsGroup.appendChild(warnRect);
+                    }
+
                     const textEl = document.createElementNS(svgNS, 'text');
                     textEl.setAttribute('x', String(hc * S + 6));
                     textEl.setAttribute('y', String(hr * S + 21));
                     textEl.setAttribute('font-family', 'Inter, sans-serif');
                     textEl.setAttribute('font-size', '21');
-                    textEl.setAttribute('font-weight', '700');
-                    const labelColor = !hasSum
-                        ? '#94a3b8'
-                        : (isErrorCage ? '#be123c' : (isHighlightCage ? '#0369a1' : (cage.isSelected ? '#3730a3' : '#1e293b')));
+                    textEl.setAttribute('font-weight', isUnreasonableSum ? '800' : '700');
+                    const labelColor = isUnreasonableSum
+                        ? '#78350f'
+                        : (!hasSum
+                            ? '#94a3b8'
+                            : (isErrorCage ? '#be123c' : (isHighlightCage ? '#0369a1' : (cage.isSelected ? '#3730a3' : '#1e293b'))));
                     textEl.setAttribute('fill', labelColor);
                     textEl.textContent = labelStr;
                     labelsGroup.appendChild(textEl);
@@ -2315,12 +2388,14 @@
 
             const hasWrong = state.isPlayMode && state.wrongCell !== null;
             const hasPlayerEntries = state.isPlayMode && state.playerGrid.some(row => row.some(v => v > 0));
-            const showLegend = state.isSolvedView || state.isPlayMode || state.uncertainCells.size > 0;
+            const hasUnreasonableSum = state.gameMode === 'killer' && state.cages.some(c => isCageSumUnreasonable(c));
+            const hasNeedsCheck = state.uncertainCells.size > 0 || hasUnreasonableSum;
+            const showLegend = state.isSolvedView || state.isPlayMode || hasNeedsCheck;
             solutionLegendEl.classList.toggle('hidden', !showLegend);
             legendSolvedEl.classList.toggle('hidden', !(state.isSolvedView || hasPlayerEntries || state.isPlayMode));
             legendSolvedTextEl.textContent = state.isSolvedView ? 'Solved' : 'Player';
             legendWrongEl.classList.toggle('hidden', !hasWrong);
-            legendNeedsCheckEl.classList.toggle('hidden', state.uncertainCells.size === 0);
+            legendNeedsCheckEl.classList.toggle('hidden', !hasNeedsCheck);
             solveMetaBadgeEl.classList.toggle('hidden', !solveMetaBadgeEl.textContent);
 
             if (isClassic) {
@@ -2753,9 +2828,18 @@
             pushSudokuUndo();
             cage.sum = val;
             const head = getCageHead(cage.cells);
+            const sumRange = getCageSumRange(cage.cells.length);
+            const isOutRange = !sumRange || val < sumRange.min || val > sumRange.max;
             if (head) state.uncertainCells.delete(`${head[0]},${head[1]}`);
             state.solutionGrid = null;
-            showBanner('success', `Assigned sum = ${val} to the ${cage.cells.length}-cell cage.`);
+            if (isOutRange && sumRange) {
+                showBanner(
+                    'warning',
+                    `Assigned sum = ${val} to the ${cage.cells.length}-cell cage (unreasonable: valid range is ${sumRange.min}–${sumRange.max}).`
+                );
+            } else {
+                showBanner('success', `Assigned sum = ${val} to the ${cage.cells.length}-cell cage.`);
+            }
             saveDraftToStorage();
             cageSumInputEl.blur();
             renderAll();

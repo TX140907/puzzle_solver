@@ -57,7 +57,7 @@ def warp_board(image: np.ndarray, quad: np.ndarray, board_size: int = 900) -> np
     return warped
 
 
-def find_candidate_quads(thresh: np.ndarray, min_area_ratio: float = 0.03, max_area_ratio: float = 0.90) -> List[np.ndarray]:
+def find_candidate_quads(thresh: np.ndarray, min_area_ratio: float = 0.03, max_area_ratio: float = 1.0) -> List[np.ndarray]:
     """
     Bước 2: Lọc hình học (Geometric Filtering).
     Lấy top 15 contour có diện tích lớn nhất, giữ lại các tứ giác lồi gần vuông (0.92 <= W/H <= 1.08).
@@ -161,6 +161,30 @@ def verify_sudoku_grid(warped_gray: np.ndarray) -> Tuple[bool, Dict[str, Any]]:
 
     is_9x9_grid = has_main_3x3_lines and (active_sub_rows >= 5) and (active_sub_cols >= 5)
 
+    # Fallback cho trang sách cong (như ảnh chụp quyển Sudoku): các vạch 1/3 và 2/3 bị uốn cong +-18 px
+    if not is_9x9_grid and (active_sub_rows >= 5) and (active_sub_cols >= 5):
+        h_k25 = cv2.morphologyEx(bin_img, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (25, 1)))
+        v_k25 = cv2.morphologyEx(bin_img, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, 25)))
+        band = check_size // 3  # 150 px
+        curve_tol = 18
+
+        def _curved_ok(lines_img: np.ndarray, pos: int, is_row: bool) -> bool:
+            strip_peaks = []
+            for s_idx in range(3):
+                a, b = s_idx * band, (s_idx + 1) * band
+                sl = lines_img[max(0, pos - curve_tol) : min(check_size, pos + curve_tol + 1), a:b] if is_row else lines_img[a:b, max(0, pos - curve_tol) : min(check_size, pos + curve_tol + 1)]
+                axis_sum = np.mean(sl > 0, axis=1 if is_row else 0)
+                strip_peaks.append(float(np.max(axis_sum)) if axis_sum.size > 0 else 0.0)
+            return min(strip_peaks) >= 0.35 and float(np.median(strip_peaks)) >= 0.48
+
+        if (
+            _curved_ok(h_k25, pos_1_3, True)
+            and _curved_ok(h_k25, pos_2_3, True)
+            and _curved_ok(v_k25, pos_1_3, False)
+            and _curved_ok(v_k25, pos_2_3, False)
+        ):
+            is_9x9_grid = True
+
     info = {
         "h_1_3": round(h_1_3, 3),
         "h_2_3": round(h_2_3, 3),
@@ -170,6 +194,145 @@ def verify_sudoku_grid(warped_gray: np.ndarray) -> Tuple[bool, Dict[str, Any]]:
         "active_sub_cols": active_sub_cols,
     }
     return is_9x9_grid, info
+
+
+def _rectify_warped_grid(board_color: np.ndarray) -> np.ndarray:
+    """
+    Nắn thẳng cục bộ lưới 9x9 cho bảng 900x900 (trang sách cong hoặc mép ngoài bị lệch).
+    Nếu mọi đường kẻ đã trùng khớp (<= 3.5 px) như ảnh chụp màn hình, trả về nguyên bản không nội suy lại.
+    """
+    h, w = board_color.shape[:2]
+    if h != 900 or w != 900:
+        return board_color
+
+    gray = cv2.cvtColor(board_color, cv2.COLOR_BGR2GRAY) if len(board_color.shape) == 3 else board_color
+    med = float(np.median(gray))
+    if med < 135.0 and (float(np.percentile(gray, 97)) - med) > (med - float(np.percentile(gray, 3))) * 1.35:
+        gray = 255 - gray
+
+    th = cv2.adaptiveThreshold(
+        cv2.GaussianBlur(gray, (3, 3), 0),
+        255,
+        cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+        cv2.THRESH_BINARY_INV,
+        15,
+        3,
+    )
+    hl = cv2.morphologyEx(th, cv2.MORPH_OPEN, np.ones((1, 29), np.uint8))
+    vl = cv2.morphologyEx(th, cv2.MORPH_OPEN, np.ones((29, 1), np.uint8))
+
+    def _find_global_lines(line_img: np.ndarray, axis_mean: int) -> List[Optional[float]]:
+        res: List[Optional[float]] = []
+        for k in range(10):
+            ideal = k * 100 if k < 9 else 899
+            lo, hi = max(0, ideal - 36), min(900, ideal + 37)
+            sl = line_img[:, lo:hi] if axis_mean == 0 else line_img[lo:hi, :]
+            prof = (sl > 0).mean(axis=axis_mean)
+            if prof.size > 0 and float(np.max(prof)) >= 0.28:
+                pk = int(np.argmax(prof))
+                s0, s1 = max(0, pk - 3), min(len(prof), pk + 4)
+                wts = prof[s0:s1]
+                pos = lo + float(np.sum(np.arange(s0, s1) * wts) / max(1e-6, np.sum(wts)))
+                res.append(pos)
+            else:
+                res.append(None)
+        return res
+
+    def _fill_line_1d(vals: List[Optional[float]]) -> List[float]:
+        known = [(i, v) for i, v in enumerate(vals) if v is not None]
+        if len(known) < 4:
+            return [k * 100.0 if k < 9 else 899.0 for k in range(10)]
+        xs = np.array([i for i, _ in known], dtype=np.float32)
+        ys = np.array([v for _, v in known], dtype=np.float32)
+        out: List[float] = []
+        for k in range(10):
+            v = vals[k]
+            if v is None:
+                if k < xs[0]:
+                    slope = (ys[1] - ys[0]) / max(1.0, xs[1] - xs[0])
+                    v = float(ys[0] + (k - xs[0]) * slope)
+                elif k > xs[-1]:
+                    slope = (ys[-1] - ys[-2]) / max(1.0, xs[-1] - xs[-2])
+                    v = float(ys[-1] + (k - xs[-1]) * slope)
+                else:
+                    v = float(np.interp(k, xs, ys))
+            out.append(float(np.clip(v, 0.0, 899.0)))
+        return out
+
+    vg = _fill_line_1d(_find_global_lines(vl, 0))
+    hg = _fill_line_1d(_find_global_lines(hl, 1))
+
+    v_grid = np.zeros((9, 10), dtype=np.float32)
+    h_grid = np.zeros((10, 9), dtype=np.float32)
+    for s in range(9):
+        a, b = s * 100, (s + 1) * 100
+        for k in range(10):
+            est_v = vg[k]
+            lo_v, hi_v = max(0, int(round(est_v - 18))), min(900, int(round(est_v + 19)))
+            prof_v = (vl[a:b, lo_v:hi_v] > 0).mean(axis=0)
+            if prof_v.size > 0 and float(np.max(prof_v)) >= 0.36:
+                pk = int(np.argmax(prof_v))
+                s0, s1 = max(0, pk - 2), min(len(prof_v), pk + 3)
+                wts = prof_v[s0:s1]
+                v_grid[s, k] = lo_v + float(np.sum(np.arange(s0, s1) * wts) / max(1e-6, np.sum(wts)))
+            else:
+                v_grid[s, k] = est_v
+
+            est_h = hg[k]
+            lo_h, hi_h = max(0, int(round(est_h - 18))), min(900, int(round(est_h + 19)))
+            prof_h = (hl[lo_h:hi_h, a:b] > 0).mean(axis=1)
+            if prof_h.size > 0 and float(np.max(prof_h)) >= 0.36:
+                pk = int(np.argmax(prof_h))
+                s0, s1 = max(0, pk - 2), min(len(prof_h), pk + 3)
+                wts = prof_h[s0:s1]
+                h_grid[k, s] = lo_h + float(np.sum(np.arange(s0, s1) * wts) / max(1e-6, np.sum(wts)))
+            else:
+                h_grid[k, s] = est_h
+
+    ideal_arr = np.array([k * 100.0 if k < 9 else 899.0 for k in range(10)], dtype=np.float32)
+    max_dev = max(
+        float(np.max(np.abs(v_grid - ideal_arr[None, :]))),
+        float(np.max(np.abs(h_grid - ideal_arr[:, None]))),
+    )
+    if max_dev <= 14.0:
+        return board_color
+
+    vx_10x10 = np.zeros((10, 10), dtype=np.float32)
+    hy_10x10 = np.zeros((10, 10), dtype=np.float32)
+    strip_centers = np.array([s * 100.0 + 50.0 for s in range(9)], dtype=np.float32)
+    for k in range(10):
+        vx_10x10[:, k] = np.interp(ideal_arr, strip_centers, v_grid[:, k])
+        hy_10x10[k, :] = np.interp(ideal_arr, strip_centers, h_grid[k, :])
+
+    for r in range(10):
+        if np.any(np.diff(vx_10x10[r, :]) < 55.0):
+            return board_color
+    for c in range(10):
+        if np.any(np.diff(hy_10x10[:, c]) < 55.0):
+            return board_color
+
+    map_x = np.zeros((900, 900), dtype=np.float32)
+    map_y = np.zeros((900, 900), dtype=np.float32)
+    u = (np.arange(100, dtype=np.float32) / 100.0)[None, :]
+    v = (np.arange(100, dtype=np.float32) / 100.0)[:, None]
+    for r in range(9):
+        y0, y1 = r * 100, (r + 1) * 100
+        for c in range(9):
+            x0, x1 = c * 100, (c + 1) * 100
+            map_x[y0:y1, x0:x1] = (
+                (1.0 - v) * (1.0 - u) * vx_10x10[r, c]
+                + (1.0 - v) * u * vx_10x10[r, c + 1]
+                + v * (1.0 - u) * vx_10x10[r + 1, c]
+                + v * u * vx_10x10[r + 1, c + 1]
+            )
+            map_y[y0:y1, x0:x1] = (
+                (1.0 - v) * (1.0 - u) * hy_10x10[r, c]
+                + (1.0 - v) * u * hy_10x10[r, c + 1]
+                + v * (1.0 - u) * hy_10x10[r + 1, c]
+                + v * u * hy_10x10[r + 1, c + 1]
+            )
+
+    return cv2.remap(board_color, map_x, map_y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 
 
 def split_cells(board_img: np.ndarray, grid_size: int = 9) -> np.ndarray:
@@ -327,7 +490,8 @@ def extract_killer_sudoku_board(
         "candidates_checked": [],
     }
 
-    # Bước 3: Xác thực lưới 9x9 trên từng tứ giác ứng viên
+    # Bước 3: Xác thực lưới 9x9 trên từng tứ giác ứng viên và ưu tiên khung lưới khớp đường chia 9x9 nhất
+    valid_matches: List[Tuple[float, float, np.ndarray]] = []
     for idx, quad in enumerate(candidates):
         warped_gray = warp_board(gray, quad, board_size=450)
         is_valid, grid_metrics = verify_sudoku_grid(warped_gray)
@@ -342,10 +506,17 @@ def extract_killer_sudoku_board(
         )
 
         if is_valid:
-            # Bước 4: Cắt bảng chuẩn từ ứng viên đầu tiên vượt qua Bước 3 và chia 81 ô
-            board_color = warp_board(img_color, quad, board_size=board_size)
-            cells_9x9 = split_cells(board_color, grid_size=9)
-            return board_color, cells_9x9, quad, debug_info
+            _, align_score, _ = _score_warped_9x9_grid(warped_gray)
+            quad_area = float(cv2.contourArea(quad))
+            valid_matches.append((quad_area, align_score, quad))
+
+    if valid_matches:
+        max_valid_area = max(a for a, _, _ in valid_matches)
+        full_sized = [m for m in valid_matches if m[0] >= 0.45 * max_valid_area]
+        chosen_quad = max(full_sized, key=lambda m: (m[1], m[0]))[2]
+        board_color = warp_board(img_color, chosen_quad, board_size=board_size)
+        cells_9x9 = split_cells(board_color, grid_size=9)
+        return board_color, cells_9x9, chosen_quad, debug_info
 
     # Bước 5 (Fallback cho ảnh chụp nghiêng/mờ/sách báo): Tìm 4 góc phối cảnh đa tỷ lệ
     p_board, p_cells, p_quad, p_checked = _extract_perspective_sudoku_board(img_color, gray, board_size=board_size)

@@ -36,23 +36,49 @@ def has_dashed_wall(profile_1d: np.ndarray) -> bool:
     """
     center_idx = len(profile_1d) // 2  # 16
 
-    # Tìm vị trí đỉnh của đường kẻ lưới chính trong vùng lân cận tâm [-7..+7]
+    # Tìm vị trí đỉnh của đường kẻ lưới chính trong vùng lân cận tâm [-7..+7], mở rộng tới [-10..+10] nếu đường kẻ bị lệch
     search_start = max(0, center_idx - 7)
     search_end = min(len(profile_1d), center_idx + 8)
     grid_peak_idx = search_start + int(np.argmax(profile_1d[search_start:search_end]))
+    if profile_1d[grid_peak_idx] < 110 or grid_peak_idx in (search_start, search_end - 1):
+        wide_start = max(0, center_idx - 10)
+        wide_end = min(len(profile_1d), center_idx + 11)
+        wide_peak = wide_start + int(np.argmax(profile_1d[wide_start:wide_end]))
+        if profile_1d[wide_peak] > profile_1d[grid_peak_idx]:
+            grid_peak_idx = wide_peak
 
     # Mở rộng sang 2 bên để xác định toàn bộ bề dày đường kẻ lưới chính (khi giá trị > 80)
+    # Cho phép vượt qua khe rỗng <= 1 px do adaptiveThreshold làm rỗng lõi vạch kẻ hộp 3x3 dày (>= 200 ở cả 2 bên khe)
     left_bound = grid_peak_idx
-    while left_bound > 0 and profile_1d[left_bound - 1] > 80:
-        left_bound -= 1
+    while left_bound > 0:
+        if profile_1d[left_bound - 1] > 80:
+            left_bound -= 1
+        elif left_bound >= 2 and profile_1d[left_bound] >= 200 and profile_1d[left_bound - 2] >= 200:
+            left_bound -= 2
+        else:
+            break
 
     right_bound = grid_peak_idx
-    while right_bound < len(profile_1d) - 1 and profile_1d[right_bound + 1] > 80:
-        right_bound += 1
+    while right_bound < len(profile_1d) - 1:
+        if profile_1d[right_bound + 1] > 80:
+            right_bound += 1
+        elif (
+            right_bound <= len(profile_1d) - 3
+            and profile_1d[right_bound] >= 200
+            and profile_1d[right_bound + 2] >= 200
+        ):
+            right_bound += 2
+        else:
+            break
 
-    # Chừa thêm 1 px đệm mỗi bên đường kẻ lưới rồi lấy giá trị lớn nhất của vùng bên trái và bên phải
-    left_region = profile_1d[: max(0, left_bound - 1)]
-    right_region = profile_1d[min(len(profile_1d), right_bound + 2) :]
+    # Chừa thêm 1 px đệm mỗi bên đường kẻ lưới và giới hạn vùng tìm nét đứt trong bán kính 11 px
+    # (nét đứt thực tế luôn nằm cách vạch lưới 3..10 px; giới hạn này tránh chạm vào ghi chú bút chì sâu bên trong ô)
+    left_end = max(0, left_bound - 1)
+    left_start = max(0, left_bound - 11)
+    right_start = min(len(profile_1d), right_bound + 2)
+    right_end = min(len(profile_1d), right_bound + 12)
+    left_region = profile_1d[left_start:left_end]
+    right_region = profile_1d[right_start:right_end]
 
     left_max = float(np.max(left_region)) if len(left_region) > 0 else 0.0
     right_max = float(np.max(right_region)) if len(right_region) > 0 else 0.0
@@ -78,6 +104,12 @@ def detect_cages(board_color: np.ndarray) -> Tuple[np.ndarray, List[Dict[str, An
         board_img = board_color
 
     gray = cv2.cvtColor(board_img, cv2.COLOR_BGR2GRAY) if len(board_img.shape) == 3 else board_img
+    gray_med = float(np.median(gray))
+    if gray_med < 135.0:
+        bright_c = float(np.percentile(gray, 97)) - gray_med
+        dark_c = gray_med - float(np.percentile(gray, 3))
+        if bright_c > max(24.0, dark_c * 1.35):
+            gray = 255 - gray
     thresh = cv2.adaptiveThreshold(
         cv2.GaussianBlur(gray, (3, 3), 0),
         255,
