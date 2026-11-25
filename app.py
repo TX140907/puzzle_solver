@@ -1,5 +1,6 @@
 import base64
 import binascii
+import contextlib
 import ipaddress
 import json
 import os
@@ -11,11 +12,11 @@ import time
 import uuid
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 from urllib.parse import urlparse
 import cv2
 import numpy as np
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 if BASE_DIR not in sys.path:
@@ -37,17 +38,23 @@ DEBUG_DIR = os.path.join(BASE_DIR, "debug_output")
 os.makedirs(WEB_DIR, exist_ok=True)
 os.makedirs(DEBUG_DIR, exist_ok=True)
 
-# Giới hạn tài nguyên & kích thước chống DoS / Decompression Bomb
+# Giới hạn tài nguyên & kích thước chống DoS / Decompression Bomb / OOM trên container 512MB
 MAX_IMAGE_BODY_BYTES = 15 * 1024 * 1024   # 15 MB cho payload base64
 MAX_RAW_IMAGE_BYTES = 10 * 1024 * 1024    # 10 MB cho file ảnh sau decode
 MAX_MANUAL_BODY_BYTES = 256 * 1024        # 256 KB cho bảng nhập tay
 MAX_IMAGE_WIDTH = 8000
 MAX_IMAGE_HEIGHT = 8000
 MAX_IMAGE_PIXELS = 25_000_000
-ALLOWED_IMAGE_FORMATS = {"PNG", "JPEG", "WEBP", "BMP"}
+MAX_PROCESSING_IMAGE_DIM = max(1200, int(os.environ.get("MAX_PROCESSING_IMAGE_DIM", "2200")))
 SOCKET_TIMEOUT_SECONDS = 15
 SOLVER_TIMEOUT_SECONDS = 4
+ALLOWED_IMAGE_FORMATS = {"PNG", "JPEG", "WEBP", "BMP"}
 SOLVER_ERROR_MESSAGE = "An error occurred while solving the puzzle."
+
+MAX_CONCURRENT_IMAGE_UPLOADS = max(1, int(os.environ.get("MAX_CONCURRENT_IMAGE_UPLOADS", "4")))
+MAX_CONCURRENT_IMAGE_JOBS = max(1, int(os.environ.get("MAX_CONCURRENT_IMAGE_JOBS", "2")))
+IMAGE_UPLOAD_WAIT_SECONDS = float(os.environ.get("IMAGE_UPLOAD_WAIT_SECONDS", "2.0"))
+IMAGE_JOB_WAIT_SECONDS = float(os.environ.get("IMAGE_JOB_WAIT_SECONDS", "5.0"))
 
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
@@ -57,6 +64,8 @@ NONOGRAM_SOLVER_EXE = os.path.join(
     BASE_DIR, "solvers", "nonogram_solver.exe" if os.name == "nt" else "nonogram_solver"
 )
 OCR_LOCK = threading.Lock()
+IMAGE_UPLOAD_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_IMAGE_UPLOADS)
+IMAGE_JOB_SEMAPHORE = threading.BoundedSemaphore(MAX_CONCURRENT_IMAGE_JOBS)
 ALLOWED_HOSTS_ENV = {
     h.strip().lower() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()
 }
@@ -67,12 +76,53 @@ _HOST_HEADER_RE = re.compile(r"^[a-z0-9.-]+(?::\d{1,5})?$")
 
 RATE_LIMIT_LOCK = threading.Lock()
 RATE_LIMIT_HISTORY: Dict[str, List[float]] = {}
+IMAGE_RATE_LIMIT_HISTORY: Dict[str, List[float]] = {}
 RATE_LIMIT_WINDOW_SEC = 60.0
 RATE_LIMIT_MAX_POSTS = 45
+RATE_LIMIT_MAX_IMAGE_POSTS = max(6, int(os.environ.get("RATE_LIMIT_MAX_IMAGE_POSTS", "18")))
 RATE_LIMIT_MAX_TRACKED_IPS = 4096
 _LAST_RATE_SWEEP_TIME = 0.0
 _LAST_CLEANUP_TIME = 0.0
 _CLEANUP_LOCK = threading.Lock()
+_STATIC_CACHE_LOCK = threading.Lock()
+_STATIC_FILE_CACHE: Dict[str, Tuple[float, bytes]] = {}
+
+
+@contextlib.contextmanager
+def acquire_bounded_slot(
+    semaphore: threading.BoundedSemaphore,
+    timeout_sec: float,
+    busy_message: str,
+) -> Iterator[None]:
+    """Acquire a concurrency slot with bounded wait, raising 503 if server stays saturated."""
+    acquired = semaphore.acquire(timeout=timeout_sec)
+    if not acquired:
+        raise RequestError(503, busy_message)
+    try:
+        yield
+    finally:
+        semaphore.release()
+
+
+def read_static_file_cached(rel_name: str) -> Optional[bytes]:
+    """Serve static files from an mtime-checked in-memory cache to avoid repeated disk reads."""
+    file_path = os.path.join(WEB_DIR, rel_name)
+    try:
+        mtime = os.path.getmtime(file_path)
+    except OSError:
+        return None
+    with _STATIC_CACHE_LOCK:
+        cached = _STATIC_FILE_CACHE.get(rel_name)
+        if cached is not None and cached[0] == mtime:
+            return cached[1]
+    try:
+        with open(file_path, "rb") as f:
+            data = f.read()
+    except OSError:
+        return None
+    with _STATIC_CACHE_LOCK:
+        _STATIC_FILE_CACHE[rel_name] = (mtime, data)
+    return data
 
 
 def detect_killer_cages_and_ocr(
@@ -149,29 +199,44 @@ def cleanup_stale_debug_files(max_age_sec: float = 600.0) -> None:
             pass
 
 
-def check_rate_limit(client_ip: str) -> bool:
-    """Sliding-window POST request limiter per client IP with bounded stale-entry eviction."""
+def check_rate_limit(client_ip: str, is_image_upload: bool = False) -> bool:
+    """Sliding-window POST request limiter per client IP with stricter cap for heavy image OCR endpoints."""
     global _LAST_RATE_SWEEP_TIME
     now = time.time()
     cutoff = now - RATE_LIMIT_WINDOW_SEC
+
+    def _evict_stale(store: Dict[str, List[float]]) -> None:
+        stale_ips = [ip for ip, timestamps in store.items() if not timestamps or timestamps[-1] < cutoff]
+        for ip in stale_ips:
+            del store[ip]
+        if len(store) > RATE_LIMIT_MAX_TRACKED_IPS:
+            overflow = len(store) - RATE_LIMIT_MAX_TRACKED_IPS
+            for ip in list(store.keys())[:overflow]:
+                del store[ip]
+
     with RATE_LIMIT_LOCK:
-        if (now - _LAST_RATE_SWEEP_TIME >= RATE_LIMIT_WINDOW_SEC) or len(RATE_LIMIT_HISTORY) > RATE_LIMIT_MAX_TRACKED_IPS:
+        if (
+            (now - _LAST_RATE_SWEEP_TIME >= RATE_LIMIT_WINDOW_SEC)
+            or len(RATE_LIMIT_HISTORY) > RATE_LIMIT_MAX_TRACKED_IPS
+            or len(IMAGE_RATE_LIMIT_HISTORY) > RATE_LIMIT_MAX_TRACKED_IPS
+        ):
             _LAST_RATE_SWEEP_TIME = now
-            stale_ips = [
-                ip for ip, timestamps in RATE_LIMIT_HISTORY.items()
-                if not timestamps or timestamps[-1] < cutoff
-            ]
-            for ip in stale_ips:
-                del RATE_LIMIT_HISTORY[ip]
-            if len(RATE_LIMIT_HISTORY) > RATE_LIMIT_MAX_TRACKED_IPS:
-                overflow = len(RATE_LIMIT_HISTORY) - RATE_LIMIT_MAX_TRACKED_IPS
-                for ip in list(RATE_LIMIT_HISTORY.keys())[:overflow]:
-                    del RATE_LIMIT_HISTORY[ip]
+            _evict_stale(RATE_LIMIT_HISTORY)
+            _evict_stale(IMAGE_RATE_LIMIT_HISTORY)
 
         hist = [ts for ts in RATE_LIMIT_HISTORY.get(client_ip, []) if ts >= cutoff]
         if len(hist) >= RATE_LIMIT_MAX_POSTS:
             RATE_LIMIT_HISTORY[client_ip] = hist
             return False
+
+        if is_image_upload:
+            img_hist = [ts for ts in IMAGE_RATE_LIMIT_HISTORY.get(client_ip, []) if ts >= cutoff]
+            if len(img_hist) >= RATE_LIMIT_MAX_IMAGE_POSTS:
+                IMAGE_RATE_LIMIT_HISTORY[client_ip] = img_hist
+                return False
+            img_hist.append(now)
+            IMAGE_RATE_LIMIT_HISTORY[client_ip] = img_hist
+
         hist.append(now)
         RATE_LIMIT_HISTORY[client_ip] = hist
         return True
@@ -715,12 +780,10 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
         path = self.path.split("?")[0]
         if path in static_routes:
             rel_name, content_type, is_html = static_routes[path]
-            file_path = os.path.join(WEB_DIR, rel_name)
-            if not os.path.exists(file_path):
+            data = read_static_file_cached(rel_name)
+            if data is None:
                 self._send_json(404, {"success": False, "error": "Not found."}, include_body=include_body)
                 return
-            with open(file_path, "rb") as f:
-                data = f.read()
             self.send_response(200)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
@@ -772,11 +835,12 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
         if not self._validate_same_origin():
             self._send_json(403, {"success": False, "error": "Cross-origin requests are not allowed."})
             return
-        if not check_rate_limit(self._get_client_ip()):
+        path = self.path.split("?")[0]
+        is_image_upload = path in ("/api/solve-image", "/api/nonogram/solve-image")
+        if not check_rate_limit(self._get_client_ip(), is_image_upload=is_image_upload):
             self._send_json(429, {"success": False, "error": "Too many requests. Please wait a moment and try again."})
             return
 
-        path = self.path.split("?")[0]
         if path == "/api/solve-image":
             self._handle_solve_image()
             return
@@ -813,7 +877,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
         with open(tmp_img_path, "wb") as f:
             f.write(img_bytes)
 
-        # Kiểm tra định dạng & kích thước ảnh trước bằng Pillow để chặn Decompression Bomb
+        # Kiểm tra định dạng, giải mã 1 lần bằng Pillow (chặn Decompression Bomb) và thu nhỏ ảnh quá lớn để tiết kiệm RAM
         try:
             with Image.open(tmp_img_path) as pil_img:
                 if pil_img.format not in ALLOWED_IMAGE_FORMATS:
@@ -821,27 +885,50 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                 w, h = pil_img.size
                 if w <= 0 or h <= 0 or w > MAX_IMAGE_WIDTH or h > MAX_IMAGE_HEIGHT or (w * h) > MAX_IMAGE_PIXELS:
                     raise RequestError(400, "Image dimensions exceed allowed limits.")
+                pil_img.load()
+                if max(w, h) > MAX_PROCESSING_IMAGE_DIM:
+                    pil_img = ImageOps.exif_transpose(pil_img)
+                    if pil_img.mode not in ("RGB", "L"):
+                        pil_img = pil_img.convert("RGB")
+                    pil_img.thumbnail(
+                        (MAX_PROCESSING_IMAGE_DIM, MAX_PROCESSING_IMAGE_DIM),
+                        Image.Resampling.LANCZOS,
+                    )
+                    pil_img.save(tmp_img_path, format="PNG", compress_level=1)
+        except RequestError:
+            raise
         except Image.DecompressionBombError:
             raise RequestError(400, "Image dimensions exceed allowed limits.")
-        except (UnidentifiedImageError, OSError):
-            raise RequestError(400, "The image file is corrupted or unreadable.")
-
-        if cv2.imread(tmp_img_path) is None:
+        except (UnidentifiedImageError, OSError, SyntaxError, ValueError):
             raise RequestError(400, "The image file is corrupted or unreadable.")
 
     def _handle_solve_image(self) -> None:
         uid = uuid.uuid4().hex
         tmp_img_path = os.path.join(DEBUG_DIR, f"_upload_{uid}.png")
         tmp_txt_path = os.path.join(DEBUG_DIR, f"_upload_{uid}_input.txt")
+        job_stack = contextlib.ExitStack()
 
         try:
-            data = self._read_json_body(MAX_IMAGE_BODY_BYTES)
-            mode = str(data.get("mode", "killer")).lower()
-            if mode not in ("killer", "classic"):
-                mode = "killer"
-            extract_only = bool(data.get("extract_only", False))
+            with acquire_bounded_slot(
+                IMAGE_UPLOAD_SEMAPHORE,
+                IMAGE_UPLOAD_WAIT_SECONDS,
+                "Server is busy receiving other images. Please try again in a few seconds.",
+            ):
+                data = self._read_json_body(MAX_IMAGE_BODY_BYTES)
+                mode = str(data.get("mode", "killer")).lower()
+                if mode not in ("killer", "classic"):
+                    mode = "killer"
+                extract_only = bool(data.get("extract_only", False))
+                self._decode_and_save_image(data, tmp_img_path)
+            del data
 
-            self._decode_and_save_image(data, tmp_img_path)
+            job_stack.enter_context(
+                acquire_bounded_slot(
+                    IMAGE_JOB_SEMAPHORE,
+                    IMAGE_JOB_WAIT_SECONDS,
+                    "Server is busy processing other puzzle images. Please try again in a few seconds.",
+                )
+            )
 
             board_color, cells_9x9, _, _ = extract_killer_sudoku_board(tmp_img_path, board_size=900)
             if board_color is None or cells_9x9 is None:
@@ -1176,6 +1263,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             sys.stderr.flush()
             self._send_json(500, {"success": False, "error": "An unexpected error occurred while processing the image."})
         finally:
+            job_stack.close()
             for p in (tmp_img_path, tmp_txt_path):
                 if os.path.exists(p):
                     try:
@@ -1310,55 +1398,88 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
         tmp_txt_path = os.path.join(DEBUG_DIR, f"_nono_{uid}_input.txt")
 
         try:
-            data = self._read_json_body(MAX_IMAGE_BODY_BYTES)
-            extract_only = bool(data.get("extract_only", False))
-            self._decode_and_save_image(data, tmp_img_path)
+            with acquire_bounded_slot(
+                IMAGE_UPLOAD_SEMAPHORE,
+                IMAGE_UPLOAD_WAIT_SECONDS,
+                "Server is busy receiving other images. Please try again in a few seconds.",
+            ):
+                data = self._read_json_body(MAX_IMAGE_BODY_BYTES)
+                extract_only = bool(data.get("extract_only", False))
+                self._decode_and_save_image(data, tmp_img_path)
+            del data
 
-            with OCR_LOCK:
-                ocr_res = NONOGRAM_OCR.extract_clues(tmp_img_path)
+            with acquire_bounded_slot(
+                IMAGE_JOB_SEMAPHORE,
+                IMAGE_JOB_WAIT_SECONDS,
+                "Server is busy processing other puzzle images. Please try again in a few seconds.",
+            ):
+                with OCR_LOCK:
+                    ocr_res = NONOGRAM_OCR.extract_clues(tmp_img_path)
 
-            if not ocr_res.get("success"):
-                alt_mode = _detect_sudoku_fallback(tmp_img_path)
-                if alt_mode in ("killer", "classic"):
-                    label = "Killer Sudoku" if alt_mode == "killer" else "Classic Sudoku"
+                if not ocr_res.get("success"):
+                    alt_mode = _detect_sudoku_fallback(tmp_img_path)
+                    if alt_mode in ("killer", "classic"):
+                        label = "Killer Sudoku" if alt_mode == "killer" else "Classic Sudoku"
+                        self._send_json(
+                            400,
+                            {
+                                "success": False,
+                                "suggested_mode": alt_mode,
+                                "error": (
+                                    f"This image looks like a {label} board rather than a Nonogram. "
+                                    f"Click below to switch to {label} mode and solve it!"
+                                ),
+                            },
+                        )
+                        return
                     self._send_json(
                         400,
-                        {
-                            "success": False,
-                            "suggested_mode": alt_mode,
-                            "error": (
-                                f"This image looks like a {label} board rather than a Nonogram. "
-                                f"Click below to switch to {label} mode and solve it!"
-                            ),
-                        },
+                        {"success": False, "error": ocr_res.get("error", "Could not detect a Nonogram puzzle in this image.")},
                     )
                     return
-                self._send_json(
-                    400,
-                    {"success": False, "error": ocr_res.get("error", "Could not detect a Nonogram puzzle in this image.")},
+
+                rows = ocr_res["rows"]
+                cols = ocr_res["cols"]
+                uncertain_rows = ocr_res["uncertain_rows"]
+                uncertain_cols = ocr_res["uncertain_cols"]
+
+                is_valid, err_msg, norm_rows, norm_cols, invalid_rows, invalid_cols, row_total, col_total = (
+                    validate_nonogram_clues(rows, cols, ocr_res["row_clues"], ocr_res["col_clues"])
                 )
-                return
 
-            rows = ocr_res["rows"]
-            cols = ocr_res["cols"]
-            uncertain_rows = ocr_res["uncertain_rows"]
-            uncertain_cols = ocr_res["uncertain_cols"]
+                can_auto_solve = (not extract_only) and is_valid and len(uncertain_rows) == 0 and len(uncertain_cols) == 0
+                if can_auto_solve:
+                    solution_grid, steps, solve_ms = solve_nonogram_puzzle(
+                        rows, cols, norm_rows, norm_cols, tmp_txt_path
+                    )
+                    if solution_grid is not None:
+                        self._send_json(
+                            200,
+                            {
+                                "success": True,
+                                "auto_solved": True,
+                                "rows": rows,
+                                "cols": cols,
+                                "row_clues": norm_rows,
+                                "col_clues": norm_cols,
+                                "uncertain_rows": [],
+                                "uncertain_cols": [],
+                                "invalid_rows": [],
+                                "invalid_cols": [],
+                                "row_total": row_total,
+                                "col_total": col_total,
+                                "solution_grid": solution_grid,
+                                "steps": steps,
+                                "solve_ms": round(float(solve_ms), 2),
+                            },
+                        )
+                        return
 
-            is_valid, err_msg, norm_rows, norm_cols, invalid_rows, invalid_cols, row_total, col_total = (
-                validate_nonogram_clues(rows, cols, ocr_res["row_clues"], ocr_res["col_clues"])
-            )
-
-            can_auto_solve = (not extract_only) and is_valid and len(uncertain_rows) == 0 and len(uncertain_cols) == 0
-            if can_auto_solve:
-                solution_grid, steps, solve_ms = solve_nonogram_puzzle(
-                    rows, cols, norm_rows, norm_cols, tmp_txt_path
-                )
-                if solution_grid is not None:
                     self._send_json(
                         200,
                         {
                             "success": True,
-                            "auto_solved": True,
+                            "auto_solved": False,
                             "rows": rows,
                             "cols": cols,
                             "row_clues": norm_rows,
@@ -1369,35 +1490,13 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                             "invalid_cols": [],
                             "row_total": row_total,
                             "col_total": col_total,
-                            "solution_grid": solution_grid,
+                            "solution_grid": None,
                             "steps": steps,
                             "solve_ms": round(float(solve_ms), 2),
+                            "warning": "Extracted clues are inconsistent or have no solution. Please inspect and edit any misread clues before solving.",
                         },
                     )
                     return
-
-                self._send_json(
-                    200,
-                    {
-                        "success": True,
-                        "auto_solved": False,
-                        "rows": rows,
-                        "cols": cols,
-                        "row_clues": norm_rows,
-                        "col_clues": norm_cols,
-                        "uncertain_rows": [],
-                        "uncertain_cols": [],
-                        "invalid_rows": [],
-                        "invalid_cols": [],
-                        "row_total": row_total,
-                        "col_total": col_total,
-                        "solution_grid": None,
-                        "steps": steps,
-                        "solve_ms": round(float(solve_ms), 2),
-                        "warning": "Extracted clues are inconsistent or have no solution. Please inspect and edit any misread clues before solving.",
-                    },
-                )
-                return
 
             reasons: List[str] = []
             if uncertain_rows or uncertain_cols:
@@ -1525,6 +1624,8 @@ class StrictHTTPServer(ThreadingHTTPServer):
     """HTTP server đa luồng; tránh bind trùng cổng khi chạy local trên Windows và cho phép reuse khi deploy container."""
 
     allow_reuse_address = os.name != "nt"
+    daemon_threads = True
+    request_queue_size = 32
 
     def server_bind(self) -> None:
         if os.name == "nt" and self.server_address[0] in ("127.0.0.1", "localhost") and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):

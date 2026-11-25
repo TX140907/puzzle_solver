@@ -5697,12 +5697,11 @@
             setLoading(true, 'Extracting Nonogram clues from image...');
 
             try {
-                const base64 = await new Promise((resolve, reject) => {
-                    const reader = new FileReader();
-                    reader.onload = () => resolve(reader.result);
-                    reader.onerror = reject;
-                    reader.readAsDataURL(file);
-                });
+                const base64 = await prepareImageDataUrl(file);
+                if (base64.length > 14 * 1024 * 1024) {
+                    showUploadError('Compressed image still exceeds upload limit. Please crop the puzzle closer and try again.');
+                    return;
+                }
 
                 const res = await fetch(apiUrl('/api/nonogram/solve-image'), {
                     method: 'POST',
@@ -5867,6 +5866,44 @@
             return { success: false, error: res.status >= 500 ? 'Server error while processing the request.' : (text.slice(0, 140) || `HTTP ${res.status}`) };
         }
 
+        async function prepareImageDataUrl(file, maxDim = 2200) {
+            const rawDataUrl = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(reader.result);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+            try {
+                const img = await new Promise((resolve, reject) => {
+                    const el = new Image();
+                    el.onload = () => resolve(el);
+                    el.onerror = reject;
+                    el.src = rawDataUrl;
+                });
+                const w = img.naturalWidth || img.width || 0;
+                const h = img.naturalHeight || img.height || 0;
+                if (w > 0 && h > 0 && Math.max(w, h) > maxDim) {
+                    const scale = maxDim / Math.max(w, h);
+                    const nw = Math.max(1, Math.round(w * scale));
+                    const nh = Math.max(1, Math.round(h * scale));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = nw;
+                    canvas.height = nh;
+                    const ctx = canvas.getContext('2d');
+                    if (ctx) {
+                        ctx.drawImage(img, 0, 0, nw, nh);
+                        const resizedUrl = canvas.toDataURL('image/jpeg', 0.91);
+                        if (resizedUrl && (resizedUrl.length < rawDataUrl.length || file.size > 9 * 1024 * 1024)) {
+                            return resizedUrl;
+                        }
+                    }
+                }
+            } catch (e) {
+                // Fall back to original DataURL if canvas resize fails
+            }
+            return rawDataUrl;
+        }
+
         // ======================== API CALLS: IMAGE & MANUAL SOLVING ========================
         async function handleImageFile(file) {
             if (!file) return;
@@ -5874,8 +5911,8 @@
                 showUploadError('Please select a valid image file (PNG, JPG, or WEBP).');
                 return;
             }
-            if (file.size > 10 * 1024 * 1024) {
-                showUploadError('Image file exceeds the 10 MB limit. Please choose or crop a smaller screenshot.');
+            if (file.size > 25 * 1024 * 1024) {
+                showUploadError('Image file exceeds the 25 MB limit. Please choose or crop a smaller image.');
                 return;
             }
             state.lastUploadedFile = file;
@@ -5899,12 +5936,11 @@
             );
 
             try {
-                const base64 = await new Promise((resolve, reject) => {
-                    const reader = new FileReader();
-                    reader.onload = () => resolve(reader.result);
-                    reader.onerror = reject;
-                    reader.readAsDataURL(file);
-                });
+                const base64 = await prepareImageDataUrl(file);
+                if (base64.length > 14 * 1024 * 1024) {
+                    showUploadError('Compressed image still exceeds upload limit. Please crop the puzzle closer and try again.');
+                    return;
+                }
 
                 const res = await fetch(apiUrl('/api/solve-image'), {
                     method: 'POST',
