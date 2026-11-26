@@ -137,10 +137,10 @@ def train_layout_detector(
     init_weights_path: Optional[str] = None,
     pt_out: str = NONOGRAM_LAYOUT_PT_PATH,
     onnx_out: str = NONOGRAM_LAYOUT_ONNX_PATH,
-    epochs: int = 25,
+    epochs: int = 35,
     batch_size: int = 24,
     lr: float = 1.5e-3,
-    min_synth_boards: int = 750,
+    min_synth_boards: int = 1600,
     max_dim: int = 45,
     seed: int = 42,
     log_cb: Optional[Callable[[str], None]] = print,
@@ -278,14 +278,32 @@ def train_layout_detector(
     else:
         _log("  [Layout] Training Layout UNet from scratch.")
 
-    bce = nn.BCEWithLogitsLoss()
+    bce = nn.BCEWithLogitsLoss(reduction="none")
+    chan_weights = torch.tensor([1.0, 1.35, 1.35], dtype=torch.float32, device=device).view(1, 3, 1, 1)
 
     def _loss_fn(logits, targets):
         p = torch.sigmoid(logits)
         inter = (p * targets).sum(dim=(0, 2, 3))
         union = p.sum(dim=(0, 2, 3)) + targets.sum(dim=(0, 2, 3)) + 1e-5
-        dice_loss = (1.0 - (2.0 * inter + 1e-5) / union).mean()
-        return 0.50 * bce(logits, targets) + 0.50 * dice_loss
+        cw = chan_weights.view(3)
+        dice_per_c = 1.0 - (2.0 * inter + 1e-5) / union
+        dice_loss = (dice_per_c * cw).sum() / cw.sum()
+        bce_loss = (bce(logits, targets) * chan_weights).mean()
+        return 0.50 * bce_loss + 0.50 * dice_loss
+
+    use_amp = device.type == "cuda"
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp) if hasattr(torch, "amp") else None
+
+    def _augment_layout_batch(xb_t):
+        bsz = xb_t.shape[0]
+        # Moderate brightness/contrast/gamma jitter (preserves faint col_clues top edges)
+        gain = torch.empty((bsz, 3, 1, 1), device=xb_t.device, dtype=xb_t.dtype).uniform_(0.85, 1.18)
+        bias = torch.empty((bsz, 1, 1, 1), device=xb_t.device, dtype=xb_t.dtype).uniform_(-0.08, 0.08)
+        gamma = torch.empty((bsz, 1, 1, 1), device=xb_t.device, dtype=xb_t.dtype).uniform_(0.86, 1.16)
+        out = xb_t.clamp(1e-4, 1.0).pow(gamma) * gain + bias
+        if torch.rand((), device=xb_t.device) < 0.35:
+            out = out + torch.randn_like(out) * float(rng.uniform(0.006, 0.020))
+        return out.clamp(0.0, 1.0)
 
     opt = torch.optim.AdamW(model.parameters(), lr=eff_lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, epochs))
@@ -293,6 +311,7 @@ def train_layout_detector(
         TensorDataset(torch.from_numpy(X_tr), torch.from_numpy(Y_tr)),
         batch_size=min(batch_size, max(1, len(X_tr))),
         shuffle=True,
+        pin_memory=use_amp,
     )
 
     best_iou = -1.0
@@ -302,12 +321,21 @@ def train_layout_detector(
         model.train()
         tot_loss = 0.0
         for xb, yb in tr_loader:
-            xb, yb = xb.to(device), yb.to(device)
-            opt.zero_grad()
-            logits = model(xb)
-            loss = _loss_fn(logits, yb)
-            loss.backward()
-            opt.step()
+            xb, yb = xb.to(device, non_blocking=True), yb.to(device, non_blocking=True)
+            xb = _augment_layout_batch(xb)
+            opt.zero_grad(set_to_none=True)
+            if scaler is not None and use_amp:
+                with torch.amp.autocast("cuda", enabled=True):
+                    logits = model(xb)
+                    loss = _loss_fn(logits.float(), yb)
+                scaler.scale(loss).backward()
+                scaler.step(opt)
+                scaler.update()
+            else:
+                logits = model(xb)
+                loss = _loss_fn(logits, yb)
+                loss.backward()
+                opt.step()
             tot_loss += float(loss.item()) * len(xb)
         sched.step()
 

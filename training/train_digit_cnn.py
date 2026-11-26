@@ -61,7 +61,7 @@ def build_compact_digit_cnn():
 
 
 def _augment_u8_for_cnn(crops_u8: List[np.ndarray], labels: List[int], copies: int, rng: np.random.Generator) -> Tuple[np.ndarray, np.ndarray]:
-    """Augment real 28x28 digit crops (mild shift, scale, morph thickness, contrast jitter)."""
+    """Augment real 28x28 digit crops (shift, scale, rotation, morph thickness, contrast jitter, optional border)."""
     out_x: List[np.ndarray] = []
     out_y: List[int] = []
     k2 = np.ones((2, 2), np.uint8)
@@ -80,13 +80,15 @@ def _augment_u8_for_cnn(crops_u8: List[np.ndarray], labels: List[int], copies: i
                 work = cv2.erode(work, k2, iterations=1)
             dx = int(rng.integers(-2, 3))
             dy = int(rng.integers(-2, 3))
-            ang = float(rng.uniform(-4.0, 4.0))
-            M = cv2.getRotationMatrix2D((14.0, 14.0), ang, float(rng.uniform(0.92, 1.08)))
+            ang = float(rng.uniform(-6.0, 6.0))
+            M = cv2.getRotationMatrix2D((14.0, 14.0), ang, float(rng.uniform(0.90, 1.10)))
             M[0, 2] += dx
             M[1, 2] += dy
             work = cv2.warpAffine(work, M, (CNN_INPUT_SIZE, CNN_INPUT_SIZE), borderValue=0)
-            if rng.random() < 0.35:
-                work = np.clip(work.astype(np.float32) * float(rng.uniform(0.75, 1.15)), 0, 255).astype(np.uint8)
+            if rng.random() < 0.25:
+                work = cv2.GaussianBlur(work, (3, 3), float(rng.uniform(0.35, 0.70)))
+            if rng.random() < 0.40:
+                work = np.clip(work.astype(np.float32) * float(rng.uniform(0.72, 1.18)), 0, 255).astype(np.uint8)
             out_x.append(work)
             out_y.append(int(lbl))
     if not out_x:
@@ -101,10 +103,10 @@ def train_digit_cnn(
     init_weights_path: Optional[str] = None,
     pt_out: str = NONOGRAM_CNN_PT_PATH,
     onnx_out: str = NONOGRAM_CNN_ONNX_PATH,
-    epochs: int = 25,
+    epochs: int = 35,
     batch_size: int = 256,
     lr: float = 1.5e-3,
-    patience: int = 7,
+    patience: int = 10,
     seed: int = 42,
     log_cb: Optional[Callable[[str], None]] = print,
 ) -> Dict[str, Any]:
@@ -153,7 +155,7 @@ def train_digit_cnn(
 
     # Prepare augmented real crops if provided (Train split ONLY)
     aug_real_u8, aug_real_y = (
-        _augment_u8_for_cnn(real_crops_u8 or [], real_labels or [], copies=6, rng=rng)
+        _augment_u8_for_cnn(real_crops_u8 or [], real_labels or [], copies=10, rng=rng)
         if real_crops_u8 and len(real_crops_u8) > 0
         else (np.zeros((0, 28, 28), dtype=np.uint8), np.zeros((0,), dtype=np.int64))
     )
@@ -196,14 +198,45 @@ def train_digit_cnn(
         return correct / float(max(1, len(arr_y)))
 
     def _run_stage(stage_name: str, x_u8: np.ndarray, y_arr: np.ndarray, n_ep: int, s_lr: float, pat: int) -> Tuple[Dict[str, Any], float]:
+        import torch.nn.functional as F
+
         crit = nn.CrossEntropyLoss(label_smoothing=0.04)
         opt = torch.optim.AdamW(model.parameters(), lr=s_lr, weight_decay=1e-4)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=max(1, n_ep))
+        use_amp = device.type == "cuda"
+        scaler = torch.amp.GradScaler("cuda", enabled=use_amp) if hasattr(torch, "amp") else None
         loader = DataLoader(
             TensorDataset(_to_tensor_x(x_u8), torch.from_numpy(y_arr)),
             batch_size=min(batch_size, max(1, len(y_arr))),
             shuffle=True,
+            pin_memory=use_amp,
         )
+
+        def _gpu_augment_batch(xb_t):
+            bsz, _, hh, ww = xb_t.shape
+            # Fast GPU micro-affine jitter (±6 deg, 0.90..1.10 scale, ±2px shift)
+            ang = torch.empty(bsz, device=xb_t.device).uniform_(-0.105, 0.105)
+            sc = torch.empty(bsz, device=xb_t.device).uniform_(0.90, 1.10)
+            tx = torch.empty(bsz, device=xb_t.device).uniform_(-2.0 / ww * 2.0, 2.0 / ww * 2.0)
+            ty = torch.empty(bsz, device=xb_t.device).uniform_(-2.0 / hh * 2.0, 2.0 / hh * 2.0)
+            cos_a = torch.cos(ang) / sc
+            sin_a = torch.sin(ang) / sc
+            theta = torch.zeros((bsz, 2, 3), device=xb_t.device, dtype=xb_t.dtype)
+            theta[:, 0, 0] = cos_a
+            theta[:, 0, 1] = -sin_a
+            theta[:, 0, 2] = tx
+            theta[:, 1, 0] = sin_a
+            theta[:, 1, 1] = cos_a
+            theta[:, 1, 2] = ty
+            grid = F.affine_grid(theta, xb_t.size(), align_corners=False)
+            out = F.grid_sample(xb_t, grid, mode="bilinear", padding_mode="zeros", align_corners=False)
+            # Contrast / gamma / gentle noise jitter
+            gain = torch.empty((bsz, 1, 1, 1), device=xb_t.device, dtype=xb_t.dtype).uniform_(0.78, 1.22)
+            out = (out * gain).clamp(0.0, 1.0)
+            if torch.rand((), device=xb_t.device) < 0.35:
+                out = (out + torch.randn_like(out) * 0.025).clamp(0.0, 1.0)
+            return out
+
         best_va = -1.0
         best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
         no_imp = 0
@@ -211,12 +244,22 @@ def train_digit_cnn(
             model.train()
             tot_loss = 0.0
             for xb, yb in loader:
-                xb, yb = xb.to(device), yb.to(device)
-                opt.zero_grad()
-                out = model(xb)
-                loss = crit(out, yb)
-                loss.backward()
-                opt.step()
+                xb, yb = xb.to(device, non_blocking=True), yb.to(device, non_blocking=True)
+                if torch.rand((), device=xb.device) < 0.70:
+                    xb = _gpu_augment_batch(xb)
+                opt.zero_grad(set_to_none=True)
+                if scaler is not None and use_amp:
+                    with torch.amp.autocast("cuda", enabled=True):
+                        out = model(xb)
+                        loss = crit(out.float(), yb)
+                    scaler.scale(loss).backward()
+                    scaler.step(opt)
+                    scaler.update()
+                else:
+                    out = model(xb)
+                    loss = crit(out, yb)
+                    loss.backward()
+                    opt.step()
                 tot_loss += float(loss.item()) * len(yb)
             sched.step()
             va_acc = _eval_loader(model, X_va_u8, y_va)
@@ -244,7 +287,7 @@ def train_digit_cnn(
         rep_i = rng.choice(len(y_tr), size=n_rep, replace=False)
         X_s2_u8 = np.concatenate([aug_real_u8, X_tr_u8[rep_i]], axis=0)
         y_s2 = np.concatenate([aug_real_y, y_tr[rep_i]], axis=0)
-        s2_ep = min(10, max(5, epochs // 3))
+        s2_ep = min(14, max(6, epochs // 3))
         _log(f"  [CNN] Stage 2 Fine-Tune on Real + 1:1 Replay (n={len(y_s2)}, epochs={s2_ep}, lr={lr*0.25:.5f})")
         s2_sd, s2_va = _run_stage("S2", X_s2_u8, y_s2, s2_ep, lr * 0.25, max(4, patience // 2))
         if s2_va >= s1_va - 0.005:

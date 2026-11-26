@@ -280,9 +280,9 @@ def _render_digit_mask(ch: str, font_path: Optional[str], font_px: int, bold_bia
 
     if bold_bias > 0:
         arr = cv2.dilate(arr, np.ones((2, 2), np.uint8), iterations=1)
-    elif bold_bias < 0 and np.max(arr) > 0:
+    elif bold_bias < 0 and font_px >= 18 and np.max(arr) > 0:
         er = cv2.erode(arr, np.ones((2, 2), np.uint8), iterations=1)
-        if np.max(er) > 80:
+        if np.max(er) > 80 and int(np.sum(er > 40)) >= int(0.55 * np.sum(arr > 40)):
             arr = er
 
     ys, xs = np.where(arr > 24)
@@ -290,6 +290,176 @@ def _render_digit_mask(ch: str, font_path: Optional[str], font_px: int, bold_bia
         return np.zeros((max(6, font_px // 2), max(3, font_px // 3)), dtype=np.uint8), max(3, font_px // 3), max(6, font_px // 2)
     cropped = arr[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
     return cropped, cropped.shape[1], cropped.shape[0]
+
+
+def _render_7seg_digit_mask(ch: str, font_px: int, bold_bias: int) -> Tuple[np.ndarray, int, int]:
+    """Render a 7-segment / LCD digit mask `'0'..'9'` (matches TV/handheld game clues)."""
+    seg_map = {
+        "0": (1, 1, 1, 1, 1, 1, 0),
+        "1": (0, 1, 1, 0, 0, 0, 0),
+        "2": (1, 1, 0, 1, 1, 0, 1),
+        "3": (1, 1, 1, 1, 0, 0, 1),
+        "4": (0, 1, 1, 0, 0, 1, 1),
+        "5": (1, 0, 1, 1, 0, 1, 1),
+        "6": (1, 0, 1, 1, 1, 1, 1),
+        "7": (1, 1, 1, 0, 0, 0, 0),
+        "8": (1, 1, 1, 1, 1, 1, 1),
+        "9": (1, 1, 1, 1, 0, 1, 1),
+    }
+    segs = seg_map.get(ch)
+    if segs is None:
+        return np.zeros((max(6, font_px), max(3, font_px // 2)), dtype=np.uint8), max(3, font_px // 2), max(6, font_px)
+    h = max(12, int(round(font_px * 1.05)))
+    w = max(7, int(round(h * 0.58)))
+    th = max(2, int(round(h * (0.17 if bold_bias >= 0 else 0.12))))
+    arr = np.zeros((h, w), dtype=np.uint8)
+    m = max(1, th // 2)
+    ym = h // 2
+    pts = [
+        ((m, m), (w - 1 - m, m)),             # a: top
+        ((w - 1 - m, m), (w - 1 - m, ym)),    # b: top-right
+        ((w - 1 - m, ym), (w - 1 - m, h - 1 - m)),  # c: bot-right
+        ((m, h - 1 - m), (w - 1 - m, h - 1 - m)),   # d: bot
+        ((m, ym), (m, h - 1 - m)),            # e: bot-left
+        ((m, m), (m, ym)),                    # f: top-left
+        ((m, ym), (w - 1 - m, ym)),           # g: mid
+    ]
+    for active, (p1, p2) in zip(segs, pts):
+        if active:
+            cv2.line(arr, p1, p2, 255, th, cv2.LINE_AA)
+    ys, xs = np.where(arr > 24)
+    if len(xs) == 0:
+        return arr, w, h
+    cropped = arr[ys.min() : ys.max() + 1, xs.min() : xs.max() + 1]
+    return cropped, cropped.shape[1], cropped.shape[0]
+
+
+def _degrade_handwritten_mask(raw28: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+    """Convert raw 28x28 handwritten mask into varied pen/pencil/camera clue strokes."""
+    work = raw28.astype(np.uint8)
+    # Random mild rotation / slant and aspect squeeze matching handwritten clues
+    ang = float(rng.uniform(-9.0, 9.0))
+    scale_x = float(rng.uniform(0.76, 1.06))
+    scale_y = float(rng.uniform(0.88, 1.06))
+    M = cv2.getRotationMatrix2D((14.0, 14.0), ang, 1.0)
+    M[0, 0] *= scale_x
+    M[0, 1] *= scale_x
+    M[1, 0] *= scale_y
+    M[1, 1] *= scale_y
+    work = cv2.warpAffine(work, M, (28, 28), flags=cv2.INTER_LINEAR, borderValue=0)
+    op_u = rng.random()
+    k2 = np.ones((2, 2), np.uint8)
+    if op_u < 0.34:
+        er = cv2.erode(work, k2, iterations=1)
+        if np.max(er) > 85:
+            work = er
+    elif op_u < 0.60:
+        work = cv2.dilate(work, k2, iterations=1)
+    if rng.random() < 0.35:
+        work = cv2.GaussianBlur(work, (3, 3), float(rng.uniform(0.35, 0.70)))
+    return work
+
+
+def load_handwritten_digit_bank(
+    per_digit: int = 2000,
+    seed: int = 2026,
+    cache_root: Optional[str] = None,
+    log_cb: Optional[Callable[[str], None]] = print,
+) -> Optional[Dict[str, object]]:
+    """
+    Download/load upright EMNIST('digits') + MNIST digits if `torchvision` is installed.
+    Returns train/test tight 0..255 masks per digit class `{0..9}` + degraded clue crops.
+    """
+    if per_digit <= 0:
+        return None
+    try:
+        from torchvision import datasets  # type: ignore
+    except Exception:
+        if log_cb:
+            log_cb("  [Handwritten] torchvision not installed -> skipping EMNIST/MNIST bank.")
+        return None
+
+    root_dir = cache_root or os.path.join(PACKAGE_DIR, "training", "cache", "torchvision_digits")
+    os.makedirs(root_dir, exist_ok=True)
+    rng = np.random.default_rng(seed + 131)
+
+    train_raw: Dict[int, List[np.ndarray]] = {d: [] for d in range(10)}
+    test_raw: Dict[int, List[np.ndarray]] = {d: [] for d in range(10)}
+
+    def _harvest(ds, target: Dict[int, List[np.ndarray]], transpose_emnist: bool, cap_each: int) -> int:
+        data_np = ds.data.numpy()
+        lbls_np = ds.targets.numpy()
+        added = 0
+        for d in range(10):
+            idxs = np.where(lbls_np == d)[0]
+            if len(idxs) == 0:
+                continue
+            pick = rng.choice(idxs, size=min(len(idxs), cap_each), replace=False)
+            for idx in pick:
+                arr = data_np[int(idx)].astype(np.uint8)
+                # torchvision EMNIST `.data` is transposed relative to human upright view
+                if transpose_emnist:
+                    arr = arr.T.copy()
+                target[d].append(arr)
+                added += 1
+        return added
+
+    loaded_sources: List[str] = []
+    cap_tr = max(20, int(round(per_digit * 0.90)))
+    cap_te = max(10, per_digit - cap_tr)
+    try:
+        em_tr = datasets.EMNIST(root=root_dir, split="digits", train=True, download=True)
+        em_te = datasets.EMNIST(root=root_dir, split="digits", train=False, download=True)
+        _harvest(em_tr, train_raw, True, int(np.ceil(cap_tr * 0.72)))
+        _harvest(em_te, test_raw, True, int(np.ceil(cap_te * 0.72)))
+        loaded_sources.append("EMNIST-digits")
+    except Exception as exc:
+        if log_cb:
+            log_cb(f"  [Handwritten] EMNIST load skipped ({exc})")
+
+    try:
+        mn_tr = datasets.MNIST(root=root_dir, train=True, download=True)
+        mn_te = datasets.MNIST(root=root_dir, train=False, download=True)
+        _harvest(mn_tr, train_raw, False, max(10, cap_tr - min(len(v) for v in train_raw.values())))
+        _harvest(mn_te, test_raw, False, max(5, cap_te - min(len(v) for v in test_raw.values())))
+        loaded_sources.append("MNIST")
+    except Exception as exc:
+        if log_cb:
+            log_cb(f"  [Handwritten] MNIST load skipped ({exc})")
+
+    if not loaded_sources:
+        return None
+
+    def _build_split(pool: Dict[int, List[np.ndarray]], cap: int):
+        crops: List[Tuple[np.ndarray, int]] = []
+        masks_by_d: Dict[int, List[np.ndarray]] = {d: [] for d in range(10)}
+        for d in range(10):
+            items = pool[d]
+            if not items:
+                continue
+            perm_i = rng.permutation(len(items))[:cap]
+            for idx in perm_i:
+                deg = _degrade_handwritten_mask(items[int(idx)], rng)
+                c = _tight_soft_or_bin_crop(deg, rng, thr=85, is_paired=(rng.random() < 0.20))
+                if c is None:
+                    continue
+                masks_by_d[d].append(c)
+                crops.append((_maybe_border_or_strike_u8(c, rng), d))
+        return crops, masks_by_d
+
+    tr_crops, tr_masks = _build_split(train_raw, cap_tr)
+    te_crops, te_masks = _build_split(test_raw, cap_te)
+    if log_cb:
+        log_cb(
+            f"  [Handwritten] Loaded {'+'.join(loaded_sources)} upright bank: "
+            f"train={len(tr_crops)} crops, test={len(te_crops)} crops."
+        )
+    return {
+        "train_crops": tr_crops,
+        "test_crops": te_crops,
+        "train_masks": tr_masks,
+        "test_masks": te_masks,
+    }
 
 
 def _blend_alpha_rgb(
@@ -309,11 +479,86 @@ def _blend_alpha_rgb(
     img[y0:y1, x0:x1] = np.clip(np.round(blended), 0, 255).astype(np.uint8)
 
 
-def _draw_x_mark(
-    img: np.ndarray, x0: int, y0: int, x1: int, y1: int, color_bgr: Tuple[int, int, int], thickness: int, rng: np.random.Generator
+def _draw_scribble_fill(
+    img: np.ndarray, x0: int, y0: int, x1: int, y1: int, color_bgr: Tuple[int, int, int], rng: np.random.Generator
 ) -> None:
-    pad = max(3, int(round((x1 - x0) * rng.uniform(0.18, 0.28))))
-    if x1 - x0 - 2 * pad < 3 or y1 - y0 - 2 * pad < 3:
+    """Simulate real human pen/pencil scribbled shading inside a Nonogram cell."""
+    cw, ch = x1 - x0, y1 - y0
+    if cw < 5 or ch < 5:
+        img[y0 + 1 : y1 - 1, x0 + 1 : x1 - 1] = color_bgr
+        return
+    mode = int(rng.integers(0, 3))
+    if mode == 0:
+        # Solid marker fill with uneven interior margin & slight corner overshoot
+        pad_l = int(rng.integers(0, max(2, cw // 6)))
+        pad_r = int(rng.integers(0, max(2, cw // 6)))
+        pad_t = int(rng.integers(0, max(2, ch // 6)))
+        pad_b = int(rng.integers(0, max(2, ch // 6)))
+        cv2.rectangle(
+            img,
+            (max(0, x0 + pad_l), max(0, y0 + pad_t)),
+            (min(img.shape[1] - 1, x1 - pad_r), min(img.shape[0] - 1, y1 - pad_b)),
+            color_bgr,
+            -1,
+        )
+    else:
+        # Hatching / zig-zag pen strokes (incomplete shading with white paper gaps)
+        step = max(2, int(round(min(cw, ch) * float(rng.uniform(0.14, 0.24)))))
+        thk = max(1, int(round(min(cw, ch) * float(rng.uniform(0.10, 0.20)))))
+        if mode == 1:
+            for d in range(-ch, cw + ch, step):
+                p1 = (x0 + max(1, min(cw - 2, d)), y0 + max(1, min(ch - 2, -d + int(rng.integers(-1, 2)))))
+                p2 = (x0 + max(1, min(cw - 2, d - ch)), y0 + max(1, min(ch - 2, ch + int(rng.integers(-1, 2)))))
+                cv2.line(img, p1, p2, color_bgr, thk, cv2.LINE_AA)
+        else:
+            pts = []
+            for k, yy in enumerate(range(y0 + 2, y1 - 1, step)):
+                xx = (x0 + int(rng.integers(1, max(2, cw // 4)))) if (k % 2 == 0) else (x1 - int(rng.integers(1, max(2, cw // 4))))
+                pts.append((xx, yy + int(rng.integers(-1, 2))))
+            if len(pts) >= 2:
+                cv2.polylines(img, [np.array(pts, dtype=np.int32)], False, color_bgr, thk, cv2.LINE_AA)
+
+
+def _draw_x_mark(
+    img: np.ndarray,
+    x0: int,
+    y0: int,
+    x1: int,
+    y1: int,
+    color_bgr: Tuple[int, int, int],
+    thickness: int,
+    rng: np.random.Generator,
+    handdrawn_prob: float = 0.25,
+) -> None:
+    cw, ch = x1 - x0, y1 - y0
+    if rng.random() < handdrawn_prob and cw >= 9 and ch >= 9:
+        # Asymmetric / jittered / slightly overshooting pen or pencil X
+        pad_a = int(round(cw * float(rng.uniform(-0.04, 0.22))))
+        pad_b = int(round(cw * float(rng.uniform(0.06, 0.28))))
+        mid_jx = int(round(cw * float(rng.uniform(-0.08, 0.08))))
+        mid_jy = int(round(ch * float(rng.uniform(-0.08, 0.08))))
+        xm = (x0 + x1) // 2 + mid_jx
+        ym = (y0 + y1) // 2 + mid_jy
+        s1 = np.array(
+            [
+                (x0 + pad_a + int(rng.integers(-1, 2)), y0 + pad_b + int(rng.integers(-1, 2))),
+                (xm, ym),
+                (x1 - pad_b + int(rng.integers(-1, 2)), y1 - pad_a + int(rng.integers(-1, 2))),
+            ],
+            dtype=np.int32,
+        )
+        s2 = np.array(
+            [
+                (x1 - pad_a + int(rng.integers(-1, 2)), y0 + pad_b + int(rng.integers(-1, 2))),
+                (xm + int(rng.integers(-1, 2)), ym + int(rng.integers(-1, 2))),
+                (x0 + pad_b + int(rng.integers(-1, 2)), y1 - pad_a + int(rng.integers(-1, 2))),
+            ],
+            dtype=np.int32,
+        )
+        cv2.polylines(img, [s1, s2], False, color_bgr, max(1, thickness), cv2.LINE_AA)
+        return
+    pad = max(3, int(round(cw * rng.uniform(0.18, 0.28))))
+    if cw - 2 * pad < 3 or ch - 2 * pad < 3:
         return
     p1 = (x0 + pad, y0 + pad)
     p2 = (x1 - pad, y1 - pad)
@@ -321,6 +566,84 @@ def _draw_x_mark(
     p4 = (x0 + pad, y1 - pad)
     cv2.line(img, p1, p2, color_bgr, thickness, cv2.LINE_AA)
     cv2.line(img, p3, p4, color_bgr, thickness, cv2.LINE_AA)
+
+
+def _apply_camera_photo_effect(
+    canvas: np.ndarray,
+    grid_box: Tuple[int, int, int, int],
+    row_box: Tuple[int, int, int, int],
+    col_box: Tuple[int, int, int, int],
+    rng: np.random.Generator,
+    is_lcd: bool = False,
+) -> Tuple[np.ndarray, Tuple[int, int, int, int], Tuple[int, int, int, int], Tuple[int, int, int, int]]:
+    """Apply real-world camera artifacts (uneven lighting/shadow, optional LCD moire, mild keystone tilt + blur/noise)."""
+    h, w = canvas.shape[:2]
+    work = canvas.astype(np.float32)
+
+    # 1. Uneven room lighting / hand shadow gradient + optional bright glare spot
+    ang = float(rng.uniform(0.0, 2.0 * np.pi))
+    xx = np.linspace(-1.0, 1.0, w, dtype=np.float32)[None, :]
+    yy = np.linspace(-1.0, 1.0, h, dtype=np.float32)[:, None]
+    plane = np.cos(ang) * xx + np.sin(ang) * yy
+    illum = 1.0 + float(rng.uniform(0.10, 0.26)) * plane - float(rng.uniform(0.0, 0.08))
+    if rng.random() < 0.35:
+        gx_c = float(rng.uniform(-0.7, 0.7))
+        gy_c = float(rng.uniform(-0.7, 0.7))
+        glare = np.exp(-((xx - gx_c) ** 2 + (yy - gy_c) ** 2) / float(rng.uniform(0.18, 0.55)))
+        work += glare[:, :, None] * float(rng.uniform(18.0, 48.0))
+    work *= illum[:, :, None]
+
+    # 2. Optional TV/monitor moire scanlines
+    if is_lcd or rng.random() < 0.25:
+        freq_y = float(rng.uniform(0.55, 1.65))
+        freq_x = float(rng.uniform(0.45, 1.45))
+        moire = 1.0 + float(rng.uniform(0.025, 0.065)) * np.sin(yy * h * freq_y) * np.cos(xx * w * freq_x)
+        work *= moire[:, :, None]
+
+    # 3. Mild ISO grain / sensor noise
+    if rng.random() < 0.75:
+        sigma = float(rng.uniform(2.5, 7.5))
+        work += rng.normal(0.0, sigma, size=work.shape).astype(np.float32)
+
+    out = np.clip(np.round(work), 0, 255).astype(np.uint8)
+
+    # 4. Mild perspective keystone tilt (keeping warped L-boxes tight and valid)
+    new_gb, new_rb, new_cb = grid_box, row_box, col_box
+    if rng.random() < 0.68 and w >= 64 and h >= 64:
+        src = np.array([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]], dtype=np.float32)
+        dx = float(rng.uniform(0.015, 0.048)) * w
+        dy = float(rng.uniform(0.015, 0.048)) * h
+        dst = np.array(
+            [
+                [float(rng.uniform(0.0, dx)), float(rng.uniform(0.0, dy))],
+                [w - 1 - float(rng.uniform(0.0, dx)), float(rng.uniform(0.0, dy))],
+                [w - 1 - float(rng.uniform(0.0, dx)), h - 1 - float(rng.uniform(0.0, dy))],
+                [float(rng.uniform(0.0, dx)), h - 1 - float(rng.uniform(0.0, dy))],
+            ],
+            dtype=np.float32,
+        )
+        H_mat = cv2.getPerspectiveTransform(src, dst)
+        warped = cv2.warpPerspective(out, H_mat, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+        def _warp_box(b: Tuple[int, int, int, int]) -> Tuple[int, int, int, int]:
+            pts = np.array([[[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]]], dtype=np.float32)
+            tp = cv2.perspectiveTransform(pts, H_mat)[0]
+            x0 = max(0, min(w - 2, int(np.floor(np.min(tp[:, 0])))))
+            y0 = max(0, min(h - 2, int(np.floor(np.min(tp[:, 1])))))
+            x1 = max(x0 + 1, min(w, int(np.ceil(np.max(tp[:, 0])))))
+            y1 = max(y0 + 1, min(h, int(np.ceil(np.max(tp[:, 1])))))
+            return (x0, y0, x1, y1)
+
+        cand_gb = _warp_box(grid_box)
+        cand_rb = _warp_box(row_box)
+        cand_cb = _warp_box(col_box)
+        if cand_gb[2] - cand_gb[0] >= 20 and cand_gb[3] - cand_gb[1] >= 20:
+            out = warped
+            new_gb, new_rb, new_cb = cand_gb, cand_rb, cand_cb
+
+    if rng.random() < 0.55:
+        out = cv2.GaussianBlur(out, (3, 3), float(rng.uniform(0.35, 0.75)))
+    return out, new_gb, new_rb, new_cb
 
 
 def _sample_grid_dims(rng: np.random.Generator, max_dim: int) -> Tuple[int, int]:
@@ -351,6 +674,8 @@ def render_synthetic_puzzle(
     rng: np.random.Generator,
     font_paths: List[str],
     max_dim: int = 45,
+    camera_photo_prob: float = 0.0,
+    hw_digit_masks: Optional[Dict[int, List[np.ndarray]]] = None,
 ) -> Dict[str, object]:
     """
     Render one full Nonogram board image + exact GT clues + extracted digit crops.
@@ -385,15 +710,24 @@ def render_synthetic_puzzle(
                 "rounded_tiles",
                 "gradient_headers",
                 "colored_cards",
+                "paper_handwritten",
+                "paper_handwritten",
             ]
         )
     )
-    if max(R, C) > 25 and style in ("pill_badges", "rounded_tiles", "colored_cards"):
-        style = "unframed"  # Pill badges and wide gapped tiles aren't used on tiny dense >25x25 boards
+    if max(R, C) > 25 and style in ("pill_badges", "rounded_tiles", "colored_cards", "paper_handwritten"):
+        style = "unframed"  # Pill badges, paper sketches and wide gapped tiles aren't used on dense >25x25 boards
 
     font_path = _pick_weighted_font(font_paths, rng)
     font_px = max(8, int(round(cell_px * float(rng.uniform(0.50, 0.72)))))
     bold_bias = int(rng.choice([-1, 0, 0, 1]))
+    use_7seg = (style != "paper_handwritten") and (rng.random() < 0.08)
+    use_hw_digits = (
+        style == "paper_handwritten"
+        and hw_digit_masks is not None
+        and all(len(hw_digit_masks.get(d, ())) > 0 for d in range(10))
+        and rng.random() < 0.78
+    )
 
     # Measure required header extents so clues never clip outside margins
     has_two_digit_r = any(v >= 10 for rc in row_clues for v in rc)
@@ -486,6 +820,22 @@ def render_synthetic_puzzle(
         clue_faint_bgr = (155, 165, 178)
         fill_bgr = clue_bold_bgr
         x_bgr = (135, 145, 155)
+    elif style == "paper_handwritten":
+        paper_base = int(rng.integers(228, 248))
+        bg_bgr = (
+            int(np.clip(paper_base - int(rng.integers(4, 16)), 200, 250)),
+            int(np.clip(paper_base - int(rng.integers(0, 6)), 205, 252)),
+            paper_base,
+        )
+        card_bgr = bg_bgr
+        line_thin_bgr = tuple(int(rng.integers(148, 192)) for _ in range(3))
+        line_5_bgr = tuple(int(rng.integers(28, 72)) for _ in range(3))
+        # Blue pen, black pen, or dark pencil clues
+        clue_bold_bgr = tuple(int(v) for v in rng.choice([[32, 32, 36], [135, 65, 32], [68, 68, 74]]))
+        clue_two_bgr = clue_bold_bgr
+        clue_faint_bgr = tuple(int(np.clip(v + 48, 85, 175)) for v in clue_bold_bgr)
+        fill_bgr = tuple(int(v) for v in rng.choice([[42, 42, 46], [140, 68, 35], [65, 65, 72]]))
+        x_bgr = tuple(int(v) for v in rng.choice([[78, 78, 86], [145, 82, 48], [60, 60, 170]]))
     else:
         base_v = int(rng.integers(236, 255))
         tint = int(rng.integers(-10, 8))
@@ -511,6 +861,15 @@ def render_synthetic_puzzle(
         x_bgr = (xv, xv, xv)
 
     canvas = np.full((img_h, img_w, 3), bg_bgr, dtype=np.uint8)
+    if style == "paper_handwritten" and rng.random() < 0.60:
+        # Subtle notebook graph / ruled grid background (faint blue-gray lines)
+        g_col = tuple(int(np.clip(v - int(rng.integers(5, 12)), 185, 244)) for v in bg_bgr)
+        step_bg = max(14, cell_px)
+        for yy in range(0, img_h, step_bg):
+            cv2.line(canvas, (0, yy), (img_w - 1, yy), g_col, 1)
+        if rng.random() < 0.65:
+            for xx in range(0, img_w, step_bg):
+                cv2.line(canvas, (xx, 0), (xx, img_h - 1), g_col, 1)
 
     # Optional subtle striped/alternating clue strips (like #12 / #15 / #20)
     alt_tint = (
@@ -519,7 +878,7 @@ def render_synthetic_puzzle(
             int(np.clip(card_bgr[1] - 10, 185, 255)),
             int(np.clip(card_bgr[2] - 8, 185, 255)),
         )
-        if style not in ("dark_theme", "meow_dark")
+        if style not in ("dark_theme", "meow_dark", "paper_handwritten")
         else bg_bgr
     )
     for r in range(R):
@@ -535,7 +894,7 @@ def render_synthetic_puzzle(
             canvas[ry0:ry1, outer_pad:gx0] = bg_bgr
             cv2.rectangle(canvas, (outer_pad + 2, ry0 + 2), (max(outer_pad + 5, gx0 - 2), ry1 - 2), card_bgr, -1)
             cv2.rectangle(canvas, (outer_pad + 2, ry0 + 2), (max(outer_pad + 5, gx0 - 2), ry1 - 2), line_thin_bgr, 1)
-        else:
+        elif style != "paper_handwritten":
             col = card_bgr if r % 2 == 0 else alt_tint
             canvas[ry0:ry1, outer_pad:gx0] = col
     for c in range(C):
@@ -551,14 +910,16 @@ def render_synthetic_puzzle(
             canvas[outer_pad:gy0, cx0:cx1] = bg_bgr
             cv2.rectangle(canvas, (cx0 + 2, outer_pad + 2), (cx1 - 2, max(outer_pad + 5, gy0 - 2)), card_bgr, -1)
             cv2.rectangle(canvas, (cx0 + 2, outer_pad + 2), (cx1 - 2, max(outer_pad + 5, gy0 - 2)), line_thin_bgr, 1)
-        else:
+        elif style != "paper_handwritten":
             col = card_bgr if c % 2 == 0 else alt_tint
             canvas[outer_pad:gy0, cx0:cx1] = col
 
-    # Optional grid cells fill (partial game progress + random X marks!)
-    p_fill = float(rng.uniform(0.0, 0.68))
-    p_x = float(rng.uniform(0.0, 0.55))
+    # Optional grid cells fill (partial game progress + real-world scribbled fills + messy X marks)
+    p_fill = float(rng.uniform(0.0, 0.72))
+    p_x = float(rng.uniform(0.0, 0.60))
     x_thick = 1 if cell_px < 22 else int(rng.choice([1, 2]))
+    scribble_board = (style == "paper_handwritten") or (rng.random() < 0.14)
+    hd_x_prob = 0.88 if style == "paper_handwritten" else (0.35 if scribble_board else 0.15)
     for r in range(R):
         for c in range(C):
             ry0, ry1 = gy0 + r * cell_px, gy0 + (r + 1) * cell_px
@@ -569,16 +930,19 @@ def render_synthetic_puzzle(
                 cv2.rectangle(canvas, (cx0 + gap_t, ry0 + gap_t), (cx1 - gap_t, ry1 - gap_t), tile_col, -1)
                 cv2.rectangle(canvas, (cx0 + gap_t, ry0 + gap_t), (cx1 - gap_t, ry1 - gap_t), line_thin_bgr, 1)
                 if grid[r, c] == 0 and rng.random() < p_x:
-                    _draw_x_mark(canvas, cx0 + gap_t, ry0 + gap_t, cx1 - gap_t, ry1 - gap_t, x_bgr, x_thick, rng)
+                    _draw_x_mark(canvas, cx0 + gap_t, ry0 + gap_t, cx1 - gap_t, ry1 - gap_t, x_bgr, x_thick, rng, handdrawn_prob=0.10)
             elif grid[r, c] == 1 and rng.random() < p_fill:
-                jitter = int(rng.integers(-12, 13))
+                jitter = int(rng.integers(-14, 15))
                 cf = tuple(int(np.clip(v + jitter, 0, 255)) for v in fill_bgr)
-                pad_f = 1
-                canvas[ry0 + pad_f : ry1 - pad_f, cx0 + pad_f : cx1 - pad_f] = cf
+                if scribble_board and rng.random() < 0.78:
+                    _draw_scribble_fill(canvas, cx0, ry0, cx1, ry1, cf, rng)
+                else:
+                    pad_f = 1
+                    canvas[ry0 + pad_f : ry1 - pad_f, cx0 + pad_f : cx1 - pad_f] = cf
             elif grid[r, c] == 0 and rng.random() < p_x:
-                jitter = int(rng.integers(-20, 21))
-                cx_col = tuple(int(np.clip(v + jitter, 30, 220)) for v in x_bgr)
-                _draw_x_mark(canvas, cx0, ry0, cx1, ry1, cx_col, x_thick, rng)
+                jitter = int(rng.integers(-22, 23))
+                cx_col = tuple(int(np.clip(v + jitter, 25, 225)) for v in x_bgr)
+                _draw_x_mark(canvas, cx0, ry0, cx1, ry1, cx_col, x_thick, rng, handdrawn_prob=hd_x_prob)
 
     # Draw play grid lines (bold outer border + thicker every 5 cells; skipped for borderless rounded_tiles)
     if style != "rounded_tiles":
@@ -651,10 +1015,22 @@ def render_synthetic_puzzle(
     digit_crops: List[np.ndarray] = []
     digit_labels: List[int] = []
 
+    def _render_clue_char(ch: str) -> Tuple[np.ndarray, int, int]:
+        if use_hw_digits and ch.isdigit():
+            pool_m = hw_digit_masks[int(ch)]
+            raw_m = pool_m[int(rng.integers(0, len(pool_m)))]
+            th = max(6, int(round(font_px * float(rng.uniform(0.92, 1.18)))))
+            tw = max(3, int(round(raw_m.shape[1] * (th / float(max(1, raw_m.shape[0]))))))
+            resized = cv2.resize(raw_m, (tw, th), interpolation=cv2.INTER_AREA if th < raw_m.shape[0] else cv2.INTER_LINEAR)
+            return resized, tw, th
+        if use_7seg and ch.isdigit():
+            return _render_7seg_digit_mask(ch, font_px, bold_bias)
+        return _render_digit_mask(ch, font_path, font_px, bold_bias)
+
     def _draw_clue_number(num: int, cx_mid: int, cy_mid: int, is_dim: bool) -> None:
         s = str(num)
         # Render characters tightly (possibly touching when len == 2)
-        char_masks = [_render_digit_mask(ch, font_path, font_px, bold_bias) for ch in s]
+        char_masks = [_render_clue_char(ch) for ch in s]
         kerning = int(rng.integers(-1, 3)) if len(s) == 2 else 0
         total_w = sum(m[1] for m in char_masks) + (kerning if len(s) == 2 else 0)
         max_h = max(m[2] for m in char_masks)
@@ -781,14 +1157,6 @@ def render_synthetic_puzzle(
     else:
         full_w, full_h = img_w, img_h
 
-    # Mild screenshot/compression artifacts on 35% of boards
-    if rng.random() < 0.35:
-        if rng.random() < 0.5:
-            canvas = cv2.GaussianBlur(canvas, (3, 3), float(rng.uniform(0.35, 0.70)))
-        q = int(rng.integers(72, 95))
-        _, enc = cv2.imencode(".jpg", canvas, [cv2.IMWRITE_JPEG_QUALITY, q])
-        canvas = cv2.imdecode(enc, cv2.IMREAD_COLOR)
-
     gx0_abs = off_x + gx0
     gy0_abs = off_y + gy0
     gx1_abs = gx0_abs + grid_w
@@ -796,6 +1164,32 @@ def render_synthetic_puzzle(
     rx0_abs = off_x + outer_pad
     cy0_abs = off_y + outer_pad
 
+    grid_box_t = (int(gx0_abs), int(gy0_abs), int(gx1_abs), int(gy1_abs))
+    row_box_t = (int(rx0_abs), int(gy0_abs), int(gx0_abs), int(gy1_abs))
+    col_box_t = (int(gx0_abs), int(cy0_abs), int(gx1_abs), int(gy0_abs))
+
+    apply_cam = (style == "paper_handwritten" and rng.random() < 0.70) or (
+        camera_photo_prob > 0.0 and rng.random() < camera_photo_prob
+    )
+    if apply_cam:
+        canvas, grid_box_t, row_box_t, col_box_t = _apply_camera_photo_effect(
+            canvas,
+            grid_box_t,
+            row_box_t,
+            col_box_t,
+            rng,
+            is_lcd=(use_7seg or (style != "paper_handwritten" and rng.random() < 0.25)),
+        )
+
+    # Mild screenshot/compression artifacts on 35% of boards (or always moderate JPEG for camera)
+    if apply_cam or rng.random() < 0.35:
+        if not apply_cam and rng.random() < 0.5:
+            canvas = cv2.GaussianBlur(canvas, (3, 3), float(rng.uniform(0.35, 0.70)))
+        q = int(rng.integers(64, 92) if apply_cam else rng.integers(72, 95))
+        _, enc = cv2.imencode(".jpg", canvas, [cv2.IMWRITE_JPEG_QUALITY, q])
+        canvas = cv2.imdecode(enc, cv2.IMREAD_COLOR)
+
+    full_h, full_w = canvas.shape[:2]
     return {
         "image": canvas,
         "R": R,
@@ -809,9 +1203,9 @@ def render_synthetic_puzzle(
         "layout": {
             "img_w": int(full_w),
             "img_h": int(full_h),
-            "grid_box": [int(gx0_abs), int(gy0_abs), int(gx1_abs), int(gy1_abs)],
-            "row_box": [int(rx0_abs), int(gy0_abs), int(gx0_abs), int(gy1_abs)],
-            "col_box": [int(gx0_abs), int(cy0_abs), int(gx1_abs), int(gy0_abs)],
+            "grid_box": list(grid_box_t),
+            "row_box": list(row_box_t),
+            "col_box": list(col_box_t),
         },
     }
 
@@ -853,6 +1247,7 @@ def _render_synthetic_crops_only(
     font_path = _pick_weighted_font(font_paths, rng)
     font_px = max(8, int(round(cell_px * float(rng.uniform(0.50, 0.72)))))
     bold_bias = int(rng.choice([-1, 0, 0, 1]))
+    use_7seg = rng.random() < 0.06
     apply_blur = rng.random() < 0.35
     thr = int(rng.integers(85, 145))
 
@@ -872,7 +1267,7 @@ def _render_synthetic_crops_only(
             else:
                 num_str = str(int(rng.integers(1, min(10, max_clue + 1))))
         for ch in num_str:
-            cmask, cw, ch_h = _render_digit_mask(ch, font_path, font_px, bold_bias)
+            cmask, cw, ch_h = _render_7seg_digit_mask(ch, font_px, bold_bias) if use_7seg else _render_digit_mask(ch, font_path, font_px, bold_bias)
             work = cmask
             if apply_blur and work.shape[0] >= 5 and work.shape[1] >= 3:
                 pad_w = cv2.copyMakeBorder(work, 2, 2, 2, 2, cv2.BORDER_CONSTANT, value=0)
@@ -886,6 +1281,7 @@ def _render_synthetic_crops_only(
             font_path = _pick_weighted_font(font_paths, rng)
             font_px = max(8, int(round(int(rng.integers(13, 36)) * float(rng.uniform(0.50, 0.72)))))
             bold_bias = int(rng.choice([-1, 0, 0, 1]))
+            use_7seg = rng.random() < 0.06
             apply_blur = rng.random() < 0.35
     return out
 
@@ -899,6 +1295,8 @@ def generate_split_dataset(
     target_train_crops: int = 40000,
     target_test_crops: int = 10000,
     max_saved_pngs: Optional[int] = 300,
+    handwritten_per_digit: int = 0,
+    camera_photo_prob: float = 0.28,
     seed: int = 2026,
     log_cb: Optional[Callable[[str], None]] = print,
     progress_cb: Optional[Callable[[float, str], None]] = None,
@@ -917,10 +1315,13 @@ def generate_split_dataset(
         train_fonts = fonts
         test_fonts = fonts
 
+    hw_bank = load_handwritten_digit_bank(per_digit=handwritten_per_digit, seed=seed, log_cb=log_cb) if handwritten_per_digit > 0 else None
+
     if log_cb:
         log_cb(
             f"Discovered {len(fonts)} valid system fonts "
-            f"(train_fonts={len(train_fonts)}, heldout test_fonts={len(test_fonts)})."
+            f"(train_fonts={len(train_fonts)}, heldout test_fonts={len(test_fonts)}, "
+            f"camera_photo_prob={camera_photo_prob:.2f})."
         )
 
     summary: Dict[str, object] = {
@@ -928,6 +1329,8 @@ def generate_split_dataset(
         "fonts_count": len(fonts),
         "train_fonts": len(train_fonts),
         "test_fonts": len(test_fonts),
+        "camera_photo_prob": float(camera_photo_prob),
+        "handwritten_crops_added": 0,
     }
 
     for split_idx, (split_name, count) in enumerate((("train", n_train), ("test", n_test))):
@@ -938,17 +1341,22 @@ def generate_split_dataset(
                 os.remove(os.path.join(split_dir, old))
 
         split_fonts = train_fonts if split_name == "train" else test_fonts
+        split_hw_masks = (hw_bank["train_masks"] if split_name == "train" else hw_bank["test_masks"]) if hw_bank else None
+        split_hw_crops = (hw_bank["train_crops"] if split_name == "train" else hw_bank["test_crops"]) if hw_bank else []
+
         target_cap = max(1, target_train_crops if split_name == "train" else target_test_crops)
+        total_cap = target_cap + len(split_hw_crops)
         min_pngs = min(count, max_saved_pngs) if max_saved_pngs is not None else count
         eff_per_board = (
             max_crops_per_board
             if max_crops_per_board is not None
             else max(1, min(96, int(np.ceil(target_cap / float(max(1, min_pngs))))))
         )
-        max_alloc = target_cap if max_crops_per_board is None else max(target_cap, count * eff_per_board)
+        max_alloc = total_cap if max_crops_per_board is None else max(total_cap, count * eff_per_board + len(split_hw_crops))
         feat_arr = np.empty((max_alloc, 1044), dtype=np.float32)
         crops_u8_arr = np.empty((max_alloc, 28, 28), dtype=np.uint8)
         lbl_arr = np.empty((max_alloc,), dtype=np.int32)
+        is_hw_arr = np.zeros((max_alloc,), dtype=np.uint8)
         write_pos = 0
         zero_count = 0
         zero_target = int(np.ceil(0.085 * target_cap))
@@ -959,13 +1367,19 @@ def generate_split_dataset(
         layout_records: List[Dict[str, object]] = []
         max_boards = max(min_pngs, count, target_cap)
 
-        def _append_crops(sampled_list: List[Tuple[np.ndarray, int]], allow_non_zero: bool = True) -> None:
+        def _append_crops(
+            sampled_list: List[Tuple[np.ndarray, int]],
+            allow_non_zero: bool = True,
+            bypass_cap: bool = False,
+            hw_flag: int = 0,
+        ) -> int:
             nonlocal write_pos, zero_count
+            added = 0
             for crop_u8, lbl in sampled_list:
                 if write_pos >= max_alloc:
                     break
                 reserve_zero = max(0, zero_target - zero_count)
-                if lbl != 0 and (not allow_non_zero or (write_pos + reserve_zero) >= target_cap):
+                if (not bypass_cap) and lbl != 0 and (not allow_non_zero or (write_pos + reserve_zero) >= target_cap):
                     continue
                 key = (crop_u8.shape[0], crop_u8.shape[1], lbl, crop_u8.tobytes())
                 vec = feat_cache.get(key)
@@ -979,13 +1393,22 @@ def generate_split_dataset(
                 feat_arr[write_pos] = vec
                 crops_u8_arr[write_pos] = c28
                 lbl_arr[write_pos] = lbl
+                is_hw_arr[write_pos] = hw_flag
                 write_pos += 1
+                added += 1
                 if lbl == 0:
                     zero_count += 1
+            return added
 
         while (write_pos < target_cap or saved_pngs < min_pngs) and boards_rendered < max_boards:
             boards_rendered += 1
-            item = render_synthetic_puzzle(rng, split_fonts, max_dim=max_dim)
+            item = render_synthetic_puzzle(
+                rng,
+                split_fonts,
+                max_dim=max_dim,
+                camera_photo_prob=camera_photo_prob,
+                hw_digit_masks=split_hw_masks,
+            )
             if max_saved_pngs is None or saved_pngs < max_saved_pngs:
                 saved_pngs += 1
                 stem = f"synth_{saved_pngs:05d}"
@@ -994,7 +1417,7 @@ def generate_split_dataset(
                     f.write(str(item["gt_text"]))
                 layout_records.append({"file": f"{stem}.png", "style": item["style"], **item["layout"]})
 
-            if write_pos < max_alloc:
+            if write_pos < target_cap:
                 sampled = _sample_balanced_board_crops(item["crops"], item["labels"], eff_per_board, rng)
                 _append_crops(sampled, allow_non_zero=True)
 
@@ -1020,15 +1443,21 @@ def generate_split_dataset(
             need = min(64, target_cap - write_pos)
             _append_crops(_render_synthetic_crops_only(rng, split_fonts, max_dim=max_dim, n_crops=need), allow_non_zero=True)
 
+        if split_hw_crops:
+            added_hw = _append_crops(split_hw_crops, allow_non_zero=True, bypass_cap=True, hw_flag=1)
+            summary["handwritten_crops_added"] = int(summary["handwritten_crops_added"]) + int(added_hw)
+
         feat_cache.clear()
         feat_out = feat_arr[:write_pos]
         crops_u8_out = crops_u8_arr[:write_pos]
         lbl_out = lbl_arr[:write_pos]
+        hw_out = is_hw_arr[:write_pos]
         np.savez(
             os.path.join(split_dir, "synth_crops.npz"),
             features=feat_out,
             crops_u8=crops_u8_out,
             labels=lbl_out,
+            is_handwritten=hw_out,
         )
         with open(os.path.join(split_dir, "layout_manifest.json"), "w", encoding="utf-8") as lf:
             json.dump(layout_records, lf, indent=2)
@@ -1045,11 +1474,13 @@ def generate_split_dataset(
             )
 
     meta = {
-        "schema_v": 2,
+        "schema_v": 4,
         "n_train": int(n_train),
         "n_test": int(n_test),
         "target_train_crops": int(target_train_crops),
         "target_test_crops": int(target_test_crops),
+        "handwritten_per_digit": int(handwritten_per_digit),
+        "camera_photo_prob": float(camera_photo_prob),
         "max_dim": int(max_dim),
         "max_saved_pngs": int(max_saved_pngs) if max_saved_pngs is not None else None,
         "seed": int(seed),
@@ -1070,6 +1501,8 @@ def main() -> None:
     parser.add_argument("--max-dim", type=int, default=45)
     parser.add_argument("--target-train-crops", type=int, default=40000)
     parser.add_argument("--target-test-crops", type=int, default=10000)
+    parser.add_argument("--handwritten-per-digit", type=int, default=0)
+    parser.add_argument("--camera-photo-prob", type=float, default=0.28)
     parser.add_argument("--max-saved-pngs", type=int, default=300, help="0 = save PNG/TXT for all boards")
     parser.add_argument("--max-crops-per-board", type=int, default=0, help="0 = auto balance for dataset size")
     parser.add_argument("--seed", type=int, default=2026)
@@ -1083,6 +1516,8 @@ def main() -> None:
         target_train_crops=args.target_train_crops,
         target_test_crops=args.target_test_crops,
         max_saved_pngs=(args.max_saved_pngs if args.max_saved_pngs > 0 else None),
+        handwritten_per_digit=max(0, args.handwritten_per_digit),
+        camera_photo_prob=max(0.0, min(1.0, args.camera_photo_prob)),
         seed=args.seed,
     )
 

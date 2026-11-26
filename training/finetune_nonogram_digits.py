@@ -1020,7 +1020,19 @@ def run_finetune(
         if os.path.exists(synth_tr_npz):
             with np.load(synth_tr_npz) as sd:
                 sf, sl = sd["features"], sd["labels"]
+                hw_mask = sd["is_handwritten"].astype(bool) if "is_handwritten" in sd else None
                 if len(sl) > 0:
+                    # Keep all printed/camera/7seg crops for HOG-MLP, and cap handwritten EMNIST/MNIST
+                    # crops at <=250 per digit so shallow HOG-MLP stays sharp on crisp screenshot '1's.
+                    if hw_mask is not None and np.any(hw_mask):
+                        keep_mask = ~hw_mask
+                        for d in range(10):
+                            hw_d = np.where(hw_mask & (sl == d))[0]
+                            if len(hw_d) > 0:
+                                pick_hw = rng.choice(hw_d, size=min(len(hw_d), 250), replace=False)
+                                keep_mask[pick_hw] = True
+                        keep_idx = np.where(keep_mask)[0]
+                        sf, sl = sf[keep_idx], sl[keep_idx]
                     s_perm = rng.permutation(len(sl))
                     n_s_va = max(1, int(round(0.10 * len(sl)))) if len(sl) >= 10 else 0
                     s_va_idx, s_tr_idx = s_perm[:n_s_va], s_perm[n_s_va:]

@@ -1495,9 +1495,28 @@ def _post_refine_region_margins(
         if (yl[0] - yct) < int(round(1.35 * avg_h)) and int(l_pred["y_clue_top"]) < yct:
             yct = _trim_top_ui_header_gap(bgr, yl, xl, max(0, int(l_pred["y_clue_top"])))
         elif (yl[0] - yct) > int(round(2.20 * avg_h)) and int(l_pred["y_clue_top"]) > yct + 12 and (yl[0] - int(l_pred["y_clue_top"])) >= max(24, int(round(1.45 * avg_h))):
-            yct = _trim_top_ui_header_gap(bgr, yl, xl, int(l_pred["y_clue_top"]))
+            cand_yct = _trim_top_ui_header_gap(bgr, yl, xl, int(l_pred["y_clue_top"]))
+            # Guard against truncating tall multi-number column headers (e.g., nonogram_2.png):
+            # only shrink yct if the band [yct : cand_yct] above cand_yct lacks aligned clue ink.
+            band_above = gray[yct:cand_yct, xl[0]:xl[-1]]
+            has_col_ink = False
+            if band_above.size >= 40 and C >= 3:
+                col_ink_hits = 0
+                bg_est = float(np.median(band_above))
+                for c_idx in range(C):
+                    c_patch = band_above[:, xl[c_idx] - xl[0] : xl[c_idx + 1] - xl[0]]
+                    if c_patch.size > 0 and float(np.max(np.abs(c_patch.astype(np.float32) - bg_est))) > 48.0:
+                        col_ink_hits += 1
+                has_col_ink = col_ink_hits >= max(2, C // 3)
+            if not has_col_ink:
+                yct = cand_yct
         if (xl[0] - xcl) < int(round(1.35 * avg_w)) and int(l_pred["x_clue_left"]) < xcl:
             xcl = _trim_left_ui_margin(bgr, yl, xl, max(0, int(l_pred["x_clue_left"])))
+        elif (xl[0] - xcl) > int(round(1.80 * avg_w)) and int(l_pred["x_clue_left"]) > xcl + max(14, int(round(avg_w * 0.75))):
+            # Trim extraneous left UI / notebook ruling lines when UNet cleanly bounds row_clues
+            safe_xcl = max(xcl, int(l_pred["x_clue_left"]) - max(8, int(round(avg_w * 0.45))))
+            if safe_xcl > xcl + 6:
+                xcl = _trim_left_ui_margin(bgr, yl, xl, safe_xcl)
 
     reg["x_clue_left"] = max(0, xcl)
     reg["y_clue_top"] = max(0, yct)
@@ -1531,7 +1550,7 @@ def detect_nonogram_regions(
         det_dims = (len(reg["y_lines"]) - 1, len(reg["x_lines"]) - 1)
         if has_margins and (expected_dims is None or det_dims == expected_dims):
             reg_box = (reg["x_lines"][0], reg["y_lines"][0], reg["x_lines"][-1], reg["y_lines"][-1])
-            is_sub_quadrant = False
+            defer_to_unet = False
             if l_pred is not None:
                 lb = l_pred["grid_box"]
                 ix0, iy0 = max(reg_box[0], lb[0]), max(reg_box[1], lb[1])
@@ -1539,9 +1558,15 @@ def detect_nonogram_regions(
                 inter = float(max(0, ix1 - ix0) * max(0, iy1 - iy0))
                 area_reg = float(max(1, (reg_box[2] - reg_box[0]) * (reg_box[3] - reg_box[1])))
                 area_lp = float(max(1, (lb[2] - lb[0]) * (lb[3] - lb[1])))
+                # Case A: _detect_native latched onto a smaller 3x3/5x5 sub-quadrant inside UNet's grid
                 if (inter / area_reg) >= 0.72 and area_lp >= 1.35 * area_reg:
-                    is_sub_quadrant = True
-            if is_sub_quadrant:
+                    defer_to_unet = True
+                # Case B: _detect_native swallowed outer subgrid clue frames (`subgrid_closed` / wrong box IoU < 0.55)
+                elif _box_iou(reg_box, lb) < 0.55 and l_pred["confidence"] >= 0.85 and (
+                    area_reg >= 1.30 * area_lp or reg["x_clue_left"] <= 6 or reg["y_clue_top"] <= 6
+                ):
+                    defer_to_unet = True
+            if defer_to_unet:
                 native_fallback = reg
             else:
                 return reg
@@ -1558,8 +1583,8 @@ def detect_nonogram_regions(
 
     # Layout UNet guard & rescue: runs when universal detector missed, gave wrong dims, or disagrees with UNet (IoU < 0.55)
     if l_pred is not None:
-        need_layout = not u_ok
-        if u_ok and u_reg is not None:
+        need_layout = (native_fallback is not None) or (not u_ok)
+        if u_ok and u_reg is not None and not need_layout:
             u_box = (u_reg["x_lines"][0], u_reg["y_lines"][0], u_reg["x_lines"][-1], u_reg["y_lines"][-1])
             if _box_iou(u_box, l_pred["grid_box"]) < 0.55:
                 need_layout = True
@@ -1576,7 +1601,32 @@ def detect_nonogram_regions(
                 l_reg = _post_refine_region_margins(bgr, gray, l_reg, l_pred=l_pred)
                 det_dims = (len(l_reg["y_lines"]) - 1, len(l_reg["x_lines"]) - 1)
                 if expected_dims is None or det_dims == expected_dims:
+                    # If UNet refined right back onto `native_fallback` (e.g. nonogram_21 4x4), OR
+                    # `native_fallback` is already a clean NxN (>=8x8) square grid while UNet stretched one side into UI (#5 12x12 -> 19x12),
+                    # keep `native_fallback`.
+                    if native_fallback is not None:
+                        nb = (
+                            native_fallback["x_lines"][0],
+                            native_fallback["y_lines"][0],
+                            native_fallback["x_lines"][-1],
+                            native_fallback["y_lines"][-1],
+                        )
+                        lb_ref = (
+                            l_reg["x_lines"][0],
+                            l_reg["y_lines"][0],
+                            l_reg["x_lines"][-1],
+                            l_reg["y_lines"][-1],
+                        )
+                        nf_dims = (len(native_fallback["y_lines"]) - 1, len(native_fallback["x_lines"]) - 1)
+                        is_clean_square_nf = nf_dims[0] == nf_dims[1] and nf_dims[0] >= 8
+                        if _box_iou(nb, lb_ref) >= 0.75 or (
+                            is_clean_square_nf and det_dims[0] != det_dims[1] and _box_iou(nb, lb_ref) >= 0.45
+                        ):
+                            return native_fallback
                     return l_reg
+
+    if native_fallback is not None:
+        return native_fallback
 
     if u_ok and u_reg is not None:
         return u_reg
@@ -1751,6 +1801,7 @@ class NonogramOCR:
             if (self.cnn_clf is not None and self.cnn_clf.available)
             else None
         )
+        p_soft = None
         if (
             cnn_proba is not None
             and crop_soft is not None
@@ -1758,11 +1809,16 @@ class NonogramOCR:
             and self.cnn_clf is not None
         ):
             top_b = max(cnn_proba.items(), key=lambda kv: kv[1])[0]
-            # Use soft-grayscale CNN when binary CNN predicts '6' (disambiguates 5/6/8/0 on #17 and #20 without disturbing '3' on #06)
-            if top_b == 6:
+            max_b = max(cnn_proba.values())
+            # Use soft-grayscale CNN on tiny glyphs (h <= 14), uncertain binary predictions, or '6'
+            if top_b == 6 or max_b < 0.78 or h <= 14:
                 p_soft = self.cnn_clf.predict_proba(crop_soft, allow_zero=allow_zero)
-                if p_soft is not None and max(p_soft.values()) >= 0.62:
-                    cnn_proba = {d: 0.65 * p_soft[d] + 0.35 * cnn_proba[d] for d in digits}
+                if p_soft is not None:
+                    max_s = max(p_soft.values())
+                    if h <= 12 and max_s >= 0.85:
+                        cnn_proba = {d: 0.82 * p_soft[d] + 0.18 * cnn_proba[d] for d in digits}
+                    elif max_s >= 0.72 or (top_b == 6 and max_s >= 0.62):
+                        cnn_proba = {d: 0.65 * p_soft[d] + 0.35 * cnn_proba[d] for d in digits}
 
         mlp_proba = (
             self.neural_clf.predict_proba(crop, allow_zero=allow_zero)
@@ -1770,11 +1826,16 @@ class NonogramOCR:
             else None
         )
         if cnn_proba is not None and mlp_proba is not None:
-            for d in digits:
-                if not self._has_nonogram_model and allow_zero and d == 0 and digit_best.get(0, 0.0) >= 0.75:
-                    digit_best[d] = 0.68 * cnn_proba[d] + 0.32 * digit_best[d]
-                else:
-                    digit_best[d] = 0.52 * cnn_proba[d] + 0.33 * mlp_proba[d] + 0.15 * digit_best[d]
+            cnn_top = max(cnn_proba.values())
+            if h <= 12 and cnn_top >= 0.85:
+                for d in digits:
+                    digit_best[d] = 0.68 * cnn_proba[d] + 0.20 * mlp_proba[d] + 0.12 * digit_best[d]
+            else:
+                for d in digits:
+                    if not self._has_nonogram_model and allow_zero and d == 0 and digit_best.get(0, 0.0) >= 0.75:
+                        digit_best[d] = 0.68 * cnn_proba[d] + 0.32 * digit_best[d]
+                    else:
+                        digit_best[d] = 0.52 * cnn_proba[d] + 0.33 * mlp_proba[d] + 0.15 * digit_best[d]
         elif cnn_proba is not None:
             for d in digits:
                 digit_best[d] = 0.68 * cnn_proba[d] + 0.32 * digit_best[d]
@@ -1965,6 +2026,7 @@ class NonogramOCR:
         interior_sat = (sat[m : h - m, :] if is_row else sat[:, m : w - m]) if span - 2 * m >= 3 else sat
 
         p85_int = float(np.percentile(interior_gray, 85))
+        p90_int = float(np.percentile(interior_gray, 90))
         p25_int = float(np.percentile(interior_gray, 25))
         p15_int = float(np.percentile(interior_gray, 15))
         dark_outer = p85_int > 175.0 and p15_int < 85.0
@@ -1973,7 +2035,7 @@ class NonogramOCR:
         self._last_had_colored_pill = False
         th_badges = (
             self._extract_pill_badge_digits(strip_bgr, gray, sat, is_row, expected_cell_dim)
-            if (med_int_all > 140.0 and p25_int > 115.0 and float(np.percentile(interior_sat, 95)) > 75.0)
+            if (p90_int > 160.0 and (float(np.percentile(interior_sat, 95)) > 70.0 or (p15_int < 65.0 and med_int_all > 105.0)))
             else np.zeros((h, w), dtype=np.uint8)
         )
         pill_cover = self._last_pill_cover_mask
@@ -1982,8 +2044,12 @@ class NonogramOCR:
         is_gradient_strip = False
         if dark_outer and not self._last_had_colored_pill:
             card = (gray > 140).astype(np.uint8)
-            card_closed = cv2.morphologyEx(card, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
-            card_inner = cv2.erode(card_closed, np.ones((5, 5), np.uint8)) > 0
+            k_cl = 9 if min(h, w) < 20 else 15
+            k_er = 3 if min(h, w) < 20 else 5
+            card_closed = cv2.morphologyEx(card, cv2.MORPH_CLOSE, np.ones((k_cl, k_cl), np.uint8))
+            card_inner = cv2.erode(card_closed, np.ones((k_er, k_er), np.uint8)) > 0
+            if int(np.sum(card_inner)) < 12 and min(h, w) < 18:
+                card_inner = card_closed > 0
             light_px = strip_bgr[card_inner & (gray > 155)]
             bg_bgr = (
                 np.median(light_px, axis=0).astype(np.float32)
@@ -2035,6 +2101,16 @@ class NonogramOCR:
                         if np.any(is_interior_stem):
                             bg_prof = bg_prof.copy()
                             bg_prof[0, is_interior_stem, :] = med_1d[is_interior_stem, :]
+
+                # On true smooth gradient row strips (e.g. gradient_headers), prevent dense digits from pulling p75 down
+                if is_row and ptp_luma >= 22.0 and med_int >= 115.0:
+                    len_axis = w
+                    k_med_g = min(len_axis if len_axis % 2 == 1 else len_axis - 1, max(21, int(round(expected_cell_dim * 1.15)) | 1))
+                    if k_med_g >= 5 and len_axis >= 16:
+                        bg_p88 = np.percentile(work_bgr, 88, axis=axis_bg, keepdims=True).astype(np.float32)
+                        raw_1d_g = np.clip(np.round(bg_p88), 0, 255).astype(np.uint8)
+                        med_1d_g = cv2.medianBlur(raw_1d_g, k_med_g).astype(np.float32)
+                        bg_prof = np.where((med_1d_g - bg_prof) > 12.0, med_1d_g, bg_prof)
 
                 # Detect if clues sit inside a light inner card surrounded by a colored outer frame (#21)
                 card_inner_mask: Optional[np.ndarray] = None
@@ -2122,10 +2198,16 @@ class NonogramOCR:
 
         # Dual-Pass Pass 2: Safe recovery of faint greyed-out completed digits inside inset strip interior
         if not dark_outer and not np.any(th_badges):
-            iy0 = min(h // 3, max(2, h // 6))
-            iy1 = max(iy0 + 2, h - iy0)
-            ix0 = min(w // 3, max(2, w // 6))
-            ix1 = max(ix0 + 2, w - ix0)
+            if is_row:
+                iy0 = min(h // 3, max(2, h // 6))
+                iy1 = max(iy0 + 2, h - iy0)
+                ix0 = 2
+                ix1 = max(ix0 + 2, w - 2)
+            else:
+                iy0 = 2
+                iy1 = max(iy0 + 2, h - 2)
+                ix0 = min(w // 3, max(2, w // 6))
+                ix1 = max(ix0 + 2, w - ix0)
             interior_mask = np.zeros((h, w), dtype=bool)
             interior_mask[iy0:iy1, ix0:ix1] = True
 
@@ -2533,7 +2615,7 @@ class NonogramOCR:
             lst = r_out[li] if a_row else c_out[li]
             return ci < len(lst) and lst[ci] == ov
 
-        sorted_alts = sorted((a for a in clue_alts if a[0] < 0.55 and _valid_alt(a)), key=lambda a: a[0])[:24]
+        sorted_alts = sorted((a for a in clue_alts if a[0] < 0.72 and _valid_alt(a)), key=lambda a: a[0])[:28]
 
         def _apply_swaps(swaps: Tuple[Tuple[float, bool, int, int, int, int], ...]) -> Optional[Tuple[List[List[int]], List[List[int]]]]:
             cr = [list(r) for r in r_out]
@@ -2555,7 +2637,7 @@ class NonogramOCR:
                     return None
             return cr, cc
 
-        # Stage 2: Restore row_sum == col_sum using lowest-margin 1-swap or 2-swap verified by C++ solver
+        # Stage 2: Restore row_sum == col_sum using lowest-margin 1/2/3-swaps & batch swaps verified by C++ solver
         if row_sum != col_sum:
             target = col_sum - row_sum  # Need net (new_row_sum - new_col_sum) change == target
             cands: List[Tuple[float, Tuple[Tuple[float, bool, int, int, int, int], ...], List[List[int]], List[List[int]]]] = []
@@ -2566,29 +2648,61 @@ class NonogramOCR:
                     res_pair = _apply_swaps((a,))
                     if res_pair is not None:
                         cands.append((a[0], (a,), res_pair[0], res_pair[1]))
-            top10 = sorted_alts[:10]
+
+            # Systematic same-confusion batch swaps (e.g. 3 identical `7 -> 2` flips in nonogram_20)
+            by_conf: Dict[Tuple[bool, int, int], List[Tuple[float, bool, int, int, int, int]]] = {}
+            for a in sorted_alts:
+                by_conf.setdefault((a[1], a[4], a[5]), []).append(a)
+            batch_cands: List[Tuple[float, Tuple[Tuple[float, bool, int, int, int, int], ...], List[List[int]], List[List[int]]]] = []
+            for (b_row, ov, nv), grp in by_conf.items():
+                eff = (nv - ov) if b_row else (ov - nv)
+                if eff != 0 and target % eff == 0:
+                    k_need = target // eff
+                    if 2 <= k_need <= 4 and len(grp) >= k_need:
+                        sw = tuple(grp[:k_need])
+                        res_b = _apply_swaps(sw)
+                        if res_b is not None:
+                            batch_cands.append((sum(x[0] for x in sw), sw, res_b[0], res_b[1]))
+            batch_cands.sort(key=lambda t: t[0])
+
+            top14 = sorted_alts[:14]
             pair_cands: List[Tuple[float, Tuple[Tuple[float, bool, int, int, int, int], ...], List[List[int]], List[List[int]]]] = []
-            for i in range(len(top10)):
-                ai = top10[i]
+            triple_cands: List[Tuple[float, Tuple[Tuple[float, bool, int, int, int, int], ...], List[List[int]], List[List[int]]]] = []
+            for i in range(len(top14)):
+                ai = top14[i]
                 ei = (ai[5] - ai[4]) if ai[1] else (ai[4] - ai[5])
-                for j in range(i + 1, len(top10)):
-                    aj = top10[j]
+                for j in range(i + 1, len(top14)):
+                    aj = top14[j]
                     ej = (aj[5] - aj[4]) if aj[1] else (aj[4] - aj[5])
                     if ei + ej == target:
                         res_pair = _apply_swaps((ai, aj))
                         if res_pair is not None:
                             pair_cands.append((ai[0] + aj[0], (ai, aj), res_pair[0], res_pair[1]))
+                    for k in range(j + 1, len(top14)):
+                        ak = top14[k]
+                        ek = (ak[5] - ak[4]) if ak[1] else (ak[4] - ak[5])
+                        if ei + ej + ek == target:
+                            res_tri = _apply_swaps((ai, aj, ak))
+                            if res_tri is not None:
+                                triple_cands.append((ai[0] + aj[0] + ak[0], (ai, aj, ak), res_tri[0], res_tri[1]))
             pair_cands.sort(key=lambda t: t[0])
+            triple_cands.sort(key=lambda t: t[0])
             cands.sort(key=lambda t: t[0])
-            probe_list = (cands[:6] + pair_cands[:4])[:10]
 
             fallback_none: Optional[Tuple[List[List[int]], List[List[int]]]] = None
-            for cost, swaps, cr, cc in probe_list:
-                solved = _can_solve_nonogram(cr, cc, timeout_sec=0.25)
-                if solved is True:
-                    return cr, cc, True
-                if solved is None and len(swaps) == 1 and cost < 0.20 and fallback_none is None:
-                    fallback_none = (cr, cc)
+            seen_states = set()
+            for is_triple, group in ((False, cands[:6] + batch_cands[:4] + pair_cands[:5]), (True, triple_cands[:6])):
+                t_sec = 0.20 if is_triple else 0.25
+                for cost, swaps, cr, cc in group:
+                    state_k = (tuple(tuple(x) for x in cr), tuple(tuple(x) for x in cc))
+                    if state_k in seen_states:
+                        continue
+                    seen_states.add(state_k)
+                    solved = _can_solve_nonogram(cr, cc, timeout_sec=t_sec)
+                    if solved is True:
+                        return cr, cc, True
+                    if solved is None and len(swaps) == 1 and cost < 0.20 and fallback_none is None:
+                        fallback_none = (cr, cc)
 
             # Stage 2b: Try single or paired borderline digit split/merge correction (`[a, b] <-> [10*a+b]`)
             if split_merge_alts:
@@ -2647,20 +2761,49 @@ class NonogramOCR:
                     if solved is None and n_ops == 1 and sm_cost < 0.25 and fallback_none is None:
                         fallback_none = (cr, cc)
 
+                # Stage 2c: 1 digit swap + 1 split/merge combo on different lines
+                combo_cands: List[Tuple[float, List[List[int]], List[List[int]]]] = []
+                for a in sorted_alts[:10]:
+                    _, a_row, a_li, a_ci, ov, nv = a
+                    e_swap = (nv - ov) if a_row else (ov - nv)
+                    for sm in sm_sorted[:10]:
+                        _, kind, is_row_sm, sm_li, _, a_d, _ = sm
+                        if a_row == is_row_sm and a_li == sm_li:
+                            continue
+                        e_sm = ((9 * a_d) if kind == "merge" else (-9 * a_d)) * (1 if is_row_sm else -1)
+                        if e_swap + e_sm != target:
+                            continue
+                        res_sm = _apply_sm_ops((sm,))
+                        if res_sm is None:
+                            continue
+                        cr_c, cc_c = res_sm
+                        tgt_lst = cr_c[a_li] if a_row else cc_c[a_li]
+                        if a_ci >= len(tgt_lst) or tgt_lst[a_ci] != ov:
+                            continue
+                        tgt_lst[a_ci] = nv
+                        max_l = C if a_row else R
+                        if not _line_clues_fit(tgt_lst, max_l):
+                            continue
+                        combo_cands.append((a[0] + sm[0], cr_c, cc_c))
+                combo_cands.sort(key=lambda t: t[0])
+                for _, cr_c, cc_c in combo_cands[:4]:
+                    if _can_solve_nonogram(cr_c, cc_c, timeout_sec=0.20) is True:
+                        return cr_c, cc_c, True
+
             if fallback_none is not None:
                 return fallback_none[0], fallback_none[1], True
             return r_out, c_out, changed
 
-        # Stage 3: Sum already matches — verify solvability, and only probe paired swaps if solver says NO_SOLUTION
+        # Stage 3: Sum already matches — verify solvability, and probe 2-swaps / 3-swaps if solver says NO_SOLUTION
         solved_cur = _can_solve_nonogram(r_out, c_out, timeout_sec=0.25)
         if solved_cur is False:
-            top10 = [a for a in sorted_alts if a[0] < 0.25][:10]
+            top14_s3 = [a for a in sorted_alts if a[0] < 0.50][:14]
             pair_zero = []
-            for i in range(len(top10)):
-                ai = top10[i]
+            for i in range(len(top14_s3)):
+                ai = top14_s3[i]
                 ei = (ai[5] - ai[4]) if ai[1] else (ai[4] - ai[5])
-                for j in range(i + 1, len(top10)):
-                    aj = top10[j]
+                for j in range(i + 1, len(top14_s3)):
+                    aj = top14_s3[j]
                     ej = (aj[5] - aj[4]) if aj[1] else (aj[4] - aj[5])
                     if ei + ej == 0:
                         res_pair = _apply_swaps((ai, aj))
@@ -2669,6 +2812,26 @@ class NonogramOCR:
             pair_zero.sort(key=lambda t: t[0])
             for _, cr, cc in pair_zero[:8]:
                 if _can_solve_nonogram(cr, cc, timeout_sec=0.25) is True:
+                    return cr, cc, True
+
+            top12_s3 = top14_s3[:12]
+            triple_zero = []
+            for i in range(len(top12_s3)):
+                ai = top12_s3[i]
+                ei = (ai[5] - ai[4]) if ai[1] else (ai[4] - ai[5])
+                for j in range(i + 1, len(top12_s3)):
+                    aj = top12_s3[j]
+                    ej = (aj[5] - aj[4]) if aj[1] else (aj[4] - aj[5])
+                    for k in range(j + 1, len(top12_s3)):
+                        ak = top12_s3[k]
+                        ek = (ak[5] - ak[4]) if ak[1] else (ak[4] - ak[5])
+                        if ei + ej + ek == 0:
+                            res_tri = _apply_swaps((ai, aj, ak))
+                            if res_tri is not None:
+                                triple_zero.append((ai[0] + aj[0] + ak[0], res_tri[0], res_tri[1]))
+            triple_zero.sort(key=lambda t: t[0])
+            for _, cr, cc in triple_zero[:6]:
+                if _can_solve_nonogram(cr, cc, timeout_sec=0.20) is True:
                     return cr, cc, True
 
         return r_out, c_out, changed
@@ -2948,6 +3111,20 @@ class NonogramOCR:
                         levels[-1][1].append(b)
                     else:
                         levels.append((cy, [b]))
+
+                # Column clues are bottom-aligned toward the play grid: drop isolated top UI text/icons above wide vertical gaps
+                if len(levels) >= 2:
+                    ref_mh = board_med_h if board_med_h > 0.0 else float(np.median([b[3] for b in boxes]))
+                    max_col_gap = max(24.0, 2.50 * ref_mh)
+                    cut_lvl = 0
+                    for idx_l in range(len(levels) - 1, 0, -1):
+                        bot_y0 = min(b[1] for b in levels[idx_l][1])
+                        top_y1 = max(b[1] + b[3] for b in levels[idx_l - 1][1])
+                        if (bot_y0 - top_y1) > max_col_gap:
+                            cut_lvl = idx_l
+                            break
+                    if cut_lvl > 0:
+                        levels = levels[cut_lvl:]
 
                 upscale = 2 if (boxes and max(b[3] for b in boxes) < 12) else 1
                 strip_cls = (
