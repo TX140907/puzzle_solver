@@ -208,12 +208,16 @@ def _maybe_border_or_strike_u8(crop: np.ndarray, rng: np.random.Generator) -> np
     return out
 
 
-def _tight_soft_or_bin_crop(mask: np.ndarray, rng: np.random.Generator, thr: int = 75) -> Optional[np.ndarray]:
+def _tight_soft_or_bin_crop(
+    mask: np.ndarray, rng: np.random.Generator, thr: int = 75, is_paired: bool = False
+) -> Optional[np.ndarray]:
     """
-    70%: preserve soft anti-aliased grayscale shading `[0..255]` matching Retina screenshots.
-    30%: clean binary `{0, 255}` crop matching sharp thresholded glyphs.
+    48%: preserve soft anti-aliased grayscale shading `[0..255]` matching Retina screenshots.
+    32%: clean binary `{0, 255}` crop matching sharp thresholded glyphs.
+    20%: runtime-realistic degraded binary crop (simulating background blend + JPEG/blur + valley-split edge jitter).
     """
-    if rng.random() < 0.70:
+    u_mode = rng.random()
+    if u_mode < 0.48:
         m_max = int(np.max(mask))
         if m_max <= 16:
             return None
@@ -227,8 +231,32 @@ def _tight_soft_or_bin_crop(mask: np.ndarray, rng: np.random.Generator, thr: int
         hi = max(float(active_thr + 1), float(np.percentile(sub[sub > active_thr], 98)))
         scaled = np.where(sub > active_thr, sub.astype(np.float32) * (255.0 / hi), 0.0)
         return np.clip(np.round(scaled), 0, 255).astype(np.uint8)
-    eff_thr = thr if int(mask.max()) > thr else max(30, int(mask.max() * 0.45))
-    return _tight_u8_crop((mask > eff_thr).astype(np.uint8) * 255)
+    if u_mode < 0.80:
+        eff_thr = thr if int(mask.max()) > thr else max(30, int(mask.max() * 0.45))
+        return _tight_u8_crop((mask > eff_thr).astype(np.uint8) * 255)
+    # Runtime-realistic binarized crop with threshold/blur/valley-split jitter
+    work = mask.copy()
+    if work.shape[0] >= 5 and work.shape[1] >= 3 and rng.random() < 0.65:
+        pad_w = cv2.copyMakeBorder(work, 1, 1, 1, 1, cv2.BORDER_CONSTANT, value=0)
+        work = cv2.GaussianBlur(pad_w, (3, 3), float(rng.uniform(0.35, 0.78)))
+    noise = rng.integers(-14, 15, size=work.shape, dtype=np.int16)
+    work_n = np.clip(work.astype(np.int16) + noise, 0, 255).astype(np.uint8)
+    m_max = int(work_n.max())
+    if m_max <= 20:
+        return None
+    eff_thr = int(np.clip(int(round(m_max * float(rng.uniform(0.34, 0.58)))), 28, 155))
+    bin_c = _tight_u8_crop((work_n > eff_thr).astype(np.uint8) * 255)
+    if bin_c is None:
+        return None
+    if is_paired and bin_c.shape[1] >= 5 and rng.random() < 0.45:
+        # Simulate 1px valley-split edge clipping or neighbor touch on 2-digit clues
+        if rng.random() < 0.5:
+            bin_c = bin_c[:, 1:] if rng.random() < 0.5 else bin_c[:, :-1]
+        else:
+            r_mid = bin_c.shape[0] // 2
+            side_col = 0 if rng.random() < 0.5 else bin_c.shape[1] - 1
+            bin_c[max(0, r_mid - 1) : min(bin_c.shape[0], r_mid + 2), side_col] = 255
+    return bin_c if (bin_c.shape[0] >= 4 and bin_c.shape[1] >= 2) else None
 
 
 @lru_cache(maxsize=8192)
@@ -296,15 +324,17 @@ def _draw_x_mark(
 
 
 def _sample_grid_dims(rng: np.random.Generator, max_dim: int) -> Tuple[int, int]:
-    """Sample balanced Nonogram dimensions from 5x5 up to max_dim x max_dim (allowing R != C)."""
-    max_dim = max(5, int(max_dim))
+    """Sample balanced Nonogram dimensions from 4x4 up to max_dim x max_dim (allowing R != C)."""
+    max_dim = max(4, int(max_dim))
     size_bucket = rng.random()
-    if size_bucket < 0.35 or max_dim <= 12:
+    if size_bucket < 0.07:
+        return 4, 4
+    if size_bucket < 0.36 or max_dim <= 12:
         hi = min(13, max_dim + 1)
         lo = min(5, hi - 1)
         R = int(rng.integers(lo, hi))
         C = R if rng.random() < 0.70 else int(rng.integers(lo, hi))
-    elif size_bucket < 0.75 or max_dim <= 24:
+    elif size_bucket < 0.76 or max_dim <= 24:
         hi = min(26, max_dim + 1)
         lo = min(12, hi - 1)
         R = int(rng.integers(lo, hi))
@@ -353,10 +383,12 @@ def render_synthetic_puzzle(
                 "meow_dark",
                 "closed_cards",
                 "rounded_tiles",
+                "gradient_headers",
+                "colored_cards",
             ]
         )
     )
-    if max(R, C) > 25 and style in ("pill_badges", "rounded_tiles"):
+    if max(R, C) > 25 and style in ("pill_badges", "rounded_tiles", "colored_cards"):
         style = "unframed"  # Pill badges and wide gapped tiles aren't used on tiny dense >25x25 boards
 
     font_path = _pick_weighted_font(font_paths, rng)
@@ -371,7 +403,8 @@ def render_synthetic_puzzle(
         int(round(cell_px * (1.02 if has_two_digit_r else 0.80))),
     )
     col_digit_step = max(font_px + 5, int(round(cell_px * 0.84)))
-    outer_pad = int(rng.integers(10, 28))
+    # Include 15% tightly-cropped boards with 1..4px outer margins (matching cropped user screenshots like #05)
+    outer_pad = int(rng.integers(1, 5)) if rng.random() < 0.15 else int(rng.integers(10, 28))
 
     if style in ("subgrid_open", "subgrid_closed"):
         slot_w = max(cell_px, int(round(font_px * (1.55 if has_two_digit_r else 1.15))))
@@ -432,6 +465,27 @@ def render_synthetic_puzzle(
         clue_faint_bgr = (150, 156, 166)
         fill_bgr = tuple(int(v) for v in rng.choice([[190, 115, 65], [65, 125, 195], [70, 145, 95]]))
         x_bgr = (130, 135, 145)
+    elif style == "gradient_headers":
+        bg_bgr = (232, 224, 214)
+        card_bgr = (210, 196, 182)
+        line_thin_bgr = (148, 138, 128)
+        line_5_bgr = (54, 48, 44)
+        ink_v = int(rng.integers(22, 48))
+        clue_bold_bgr = (ink_v, ink_v, ink_v)
+        clue_two_bgr = clue_bold_bgr
+        clue_faint_bgr = (128, 122, 116)
+        fill_bgr = (48, 56, 68)
+        x_bgr = (115, 110, 105)
+    elif style == "colored_cards":
+        bg_bgr = tuple(int(v) for v in rng.choice([[215, 232, 248], [242, 226, 208], [220, 242, 225]]))
+        card_bgr = (252, 252, 252)
+        line_thin_bgr = (165, 175, 185)
+        line_5_bgr = (85, 105, 135)
+        clue_bold_bgr = tuple(int(v) for v in rng.choice([[215, 118, 25], [35, 105, 215], [45, 145, 55], [155, 55, 165]]))
+        clue_two_bgr = clue_bold_bgr
+        clue_faint_bgr = (155, 165, 178)
+        fill_bgr = clue_bold_bgr
+        x_bgr = (135, 145, 155)
     else:
         base_v = int(rng.integers(236, 255))
         tint = int(rng.integers(-10, 8))
@@ -470,12 +524,36 @@ def render_synthetic_puzzle(
     )
     for r in range(R):
         ry0, ry1 = gy0 + r * cell_px, gy0 + (r + 1) * cell_px
-        col = card_bgr if r % 2 == 0 else alt_tint
-        canvas[ry0:ry1, outer_pad:gx0] = col
+        if style == "gradient_headers" and gx0 > outer_pad + 4:
+            w_hdr = gx0 - outer_pad
+            t_x = np.linspace(0.0, 1.0, w_hdr, dtype=np.float32)[None, :, None]
+            c_left = np.array([156, 142, 128], dtype=np.float32).reshape(1, 1, 3)
+            c_right = np.array(card_bgr if r % 2 == 0 else alt_tint, dtype=np.float32).reshape(1, 1, 3)
+            grad_row = np.clip(np.round(c_left * (1.0 - t_x) + c_right * t_x), 0, 255).astype(np.uint8)
+            canvas[ry0:ry1, outer_pad:gx0] = grad_row
+        elif style == "colored_cards":
+            canvas[ry0:ry1, outer_pad:gx0] = bg_bgr
+            cv2.rectangle(canvas, (outer_pad + 2, ry0 + 2), (max(outer_pad + 5, gx0 - 2), ry1 - 2), card_bgr, -1)
+            cv2.rectangle(canvas, (outer_pad + 2, ry0 + 2), (max(outer_pad + 5, gx0 - 2), ry1 - 2), line_thin_bgr, 1)
+        else:
+            col = card_bgr if r % 2 == 0 else alt_tint
+            canvas[ry0:ry1, outer_pad:gx0] = col
     for c in range(C):
         cx0, cx1 = gx0 + c * cell_px, gx0 + (c + 1) * cell_px
-        col = card_bgr if c % 2 == 0 else alt_tint
-        canvas[outer_pad:gy0, cx0:cx1] = col
+        if style == "gradient_headers" and gy0 > outer_pad + 4:
+            h_hdr = gy0 - outer_pad
+            t_y = np.linspace(0.0, 1.0, h_hdr, dtype=np.float32)[:, None, None]
+            c_top = np.array([156, 142, 128], dtype=np.float32).reshape(1, 1, 3)
+            c_bot = np.array(card_bgr if c % 2 == 0 else alt_tint, dtype=np.float32).reshape(1, 1, 3)
+            grad_col = np.clip(np.round(c_top * (1.0 - t_y) + c_bot * t_y), 0, 255).astype(np.uint8)
+            canvas[outer_pad:gy0, cx0:cx1] = grad_col
+        elif style == "colored_cards":
+            canvas[outer_pad:gy0, cx0:cx1] = bg_bgr
+            cv2.rectangle(canvas, (cx0 + 2, outer_pad + 2), (cx1 - 2, max(outer_pad + 5, gy0 - 2)), card_bgr, -1)
+            cv2.rectangle(canvas, (cx0 + 2, outer_pad + 2), (cx1 - 2, max(outer_pad + 5, gy0 - 2)), line_thin_bgr, 1)
+        else:
+            col = card_bgr if c % 2 == 0 else alt_tint
+            canvas[outer_pad:gy0, cx0:cx1] = col
 
     # Optional grid cells fill (partial game progress + random X marks!)
     p_fill = float(rng.uniform(0.0, 0.68))
@@ -607,7 +685,7 @@ def render_synthetic_puzzle(
                 sy0 = int(round(cy + ch_h * rng.uniform(0.25, 0.75)))
                 sy1 = int(round(cy + ch_h * rng.uniform(0.25, 0.75)))
                 cv2.line(canvas, (cur_x, sy0), (cur_x + cw, sy1), fg, 1, cv2.LINE_AA)
-            crop = _tight_soft_or_bin_crop(cmask, rng, thr=95)
+            crop = _tight_soft_or_bin_crop(cmask, rng, thr=95, is_paired=(len(s) >= 2))
             if crop is not None:
                 digit_crops.append(_maybe_border_or_strike_u8(crop, rng))
                 digit_labels.append(int(s[idx_ch]))
@@ -688,6 +766,17 @@ def render_synthetic_puzzle(
             bh_b = max(16, min(36, bot_ui // 3))
             cv2.rectangle(wrapped, (full_w // 3 - bw_b // 2, cy_b - bh_b // 2), (full_w // 3 + bw_b // 2, cy_b + bh_b // 2), ui_accent, -1)
             cv2.circle(wrapped, (2 * full_w // 3, cy_b), max(8, bh_b // 2), ui_fg, 2)
+        # Optional black letterbox/pillarbox mobile bars (like #15 / #16)
+        if rng.random() < 0.25:
+            bar_x = int(rng.integers(6, 24))
+            bar_y = int(rng.integers(10, 36))
+            letterboxed = np.zeros((full_h + 2 * bar_y, full_w + 2 * bar_x, 3), dtype=np.uint8)
+            letterboxed[bar_y : bar_y + full_h, bar_x : bar_x + full_w] = wrapped
+            wrapped = letterboxed
+            off_x += bar_x
+            off_y += bar_y
+            full_w += 2 * bar_x
+            full_h += 2 * bar_y
         canvas = wrapped
     else:
         full_w, full_h = img_w, img_h

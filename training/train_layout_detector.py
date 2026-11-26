@@ -204,6 +204,12 @@ def train_layout_detector(
     n_needed = max(0, min_synth_boards - len(imgs_list))
     if n_needed > 0:
         fonts = discover_digit_fonts()
+        if fonts and len(fonts) >= 5:
+            rng_f = np.random.default_rng(2026)
+            perm_f = rng_f.permutation(len(fonts))
+            fonts = [fonts[int(i)] for i in perm_f]
+            n_test_fonts = max(1, int(round(0.20 * len(fonts))))
+            fonts = fonts[n_test_fonts:]
         _log(f"  [Layout] Rendering {n_needed} extra multi-game cluttered boards for UNet training...")
         for _ in range(n_needed):
             item = render_synthetic_puzzle(rng, fonts, max_dim=max_dim)
