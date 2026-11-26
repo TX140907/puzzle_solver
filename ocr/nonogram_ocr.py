@@ -11,7 +11,7 @@ PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PACKAGE_DIR not in sys.path:
     sys.path.insert(0, PACKAGE_DIR)
 
-from ocr.digit_cnn import NonogramDigitCNN
+from ocr.digit_cnn import NonogramDigitCNN, prepare_cnn_digit_canvas
 from ocr.features import (
     DEFAULT_MODEL_PATH,
     TrainedDigitClassifier,
@@ -322,7 +322,7 @@ def _trim_tl_blank_corner(
 
 
 def _trim_outer_blank_bands(dy: np.ndarray, dx: np.ndarray, gy0: int, gy1: int, gx0: int, gx1: int) -> Tuple[int, int]:
-    """Trim narrow unlined outer side frames/panels without cropping real unsolved square columns."""
+    """Trim narrow unlined outer clue/frame bands without cropping real unsolved square columns."""
     for _ in range(3):
         cur_w, cur_h = gx1 - gx0, gy1 - gy0
         c_s = _cluster_1d(np.where(np.mean(dx[gy0:gy1, gx0:gx1] > 12.0, axis=0) > 0.45)[0], min_dist=8)
@@ -517,14 +517,31 @@ def _pass2_grid_search(
         cur_w, cur_h = gx1 - gx0, gy1 - gy0
         if cur_h > 1.08 * cur_w and cur_w > 12:
             r_high = _cluster_1d(np.where(np.mean(dy[gy0:gy1, gx0 + 4 : gx1 - 4] > edge_thr, axis=1) > 0.70)[0], min_dist=8)
+            mid_v_den = float(np.mean(dx[gy0 + cur_h // 3 : gy0 + (2 * cur_h) // 3, gx0 + 4 : gx1 - 4] > edge_thr))
+            top_edge_str = float(np.mean(dy[max(0, gy0 - 2) : min(img_h, gy0 + 3), gx0 + 4 : gx1 - 4] > edge_thr))
+            bot_edge_str = float(np.mean(dy[max(0, gy1 - 3) : min(img_h, gy1 + 2), gx0 + 4 : gx1 - 4] > edge_thr))
             best_ri, best_diff = None, 1e9
             for ri in r_high:
                 if 16 <= ri <= int(0.38 * cur_h):
                     d = abs((gy1 - (gy0 + int(ri))) - cur_w)
                     if d <= 0.12 * cur_w and d < best_diff:
                         best_diff, best_ri = d, int(ri)
-            if best_ri is not None:
-                gy0 += best_ri
+            trimmed_bot = False
+            # Only trim bottom excess when bottom has weak vertical grid lines and lacks a solid outer bottom frame
+            for ri in r_high:
+                if int(0.62 * cur_h) <= ri <= cur_h - 16:
+                    nh_b = int(ri)
+                    if abs(nh_b - cur_w) <= 0.12 * cur_w:
+                        bot_v_den = float(np.mean(dx[gy0 + int(ri) + 4 : max(gy0 + int(ri) + 5, gy1 - 3), gx0 + 4 : gx1 - 4] > edge_thr))
+                        if bot_v_den < 0.38 * max(0.03, mid_v_den) and bot_edge_str < 0.70:
+                            gy1 = gy0 + int(ri) + 1
+                            trimmed_bot = True
+                            break
+            if not trimmed_bot and best_ri is not None:
+                cut_top_str = float(np.mean(dy[max(0, gy0 + best_ri - 2) : min(img_h, gy0 + best_ri + 3), gx0 + 4 : gx1 - 4] > edge_thr))
+                top_v_den = float(np.mean(dx[gy0 + 4 : gy0 + best_ri - 3, gx0 + 4 : gx1 - 4] > edge_thr))
+                if top_v_den < 0.45 * max(0.04, mid_v_den) or (top_edge_str < 0.50 and cut_top_str >= 0.65):
+                    gy0 += best_ri
 
         gy0, gx0 = _trim_unsubdivided_clue_margin(dy, dx, gy0, gy1, gx0, gx1)
 
@@ -554,12 +571,31 @@ def _pass2_grid_search(
 
         grid_h = y_lines[-1] - y_lines[0]
         grid_w = x_lines[-1] - x_lines[0]
+        cell_h_n = grid_h / float(R)
+        cell_w_n = grid_w / float(C)
         y_clue_top = max(0, y_lines[0] - int(round(grid_h * 0.75)))
         x_clue_left = max(0, x_lines[0] - int(round(grid_w * 0.75)))
         if orig_gy0 < y_lines[0] - 12:
-            y_clue_top = max(y_clue_top, orig_gy0)
+            above_digits = False
+            if orig_gy0 >= 14 and (y_lines[0] - orig_gy0) < int(round(cell_h_n * 1.45)):
+                band_above = bgr[max(0, orig_gy0 - 20) : orig_gy0 - 2, x_lines[0] : x_lines[-1]].astype(np.float32)
+                card_below = bgr[orig_gy0 + 2 : min(img_h, y_lines[0] - 2), x_lines[0] : x_lines[-1]].astype(np.float32)
+                if band_above.size > 0 and card_below.size > 0:
+                    bg_ab = np.percentile(band_above, 85, axis=(0, 1))
+                    if float(np.mean(np.max(np.abs(band_above - bg_ab), axis=2) > 45.0)) > 0.015:
+                        above_digits = True
+            if not above_digits:
+                y_clue_top = max(y_clue_top, orig_gy0)
         if orig_gx0 < x_lines[0] - 12:
-            x_clue_left = max(x_clue_left, orig_gx0)
+            left_digits = False
+            if orig_gx0 >= 14 and (x_lines[0] - orig_gx0) < int(round(cell_w_n * 1.45)):
+                band_left = bgr[y_lines[0] : y_lines[-1], max(0, orig_gx0 - 20) : orig_gx0 - 2].astype(np.float32)
+                if band_left.size > 0:
+                    bg_lf = np.percentile(band_left, 85, axis=(0, 1))
+                    if float(np.mean(np.max(np.abs(band_left - bg_lf), axis=2) > 45.0)) > 0.015:
+                        left_digits = True
+            if not left_digits:
+                x_clue_left = max(x_clue_left, orig_gx0)
 
         if x_lines[0] - x_clue_left > 24:
             card_med = float(np.median(gray[y_lines[0] : y_lines[-1], max(0, x_lines[0] - 24) : x_lines[0]]))
@@ -568,12 +604,19 @@ def _pass2_grid_search(
                 fx = x_clue_left + int(sv)
                 if fx > 6:
                     outer_band = gray[y_lines[0] : y_lines[-1], 2 : fx - 2]
-                    if (
-                        outer_band.size > 20
-                        and float(np.percentile(outer_band, 10)) > 175.0
-                        and abs(float(np.median(outer_band)) - card_med) > 35.0
-                    ):
-                        x_clue_left = fx + 1
+                    in_band = gray[y_lines[0] : y_lines[-1], fx + 2 : x_lines[0]]
+                    if outer_band.size > 20 and (x_lines[0] - fx) >= max(36, int(round(1.6 * cell_w_n))):
+                        is_light_panel = (
+                            float(np.percentile(outer_band, 10)) > 175.0
+                            and abs(float(np.median(outer_band)) - card_med) > 35.0
+                        )
+                        is_ui_sidebar = (
+                            fx - x_clue_left >= max(45, int(round(1.2 * cell_w_n)))
+                            and in_band.size > 20
+                            and float(np.std(outer_band)) > max(28.0, 1.45 * float(np.std(in_band)))
+                        )
+                        if is_light_panel or is_ui_sidebar:
+                            x_clue_left = fx + 1
         if y_lines[0] - y_clue_top > 24:
             card_med_y = float(np.median(gray[max(0, y_lines[0] - 24) : y_lines[0], x_lines[0] : x_lines[-1]]))
             h_span = np.mean(dy[y_clue_top : y_lines[0] - 16, x_lines[0] : x_lines[-1]] > 14.0, axis=1)
@@ -1103,6 +1146,38 @@ def _score_header_periodicity(
     return float(bonus)
 
 
+def _trim_weak_outer_lattice(
+    y_lines: List[int],
+    x_lines: List[int],
+    gy0_f: int,
+    gx0_f: int,
+    r_prof_f: np.ndarray,
+    c_prof_f: np.ndarray,
+) -> Tuple[List[int], List[int]]:
+    """Drop a weak outer 1-cell clue band mistakenly included inside a lower-contrast photo box (#8)."""
+    if len(y_lines) >= 7:
+        r_str = [float(np.max(r_prof_f[max(0, y - gy0_f - 3) : min(len(r_prof_f), y - gy0_f + 4)])) for y in y_lines]
+        med_r_in = float(np.median(r_str[1:-1])) if len(r_str) > 2 else float(np.median(r_str[1:]))
+        ref_r = max(med_r_in, min(r_str[1], r_str[-1]))
+        if r_str[0] < 0.45 * ref_r and r_str[1] >= 0.58 * ref_r:
+            new_ar = ((y_lines[-1] - y_lines[1]) / float(len(y_lines) - 2)) / max(
+                1e-6, (x_lines[-1] - x_lines[0]) / float(len(x_lines) - 1)
+            )
+            if 0.72 <= new_ar <= 1.38:
+                y_lines = y_lines[1:]
+    if len(x_lines) >= 7:
+        c_str = [float(np.max(c_prof_f[max(0, x - gx0_f - 3) : min(len(c_prof_f), x - gx0_f + 4)])) for x in x_lines]
+        med_c_in = float(np.median(c_str[1:-1])) if len(c_str) > 2 else float(np.median(c_str[1:]))
+        ref_c = max(med_c_in, min(c_str[1], c_str[-1]))
+        if c_str[0] < 0.48 * ref_c and c_str[1] >= 0.58 * ref_c:
+            new_ar = ((y_lines[-1] - y_lines[0]) / float(len(y_lines) - 1)) / max(
+                1e-6, (x_lines[-1] - x_lines[1]) / float(len(x_lines) - 2)
+            )
+            if 0.72 <= new_ar <= 1.38:
+                x_lines = x_lines[1:]
+    return y_lines, x_lines
+
+
 def _detect_universal_grid(
     bgr: np.ndarray,
     gray: np.ndarray,
@@ -1238,6 +1313,7 @@ def _detect_universal_grid(
 
     y_lines = _snap_uniform_lines(gy0_f, gy1_f - gy0_f, nr, r_prof_f)
     x_lines = _snap_uniform_lines(gx0_f, gx1_f - gx0_f, nc, c_prof_f)
+    y_lines, x_lines = _trim_weak_outer_lattice(y_lines, x_lines, gy0_f, gx0_f, r_prof_f, c_prof_f)
 
     grid_h = y_lines[-1] - y_lines[0]
     grid_w = x_lines[-1] - x_lines[0]
@@ -1368,6 +1444,7 @@ def _refine_grid_inside_box(
 
     y_lines = _snap_uniform_lines(gy0_f, gy1_f - gy0_f, nr, r_prof_f)
     x_lines = _snap_uniform_lines(gx0_f, gx1_f - gx0_f, nc, c_prof_f)
+    y_lines, x_lines = _trim_weak_outer_lattice(y_lines, x_lines, gy0_f, gx0_f, r_prof_f, c_prof_f)
 
     x_clue = max(0, min(x_lines[0] - 12, int(x_clue_left)))
     y_clue = max(0, min(y_lines[0] - 12, int(y_clue_top)))
@@ -1417,6 +1494,8 @@ def _post_refine_region_margins(
     if _box_iou(reg_box, l_pred["grid_box"]) >= 0.55:
         if (yl[0] - yct) < int(round(1.35 * avg_h)) and int(l_pred["y_clue_top"]) < yct:
             yct = _trim_top_ui_header_gap(bgr, yl, xl, max(0, int(l_pred["y_clue_top"])))
+        elif (yl[0] - yct) > int(round(2.20 * avg_h)) and int(l_pred["y_clue_top"]) > yct + 12 and (yl[0] - int(l_pred["y_clue_top"])) >= max(24, int(round(1.45 * avg_h))):
+            yct = _trim_top_ui_header_gap(bgr, yl, xl, int(l_pred["y_clue_top"]))
         if (xl[0] - xcl) < int(round(1.35 * avg_w)) and int(l_pred["x_clue_left"]) < xcl:
             xcl = _trim_left_ui_margin(bgr, yl, xl, max(0, int(l_pred["x_clue_left"])))
 
@@ -1442,6 +1521,7 @@ def detect_nonogram_regions(
 
     init_thresholds = ((14.0, 10.0),) if is_hi_res else ((14.0, 10.0), (8.0, 6.0), (5.0, 4.5))
     reg = _detect_native(bgr, gray, allow_small_rc=not is_hi_res, thresholds=init_thresholds)
+    native_fallback: Optional[Dict[str, Any]] = None
     if reg is not None:
         reg = _post_refine_region_margins(bgr, gray, reg, l_pred=l_pred)
         has_margins = (
@@ -1450,8 +1530,22 @@ def detect_nonogram_regions(
         )
         det_dims = (len(reg["y_lines"]) - 1, len(reg["x_lines"]) - 1)
         if has_margins and (expected_dims is None or det_dims == expected_dims):
-            return reg
-        if not has_margins:
+            reg_box = (reg["x_lines"][0], reg["y_lines"][0], reg["x_lines"][-1], reg["y_lines"][-1])
+            is_sub_quadrant = False
+            if l_pred is not None:
+                lb = l_pred["grid_box"]
+                ix0, iy0 = max(reg_box[0], lb[0]), max(reg_box[1], lb[1])
+                ix1, iy1 = min(reg_box[2], lb[2]), min(reg_box[3], lb[3])
+                inter = float(max(0, ix1 - ix0) * max(0, iy1 - iy0))
+                area_reg = float(max(1, (reg_box[2] - reg_box[0]) * (reg_box[3] - reg_box[1])))
+                area_lp = float(max(1, (lb[2] - lb[0]) * (lb[3] - lb[1])))
+                if (inter / area_reg) >= 0.72 and area_lp >= 1.35 * area_reg:
+                    is_sub_quadrant = True
+            if is_sub_quadrant:
+                native_fallback = reg
+            else:
+                return reg
+        elif not has_margins:
             reg = None
 
     # Universal scale-invariant detector (max-pooled edges + framed/projection boxes + periodic lattice)
@@ -1527,7 +1621,7 @@ def detect_nonogram_regions(
         if reg_low is not None:
             return _post_refine_region_margins(bgr, gray, reg_low, l_pred=l_pred)
 
-    return _post_refine_region_margins(bgr, gray, reg, l_pred=l_pred)
+    return _post_refine_region_margins(bgr, gray, native_fallback if native_fallback is not None else reg, l_pred=l_pred)
 
 
 class NonogramOCR:
@@ -1973,9 +2067,15 @@ class NonogramOCR:
                 if max_d < 36.0:
                     th = np.zeros((h, w), dtype=np.uint8)
                 else:
-                    thr_d = min(72.0, max(32.0, 0.28 * max_d))
+                    if med_int < 110.0:
+                        thr_d = min(84.0, max(32.0, 0.31 * max_d))
+                    else:
+                        thr_d = min(72.0, max(32.0, 0.28 * max_d))
                     max_ld = float(np.partition(np.maximum(0.0, bg_luma - px_luma).ravel(), -k_top)[-k_top])
-                    luma_delta = min(45.0, max(18.0, 0.22 * max_ld))
+                    if med_int < 110.0:
+                        luma_delta = min(56.0, max(18.0, 0.24 * max_ld))
+                    else:
+                        luma_delta = min(45.0, max(18.0, 0.22 * max_ld))
                     if card_inner_mask is not None:
                         fg_mask = (dist > thr_d) & (chan_drop > 28.0) & card_inner_mask
                     else:
@@ -2041,6 +2141,7 @@ class NonogramOCR:
                 if cv2.boundingRect(c)[3] >= min_mature_h and cv2.boundingRect(c)[2] >= 3
             ]
             if np.any(th):
+                p1_contrast = 0.0
                 if p1_mature:
                     ref_h_p1 = float(np.median([b[3] for b in p1_mature]))
                     # Only leave out tiny broken caps (< 55% of mature digit height, e.g. 6x7 cap of 19px '1' in #05)
@@ -2058,9 +2159,14 @@ class NonogramOCR:
                 k_bg = max(13, int(round(expected_cell_dim * 0.50)) | 1)
                 bg_loc = cv2.morphologyEx(g_work, cv2.MORPH_CLOSE, np.ones((k_bg, k_bg), np.uint8))
                 diff_f = np.maximum(0.0, bg_loc.astype(np.float32) - g_work.astype(np.float32))
+                p1_contrast = 0.0
+                if p1_mature and np.any(mature_mask > 0):
+                    p1_contrast = float(np.percentile(diff_f[mature_mask > 0], 75))
+                min_df_req = max(18.0, 0.16 * p1_contrast) if p1_contrast > 30.0 else 15.0
                 max_df = float(np.percentile(diff_f[interior_mask], 98))
-                if 11.0 <= max_df <= 52.0:
-                    faint_raw = ((diff_f >= max(9.0, 0.45 * max_df)) & interior_mask).astype(np.uint8) * 255
+                if min_df_req <= max_df <= 52.0:
+                    thr_f = max(min_df_req * 0.72, 0.48 * max_df)
+                    faint_raw = ((diff_f >= thr_f) & interior_mask).astype(np.uint8) * 255
                     fcnts, _ = cv2.findContours(faint_raw, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
                     if p1_mature:
                         ref_h = float(np.median([b[3] for b in p1_mature]))
@@ -2091,8 +2197,10 @@ class NonogramOCR:
                             continue
                         fill_f = float(np.mean(faint_raw[fy : fy + fh, fx : fx + fw] > 0))
                         if 0.18 <= fill_f <= 0.85:
-                            full_f = (diff_f[fy : fy + fh, fx : fx + fw] >= max(9.0, 0.45 * max_df)).astype(np.uint8) * 255
-                            th[fy : fy + fh, fx : fx + fw] = full_f
+                            full_f = (
+                                (diff_f[fy : fy + fh, fx : fx + fw] >= thr_f) & interior_mask[fy : fy + fh, fx : fx + fw]
+                            ).astype(np.uint8) * 255
+                            th[fy : fy + fh, fx : fx + fw] = np.maximum(th[fy : fy + fh, fx : fx + fw], full_f)
 
         # Clear only continuous edge-to-edge divider lines, never chopping tall '1' digits
         for cc in range(th.shape[1]):
@@ -2173,6 +2281,17 @@ class NonogramOCR:
             min_score = min(min_score, s)
             min_margin = min(min_margin, m)
         return val, min_score, min_margin
+
+    @staticmethod
+    def _is_hollow_zero(crop_bin: np.ndarray) -> bool:
+        """Confirm normalized 28x28 silhouette has a genuine hollow center (never confuse '8' for '0')."""
+        norm = prepare_cnn_digit_canvas(crop_bin, size=28)
+        if norm is None:
+            return False
+        center_mean = float(np.mean(norm[10:18, 10:18]) / 255.0)
+        top_band = float(np.mean(norm[5:9, 10:18]) / 255.0)
+        bot_band = float(np.mean(norm[19:23, 10:18]) / 255.0)
+        return center_mean < 0.62 and min(top_band, bot_band) >= 0.25
 
     def _classify_box_digits_top2(
         self,
@@ -2414,7 +2533,7 @@ class NonogramOCR:
             lst = r_out[li] if a_row else c_out[li]
             return ci < len(lst) and lst[ci] == ov
 
-        sorted_alts = sorted((a for a in clue_alts if a[0] < 0.40 and _valid_alt(a)), key=lambda a: a[0])[:18]
+        sorted_alts = sorted((a for a in clue_alts if a[0] < 0.55 and _valid_alt(a)), key=lambda a: a[0])[:24]
 
         def _apply_swaps(swaps: Tuple[Tuple[float, bool, int, int, int, int], ...]) -> Optional[Tuple[List[List[int]], List[List[int]]]]:
             cr = [list(r) for r in r_out]
@@ -2471,34 +2590,61 @@ class NonogramOCR:
                 if solved is None and len(swaps) == 1 and cost < 0.20 and fallback_none is None:
                     fallback_none = (cr, cc)
 
-            # Stage 2b: Try single borderline digit split/merge correction (`[a, b] <-> [10*a+b]`)
+            # Stage 2b: Try single or paired borderline digit split/merge correction (`[a, b] <-> [10*a+b]`)
             if split_merge_alts:
-                sm_sorted = sorted(split_merge_alts, key=lambda x: x[0])[:12]
-                for sm_cost, kind, is_row_sm, li, ci, a_d, b_d in sm_sorted:
-                    merged_val = a_d * 10 + b_d
+                def _apply_sm_ops(ops: Tuple[Tuple[float, str, bool, int, int, int, int], ...]) -> Optional[Tuple[List[List[int]], List[List[int]]]]:
+                    cr = [list(r) for r in r_out]
+                    cc = [list(c) for c in c_out]
+                    # Apply high index first within a line so index shifts don't collide
+                    for _, kind, is_row_sm, li, ci, a_d, b_d in sorted(ops, key=lambda op: (op[2], op[3], -op[4])):
+                        lst = cr[li] if is_row_sm else cc[li]
+                        max_l = C if is_row_sm else R
+                        merged_val = a_d * 10 + b_d
+                        if kind == "merge":
+                            if ci + 1 >= len(lst) or lst[ci] != a_d or lst[ci + 1] != b_d:
+                                return None
+                            lst[ci : ci + 2] = [merged_val]
+                        else:
+                            if ci >= len(lst) or lst[ci] != merged_val or b_d <= 0:
+                                return None
+                            lst[ci : ci + 1] = [a_d, b_d]
+                        if not _line_clues_fit(lst, max_l):
+                            return None
+                    return cr, cc
+
+                sm_sorted = sorted(split_merge_alts, key=lambda x: x[0])[:16]
+                sm_cands: List[Tuple[float, int, List[List[int]], List[List[int]]]] = []
+                for sm in sm_sorted:
+                    _, kind, is_row_sm, _, _, a_d, _ = sm
                     eff = (9 * a_d) if kind == "merge" else (-9 * a_d)
                     if not is_row_sm:
                         eff = -eff
                     if eff != target:
                         continue
-                    cr = [list(r) for r in r_out]
-                    cc = [list(c) for c in c_out]
-                    lst = cr[li] if is_row_sm else cc[li]
-                    max_l = C if is_row_sm else R
-                    if kind == "merge":
-                        if ci + 1 >= len(lst) or lst[ci] != a_d or lst[ci + 1] != b_d:
+                    res_sm = _apply_sm_ops((sm,))
+                    if res_sm is not None:
+                        sm_cands.append((sm[0], 1, res_sm[0], res_sm[1]))
+
+                for i in range(len(sm_sorted)):
+                    si = sm_sorted[i]
+                    ei = ((9 * si[5]) if si[1] == "merge" else (-9 * si[5])) * (1 if si[2] else -1)
+                    for j in range(i + 1, len(sm_sorted)):
+                        sj = sm_sorted[j]
+                        if si[2] == sj[2] and si[3] == sj[3] and abs(si[4] - sj[4]) <= 1:
                             continue
-                        lst[ci : ci + 2] = [merged_val]
-                    else:
-                        if ci >= len(lst) or lst[ci] != merged_val or b_d <= 0:
+                        ej = ((9 * sj[5]) if sj[1] == "merge" else (-9 * sj[5])) * (1 if sj[2] else -1)
+                        if ei + ej != target:
                             continue
-                        lst[ci : ci + 1] = [a_d, b_d]
-                    if not _line_clues_fit(lst, max_l):
-                        continue
+                        res_sm = _apply_sm_ops((si, sj))
+                        if res_sm is not None:
+                            sm_cands.append((si[0] + sj[0], 2, res_sm[0], res_sm[1]))
+
+                sm_cands.sort(key=lambda t: (t[1], t[0]))
+                for sm_cost, n_ops, cr, cc in sm_cands[:12]:
                     solved = _can_solve_nonogram(cr, cc, timeout_sec=0.25)
                     if solved is True:
                         return cr, cc, True
-                    if solved is None and sm_cost < 0.25 and fallback_none is None:
+                    if solved is None and n_ops == 1 and sm_cost < 0.25 and fallback_none is None:
                         fallback_none = (cr, cc)
 
             if fallback_none is not None:
@@ -2670,6 +2816,20 @@ class NonogramOCR:
             for r in range(R):
                 strip_bgr, strip, boxes, had_b = row_strips_data[r]
                 boxes = _filter_board_boxes(boxes, is_row_strip=True)
+                # Merge vertically-aligned split fragments inside the same row digit slot (e.g. dark-mode '5')
+                if len(boxes) >= 2:
+                    merged_v: List[Tuple[int, int, int, int]] = [boxes[0]]
+                    for bx, by, bw, bh in boxes[1:]:
+                        px, py, pw, ph = merged_v[-1]
+                        ov_x = max(0, min(px + pw, bx + bw) - max(px, bx))
+                        gap_y = max(0, max(py, by) - min(py + ph, by + bh))
+                        if ov_x >= 0.55 * min(pw, bw) and gap_y <= 3:
+                            nx0, ny0 = min(px, bx), min(py, by)
+                            nx1, ny1 = max(px + pw, bx + bw), max(py + ph, by + bh)
+                            merged_v[-1] = (nx0, ny0, nx1 - nx0, ny1 - ny0)
+                        else:
+                            merged_v.append((bx, by, bw, bh))
+                    boxes = merged_v
                 upscale = 2 if (boxes and max(b[3] for b in boxes) < 12) else 1
                 strip_cls = (
                     cv2.resize(strip, (0, 0), fx=upscale, fy=upscale, interpolation=cv2.INTER_CUBIC)
@@ -2691,6 +2851,10 @@ class NonogramOCR:
                     preds = self._classify_box_digits_top2(
                         sub_th, w, h, allow_zero_first=(len(expanded) > 0 and not had_b), max_val=C, sub_soft=sub_soft
                     )
+                    if len(boxes) == 1 and len(preds) == 1 and not had_b and self._is_hollow_zero(sub_th):
+                        z_d, z_s, z_ru, z_rus = self.classify_digit_with_info(sub_th, allow_zero=True, crop_soft=sub_soft)
+                        if z_d == 0 and z_s >= 0.88 and (z_s - z_rus) >= 0.35:
+                            preds = [(0, z_s, z_s - z_rus, z_ru)]
                     if len(preds) == 2:
                         mid_x = x + w // 2
                         fg1 = self._box_fg_color(strip_bgr, strip, x, y, max(1, mid_x - x), h)
@@ -2751,7 +2915,7 @@ class NonogramOCR:
                     v, _, d_info, _, gap_in, eff_g, _ = tok
                     self._record_clue_alts(clue_alts, d_info, True, r, len(row_list), C)
                     row_list.append(v)
-                    if len(d_info) == 2 and d_info[1][0] > 0 and 0.62 * eff_g <= gap_in <= eff_g:
+                    if len(d_info) == 2 and d_info[1][0] > 0 and 0.50 * eff_g <= gap_in <= eff_g:
                         cost = abs(gap_in / max(1e-6, eff_g) - 1.0)
                         split_merge_alts.append((cost, "split", True, r, idx_t, d_info[0][0], d_info[1][0]))
                 for idx_t in range(len(valid_tokens) - 1):
@@ -2813,6 +2977,10 @@ class NonogramOCR:
                         preds_box = self._classify_box_digits_top2(
                             sub_th, w, h, allow_zero_first=(val > 0 and not had_b), max_val=R, sub_soft=sub_soft
                         )
+                        if len(levels) == 1 and len(lboxes) == 1 and len(preds_box) == 1 and not had_b and self._is_hollow_zero(sub_th):
+                            z_d, z_s, z_ru, z_rus = self.classify_digit_with_info(sub_th, allow_zero=True, crop_soft=sub_soft)
+                            if z_d == 0 and z_s >= 0.88 and (z_s - z_rus) >= 0.35:
+                                preds_box = [(0, z_s, z_s - z_rus, z_ru)]
                         if len(preds_box) == 2:
                             # Emit any previous pending digit if incompatible
                             if val > 0:
