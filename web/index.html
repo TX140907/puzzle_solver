@@ -3,15 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="description" content="PuzzleSolver — Instant OCR & C++/constraint solver for Killer Sudoku, Classic Sudoku, and Nonogram puzzles from screenshots or manual entry.">
+    <meta name="description" content="Free Killer Sudoku, Classic Sudoku, and Nonogram solver. Enter clues manually or upload a puzzle screenshot to solve instantly.">
     <meta name="theme-color" content="#4f46e5">
     <meta name="api-base" content="">
     <link rel="canonical" href="https://puzzlesolver.xyz/">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="PuzzleSolver — Killer Sudoku, Classic Sudoku &amp; Nonogram AI Solver">
-    <meta property="og:description" content="Instant OCR &amp; C++/constraint solver for Killer Sudoku, Classic Sudoku, and Nonogram puzzles from screenshots or manual entry.">
+    <meta property="og:title" content="Killer Sudoku, Sudoku &amp; Nonogram Solver — Online &amp; Screenshot">
+    <meta property="og:description" content="Free Killer Sudoku, Classic Sudoku, and Nonogram solver. Enter clues manually or upload a puzzle screenshot to solve instantly.">
     <meta property="og:url" content="https://puzzlesolver.xyz/">
-    <title>PuzzleSolver — Killer Sudoku, Classic Sudoku &amp; Nonogram AI Solver</title>
+    <title>Killer Sudoku, Sudoku &amp; Nonogram Solver — Online &amp; Screenshot</title>
     <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -27,14 +27,14 @@
             "price": "0",
             "priceCurrency": "USD"
           },
-          "description": "Free online Killer Sudoku solver, Classic Sudoku solver, and Nonogram (Picross) solver with screenshot OCR, swipe-to-draw cages, and step-by-step hints."
+          "description": "Free online Killer Sudoku solver, Classic Sudoku solver, and Nonogram (Picross) solver. Solve manually or from a puzzle screenshot."
         },
         {
           "@type": "FAQPage",
           "mainEntity": [
             {
               "@type": "Question",
-              "name": "What screenshots work best for OCR?",
+              "name": "What screenshots work best for solving?",
               "acceptedAnswer": {
                 "@type": "Answer",
                 "text": "Clean in-app screenshots or cropped board photos in PNG, JPG, or WEBP (up to 10 MB) give the highest accuracy when the entire grid and clues are visible."
@@ -45,7 +45,7 @@
               "name": "What Nonogram grid sizes are supported?",
               "acceptedAnswer": {
                 "@type": "Answer",
-                "text": "Both the OCR detector and exact C++ solver handle rectangular and square Nonogram grids from 5x5 up to 35x35, including multi-digit clues and zero-clue lines."
+                "text": "Both the screenshot solver and manual Nonogram solver handle rectangular and square grids from 4x4 up to 35x35+, including multi-digit clues and zero-clue lines."
               }
             },
             {
@@ -61,7 +61,11 @@
       ]
     }
     </script>
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M7 7h7v7H7zM18 7h7v7h-7zM7 18h7v7H7zM18 18h7v7h-7z' fill='%23ffffff' opacity='.92'/%3E%3C/svg%3E">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="96x96" href="/icon-96.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <script src="https://cdn.tailwindcss.com"></script>
@@ -1171,7 +1175,7 @@
                     </div>
                     <div>
                         <dt class="font-semibold text-slate-800">Supported Nonogram sizes?</dt>
-                        <dd class="mt-0.5">Square or rectangular grids from 5&times;5 up to 35&times;35 (yellow highlights mark uncertain OCR reads).</dd>
+                        <dd class="mt-0.5">Square or rectangular grids from 4&times;4 up to 35&times;35+ (yellow highlights mark uncertain OCR reads).</dd>
                     </div>
                     <div>
                         <dt class="font-semibold text-slate-800">Are uploaded screenshots saved?</dt>
@@ -1771,18 +1775,18 @@
         const MODE_SEO_META = {
             killer: {
                 path: '/killer-sudoku-solver',
-                title: 'Killer Sudoku Solver — Screenshot OCR & Cage Solver | PuzzleSolver',
-                description: 'Free Killer Sudoku solver with screenshot OCR, swipe-to-draw cages, Rule of 45 hints, and instant C++ solving.',
+                title: 'Killer Sudoku Solver — Online & Screenshot | PuzzleSolver',
+                description: 'Free Killer Sudoku solver. Enter cages manually or upload a Killer Sudoku screenshot to solve the puzzle instantly.',
             },
             classic: {
                 path: '/sudoku-solver',
-                title: 'Sudoku Solver Online — 9x9 Image OCR & Hints | PuzzleSolver',
-                description: 'Free online 9x9 Sudoku solver with screenshot OCR, Play Mode with pencil notes, and step-by-step hints.',
+                title: 'Sudoku Solver — Free Online & Screenshot | PuzzleSolver',
+                description: 'Free 9x9 Sudoku solver. Enter numbers manually or upload a Sudoku screenshot to solve the puzzle instantly.',
             },
             nonogram: {
                 path: '/nonogram-solver',
-                title: 'Nonogram & Picross Solver — Image OCR up to 35x35 | PuzzleSolver',
-                description: 'Free Nonogram (Picross) solver supporting screenshot OCR, 5x5 to 35x35 grids, single-cell hints, and PNG export.',
+                title: 'Nonogram Solver — Online & Screenshot (Picross) | PuzzleSolver',
+                description: 'Free Nonogram & Picross solver. Enter row and column clues or upload a Nonogram screenshot to solve grids from 4x4 up to 35x35+.',
             },
         };
 

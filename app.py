@@ -1,6 +1,7 @@
 import base64
 import binascii
 import contextlib
+from html import escape as html_escape
 import ipaddress
 import json
 import os
@@ -86,6 +87,100 @@ _LAST_CLEANUP_TIME = 0.0
 _CLEANUP_LOCK = threading.Lock()
 _STATIC_CACHE_LOCK = threading.Lock()
 _STATIC_FILE_CACHE: Dict[str, Tuple[float, bytes]] = {}
+_INDEX_SEO_CACHE_LOCK = threading.Lock()
+_INDEX_SEO_CACHE: Dict[str, Tuple[float, bytes]] = {}
+
+INDEX_ROUTE_SEO_META: Dict[str, Dict[str, str]] = {
+    "/killer-sudoku-solver": {
+        "canonical": "https://puzzlesolver.xyz/killer-sudoku-solver",
+        "title": "Killer Sudoku Solver — Online & Screenshot | PuzzleSolver",
+        "description": "Free Killer Sudoku solver. Enter cages manually or upload a Killer Sudoku screenshot to solve the puzzle instantly.",
+        "upload_title": "Upload a Killer Sudoku Screenshot",
+    },
+    "/sudoku-solver": {
+        "canonical": "https://puzzlesolver.xyz/sudoku-solver",
+        "title": "Sudoku Solver — Free Online & Screenshot | PuzzleSolver",
+        "description": "Free 9x9 Sudoku solver. Enter numbers manually or upload a Sudoku screenshot to solve the puzzle instantly.",
+        "upload_title": "Upload a Classic Sudoku Screenshot",
+    },
+    "/nonogram-solver": {
+        "canonical": "https://puzzlesolver.xyz/nonogram-solver",
+        "title": "Nonogram Solver — Online & Screenshot (Picross) | PuzzleSolver",
+        "description": "Free Nonogram & Picross solver. Enter row and column clues or upload a Nonogram screenshot to solve grids from 4x4 up to 35x35+.",
+        "upload_title": "Upload a Nonogram Screenshot",
+    },
+}
+
+
+def render_index_for_route(route_path: str) -> Optional[bytes]:
+    """Return `index.html` with route-specific SEO tags (title, description, canonical, og:*) injected server-side."""
+    clean_path = (route_path.split("?", 1)[0].rstrip("/") or "/")
+    if clean_path.endswith(".html"):
+        clean_path = clean_path[:-5] or "/"
+    meta = INDEX_ROUTE_SEO_META.get(clean_path)
+    if meta is None:
+        return read_static_file_cached("index.html")
+
+    file_path = os.path.join(WEB_DIR, "index.html")
+    try:
+        mtime = os.path.getmtime(file_path)
+    except OSError:
+        return None
+    with _INDEX_SEO_CACHE_LOCK:
+        cached = _INDEX_SEO_CACHE.get(clean_path)
+        if cached is not None and cached[0] == mtime:
+            return cached[1]
+
+    raw = read_static_file_cached("index.html")
+    if raw is None:
+        return None
+    text = raw.decode("utf-8")
+    t_esc = html_escape(meta["title"], quote=True)
+    d_esc = html_escape(meta["description"], quote=True)
+    c_esc = html_escape(meta["canonical"], quote=True)
+    u_esc = html_escape(meta["upload_title"], quote=True)
+
+    text = re.sub(r"<title>.*?</title>", f"<title>{t_esc}</title>", text, count=1, flags=re.DOTALL)
+    text = re.sub(
+        r'<meta name="description" content="[^"]*">',
+        f'<meta name="description" content="{d_esc}">',
+        text,
+        count=1,
+    )
+    text = re.sub(
+        r'<link rel="canonical" href="[^"]*">',
+        f'<link rel="canonical" href="{c_esc}">',
+        text,
+        count=1,
+    )
+    text = re.sub(
+        r'<meta property="og:title" content="[^"]*">',
+        f'<meta property="og:title" content="{t_esc}">',
+        text,
+        count=1,
+    )
+    text = re.sub(
+        r'<meta property="og:description" content="[^"]*">',
+        f'<meta property="og:description" content="{d_esc}">',
+        text,
+        count=1,
+    )
+    text = re.sub(
+        r'<meta property="og:url" content="[^"]*">',
+        f'<meta property="og:url" content="{c_esc}">',
+        text,
+        count=1,
+    )
+    text = re.sub(
+        r'(<h3 id="upload-title"[^>]*>).*?(</h3>)',
+        rf"\g<1>{u_esc}\g<2>",
+        text,
+        count=1,
+    )
+    out = text.encode("utf-8")
+    with _INDEX_SEO_CACHE_LOCK:
+        _INDEX_SEO_CACHE[clean_path] = (mtime, out)
+    return out
 
 
 @contextlib.contextmanager
@@ -588,10 +683,16 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
         sys.stdout.write(f"[HTTP] {self.address_string()} - {format % args}\n")
         sys.stdout.flush()
 
+    def _is_api_subdomain(self) -> bool:
+        req_host = (self.headers.get("Host") or "").strip().lower().split(":", 1)[0]
+        return req_host.startswith("api.")
+
     def _send_security_headers(self, is_html: bool = False) -> None:
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "same-origin")
+        if self._is_api_subdomain():
+            self.send_header("X-Robots-Tag", "noindex, nofollow")
         corp = "cross-origin" if (not is_html and self._resolve_cors_origin()) else "same-origin"
         self.send_header("Cross-Origin-Resource-Policy", corp)
         if is_html:
@@ -775,19 +876,30 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             "/robots.txt": ("robots.txt", "text/plain; charset=utf-8", False),
             "/sitemap.xml": ("sitemap.xml", "application/xml; charset=utf-8", False),
             "/ads.txt": ("ads.txt", "text/plain; charset=utf-8", False),
+            "/favicon.ico": ("favicon.ico", "image/x-icon", False),
+            "/favicon.svg": ("favicon.svg", "image/svg+xml", False),
+            "/icon-96.png": ("icon-96.png", "image/png", False),
+            "/icon-192.png": ("icon-192.png", "image/png", False),
+            "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png", False),
         }
 
         path = self.path.split("?")[0]
         if path in static_routes:
             rel_name, content_type, is_html = static_routes[path]
-            data = read_static_file_cached(rel_name)
+            if path == "/robots.txt" and self._is_api_subdomain():
+                data = b"User-agent: *\nAllow: /\n"
+            elif rel_name == "index.html":
+                data = render_index_for_route(path)
+            else:
+                data = read_static_file_cached(rel_name)
             if data is None:
                 self._send_json(404, {"success": False, "error": "Not found."}, include_body=include_body)
                 return
             self.send_response(200)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
+            cache_ctrl = "public, max-age=86400" if content_type.startswith("image/") else "no-store"
+            self.send_header("Cache-Control", cache_ctrl)
             self._send_security_headers(is_html=is_html)
             self.end_headers()
             if include_body:
