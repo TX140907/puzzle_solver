@@ -311,25 +311,26 @@
                 </div>
 
                 <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-center sm:justify-end gap-2 w-full sm:w-auto shrink-0">
-                    <span class="inline-flex items-center justify-center gap-1.5 sm:gap-2 bg-indigo-600 group-hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl shadow-sm transition-colors whitespace-nowrap">
+                    <label for="upload-image" id="btn-upload-image"
+                           class="cursor-pointer inline-flex items-center justify-center gap-1.5 sm:gap-2 bg-indigo-600 hover:bg-indigo-700 group-hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl shadow-sm transition-colors whitespace-nowrap">
                         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
                         </svg>
                         Upload Image
-                    </span>
-                    <button id="btn-camera-capture" type="button"
-                            class="inline-flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs sm:text-sm font-semibold px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl shadow-sm transition-colors whitespace-nowrap">
+                    </label>
+                    <label for="camera-image" id="btn-camera-capture" role="button" tabindex="0"
+                           class="cursor-pointer inline-flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-xs sm:text-sm font-semibold px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl shadow-sm transition-colors whitespace-nowrap">
                         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path>
                         </svg>
                         Take Photo
-                    </button>
+                    </label>
                 </div>
-
-                <input type="file" id="upload-image" class="hidden" accept="image/png,image/jpeg,image/webp,image/bmp,image/*">
-                <input type="file" id="camera-image" class="hidden" accept="image/png,image/jpeg,image/webp,image/*" capture="environment">
             </div>
+
+            <input type="file" id="upload-image" class="hidden" accept="image/*">
+            <input type="file" id="camera-image" class="hidden" accept="image/*" capture="environment">
 
             <!-- Image Upload Error Banner (immediately below the upload bar) -->
             <div id="upload-error-banner" role="alert" class="hidden banner-error mt-2.5 rounded-xl px-4 py-3 text-sm font-medium border flex flex-wrap items-center justify-between gap-3">
@@ -6185,19 +6186,33 @@
             await handleImageFile(file);
         });
         dropzoneLabelEl.addEventListener('click', (e) => {
-            if (e.target.closest('#btn-camera-capture') || state.isLoading) return;
+            if (e.target.closest('#btn-camera-capture, #btn-upload-image') || state.isLoading) return;
             uploadInputEl.click();
         });
         dropzoneLabelEl.addEventListener('keydown', (e) => {
+            if (e.target.closest('#btn-camera-capture')) return;
             if ((e.key === 'Enter' || e.key === ' ') && !state.isLoading) {
                 e.preventDefault();
                 uploadInputEl.click();
             }
         });
+        const btnUploadImageEl = document.getElementById('btn-upload-image');
+        if (btnUploadImageEl) {
+            btnUploadImageEl.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (state.isLoading) e.preventDefault();
+            });
+        }
         btnCameraCaptureEl.addEventListener('click', (e) => {
-            e.preventDefault();
             e.stopPropagation();
-            if (!state.isLoading) cameraInputEl.click();
+            if (state.isLoading) e.preventDefault();
+        });
+        btnCameraCaptureEl.addEventListener('keydown', (e) => {
+            if ((e.key === 'Enter' || e.key === ' ') && !state.isLoading) {
+                e.preventDefault();
+                e.stopPropagation();
+                cameraInputEl.click();
+            }
         });
         cameraInputEl.addEventListener('change', (e) => {
             const file = e.target.files && e.target.files[0];
