@@ -154,12 +154,7 @@ static bool solve_line(
     return true;
 }
 
-static bool propagate(const Puzzle& puz, SolverState& st) {
-    bool dirty_r[MAX_DIM]{};
-    bool dirty_c[MAX_DIM]{};
-    for (int r = 0; r < puz.R; ++r) dirty_r[r] = true;
-    for (int c = 0; c < puz.C; ++c) dirty_c[c] = true;
-
+static bool propagate_queue(const Puzzle& puz, SolverState& st, bool dirty_r[MAX_DIM], bool dirty_c[MAX_DIM]) {
     bool changed = true;
     while (changed) {
         changed = false;
@@ -218,31 +213,168 @@ static bool propagate(const Puzzle& puz, SolverState& st) {
     return true;
 }
 
+static bool propagate(const Puzzle& puz, SolverState& st) {
+    bool dirty_r[MAX_DIM]{};
+    bool dirty_c[MAX_DIM]{};
+    for (int r = 0; r < puz.R; ++r) dirty_r[r] = true;
+    for (int c = 0; c < puz.C; ++c) dirty_c[c] = true;
+    return propagate_queue(puz, st, dirty_r, dirty_c);
+}
+
+static bool propagate_cell(const Puzzle& puz, SolverState& st, int seed_r, int seed_c) {
+    bool dirty_r[MAX_DIM]{};
+    bool dirty_c[MAX_DIM]{};
+    dirty_r[seed_r] = true;
+    dirty_c[seed_c] = true;
+    return propagate_queue(puz, st, dirty_r, dirty_c);
+}
+
+static int count_known(const Puzzle& puz, const SolverState& st) {
+    int total = 0;
+    const uint64_t row_full = full_mask(puz.C);
+    for (int r = 0; r < puz.R; ++r) {
+        total += __builtin_popcountll((st.r_one[r] | st.r_zero[r]) & row_full);
+    }
+    return total;
+}
+
+static bool probe_fp1(const Puzzle& puz, SolverState& st, int& best_r, int& best_c, bool& solved_direct) {
+    solved_direct = false;
+    const uint64_t row_full = full_mask(puz.C);
+    const uint64_t col_full = full_mask(puz.R);
+    const int total_cells = puz.R * puz.C;
+
+    while (true) {
+        int cur_known = count_known(puz, st);
+        if (cur_known == total_cells) {
+            best_r = -1;
+            best_c = -1;
+            solved_direct = true;
+            return true;
+        }
+
+        int r_rem[MAX_DIM]{};
+        int c_rem[MAX_DIM]{};
+        for (int r = 0; r < puz.R; ++r) {
+            r_rem[r] = __builtin_popcountll((~(st.r_one[r] | st.r_zero[r])) & row_full);
+        }
+        for (int c = 0; c < puz.C; ++c) {
+            c_rem[c] = __builtin_popcountll((~(st.c_one[c] | st.c_zero[c])) & col_full);
+        }
+
+        struct Cand {
+            int score;
+            int r;
+            int c;
+        };
+        vector<Cand> cands;
+        cands.reserve(256);
+        for (int r = 0; r < puz.R; ++r) {
+            uint64_t unk = (~(st.r_one[r] | st.r_zero[r])) & row_full;
+            while (unk) {
+                int c = __builtin_ctzll(unk);
+                unk &= unk - 1;
+                int sc = min(r_rem[r], c_rem[c]) * 100 + r_rem[r] + c_rem[c];
+                cands.push_back({sc, r, c});
+            }
+        }
+        const size_t limit = min<size_t>(cands.size(), 64);
+        if (cands.size() > limit) {
+            nth_element(cands.begin(), cands.begin() + limit, cands.end(),
+                        [](const Cand& a, const Cand& b) { return a.score < b.score; });
+            cands.resize(limit);
+        }
+        sort(cands.begin(), cands.end(),
+             [](const Cand& a, const Cand& b) { return a.score < b.score; });
+
+        bool made_progress = false;
+        int top_branch_score = -1;
+        best_r = cands[0].r;
+        best_c = cands[0].c;
+
+        for (const auto& cand : cands) {
+            int r = cand.r, c = cand.c;
+            if ((st.r_one[r] | st.r_zero[r]) & (1ULL << c)) continue;
+
+            SolverState s1 = st;
+            s1.r_one[r] |= (1ULL << c);
+            s1.c_one[c] |= (1ULL << r);
+            bool ok1 = propagate_cell(puz, s1, r, c);
+
+            SolverState s0 = st;
+            s0.r_zero[r] |= (1ULL << c);
+            s0.c_zero[c] |= (1ULL << r);
+            bool ok0 = propagate_cell(puz, s0, r, c);
+
+            if (!ok1 && !ok0) {
+                return false;
+            }
+            if (ok1 && !ok0) {
+                st = s1;
+                made_progress = true;
+                break;
+            }
+            if (!ok1 && ok0) {
+                st = s0;
+                made_progress = true;
+                break;
+            }
+
+            bool dirty_r[MAX_DIM]{}, dirty_c[MAX_DIM]{}, any_common = false;
+            for (int rr = 0; rr < puz.R; ++rr) {
+                uint64_t add1 = (s1.r_one[rr] & s0.r_one[rr]) & ~st.r_one[rr];
+                uint64_t add0 = (s1.r_zero[rr] & s0.r_zero[rr]) & ~st.r_zero[rr];
+                if (add1 || add0) {
+                    any_common = true;
+                    st.r_one[rr] |= add1;
+                    st.r_zero[rr] |= add0;
+                    dirty_r[rr] = true;
+                    uint64_t diff = add1 | add0;
+                    while (diff) {
+                        int cc = __builtin_ctzll(diff);
+                        diff &= diff - 1;
+                        if (add1 & (1ULL << cc)) st.c_one[cc] |= (1ULL << rr);
+                        if (add0 & (1ULL << cc)) st.c_zero[cc] |= (1ULL << rr);
+                        dirty_c[cc] = true;
+                    }
+                }
+            }
+            if (any_common) {
+                if (!propagate_queue(puz, st, dirty_r, dirty_c)) {
+                    return false;
+                }
+                made_progress = true;
+                break;
+            }
+
+            int g1 = count_known(puz, s1) - cur_known;
+            int g0 = count_known(puz, s0) - cur_known;
+            int bscore = min(g1, g0) * 16 + max(g1, g0);
+            if (bscore > top_branch_score) {
+                top_branch_score = bscore;
+                best_r = r;
+                best_c = c;
+            }
+        }
+
+        if (!made_progress) {
+            return true;
+        }
+    }
+}
+
 static bool dfs(const Puzzle& puz, SolverState& st) {
     if (!propagate(puz, st)) return false;
 
-    const uint64_t row_full = full_mask(puz.C);
     int best_r = -1;
-    int best_rem = MAX_DIM + 1;
-    for (int r = 0; r < puz.R; ++r) {
-        uint64_t known = st.r_one[r] | st.r_zero[r];
-        if (known != row_full) {
-            int rem = __builtin_popcountll((~known) & row_full);
-            if (rem < best_rem) {
-                best_rem = rem;
-                best_r = r;
-                if (rem == 1) break;
-            }
-        }
+    int best_c = -1;
+    bool solved_direct = false;
+    if (!probe_fp1(puz, st, best_r, best_c, solved_direct)) {
+        return false;
     }
-
-    if (best_r == -1) {
+    if (solved_direct || best_r == -1) {
         return true; // All cells decided
     }
-
-    // Pick first undecided column in `best_r`
-    uint64_t unknown_mask = (~(st.r_one[best_r] | st.r_zero[best_r])) & row_full;
-    int best_c = __builtin_ctzll(unknown_mask);
 
     // Branch 1: try filled (1)
     {

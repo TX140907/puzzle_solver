@@ -11,9 +11,10 @@ if PACKAGE_DIR not in sys.path:
 
 from ocr.features import (
     TrainedDigitClassifier,
-    build_digit_template_bank,
     extract_cell_digit_crop,
     extract_digit_features,
+    get_digit_template_bank,
+    get_digit_template_matrices,
 )
 
 
@@ -40,7 +41,8 @@ class KillerSudokuOCR:
                         self.hw_clfs.append((weight, clf))
 
     def _build_template_bank(self) -> None:
-        self.templates = build_digit_template_bank()
+        self.templates = get_digit_template_bank()
+        self.template_mats = get_digit_template_matrices()
 
     def classify_digit_with_info(
         self, crop_bin: np.ndarray, allow_zero: bool = True, use_neural: bool = True
@@ -94,16 +96,12 @@ class KillerSudokuOCR:
 
         norm = cv2.resize(crop, (20, 28), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
         digits = list(range(10) if allow_zero else range(1, 10))
-        norm_energy = float(np.sum(norm ** 2))
+        norm_vec = norm.reshape(-1)
+        norm_vec = norm_vec / (np.sqrt(float(np.sum(norm_vec * norm_vec))) + 1e-6)
         digit_scores: Dict[int, float] = {}
         for d in digits:
-            best_for_d = -1e9
-            for tmpl in self.templates[d]:
-                denom = np.sqrt(norm_energy * float(np.sum(tmpl ** 2))) + 1e-6
-                score = float(np.sum(norm * tmpl)) / denom
-                if score > best_for_d:
-                    best_for_d = score
-            digit_scores[d] = best_for_d
+            mat = self.template_mats.get(d)
+            digit_scores[d] = float(np.max(mat @ norm_vec)) if (mat is not None and len(mat) > 0) else -1e9
 
         best_tmpl_score = max(digit_scores.values())
         if self.neural_clf is not None and (use_neural or best_tmpl_score < 0.72):

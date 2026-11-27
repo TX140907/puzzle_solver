@@ -15,7 +15,8 @@ from ocr.digit_cnn import NonogramDigitCNN, prepare_cnn_digit_canvas
 from ocr.features import (
     DEFAULT_MODEL_PATH,
     TrainedDigitClassifier,
-    build_digit_template_bank,
+    get_digit_template_bank,
+    get_digit_template_matrices,
 )
 from ocr.layout_detector import get_layout_detector
 
@@ -1758,6 +1759,10 @@ def _deskew_and_detect_subcell(
     blk_w = float(np.median(np.diff(x_approx)))
     if blk_h < 35.0 or blk_w < 35.0:
         return None
+    if (blk_h < 65.0 or blk_w < 65.0) and (
+        len(h_peaks_raw) < len(hm) * 2 or len(v_peaks_raw) < len(vm) * 2
+    ):
+        return None
 
     # Keep only consecutive ~5x5 major block lines separated by blk_h / blk_w (+-22%)
     def _major_chain(coords: List[int], step: float) -> List[int]:
@@ -2214,7 +2219,8 @@ class NonogramOCR:
             self.cnn_clf = NonogramDigitCNN()
 
     def _build_template_bank(self) -> None:
-        self.templates = build_digit_template_bank()
+        self.templates = get_digit_template_bank()
+        self.template_mats = get_digit_template_matrices()
 
     @staticmethod
     def _extract_soft_digit_crop(
@@ -2300,18 +2306,14 @@ class NonogramOCR:
         ):
             return 1, 0.93, 8, 0.70
 
-        norm_energy = float(np.sum(norm ** 2))
+        norm_vec = norm.reshape(-1)
+        norm_vec = norm_vec / (np.sqrt(float(np.sum(norm_vec * norm_vec))) + 1e-6)
         digits = list(range(10) if allow_zero else range(1, 10))
 
         digit_best: Dict[int, float] = {}
         for d in digits:
-            best_for_d = -1e9
-            for tmpl in self.templates[d]:
-                denom = np.sqrt(norm_energy * float(np.sum(tmpl ** 2))) + 1e-6
-                score = float(np.sum(norm * tmpl)) / denom
-                if score > best_for_d:
-                    best_for_d = score
-            digit_best[d] = best_for_d
+            mat = self.template_mats.get(d)
+            digit_best[d] = float(np.max(mat @ norm_vec)) if (mat is not None and len(mat) > 0) else -1e9
 
         best_tmpl_score = max(digit_best.values())
         cnn_proba = (
@@ -3155,6 +3157,7 @@ class NonogramOCR:
                     lines[li] = best_fix[1]
                     changed = True
                 else:
+                    fixed_line = False
                     # Try splitting a falsely fused 2-digit number v >= 10 into two digits
                     for ci, v in enumerate(line):
                         if v >= 10 and (v % 10) > 0:
@@ -3162,7 +3165,20 @@ class NonogramOCR:
                             if _line_clues_fit(cand_line, max_len):
                                 lines[li] = cand_line
                                 changed = True
+                                fixed_line = True
                                 break
+                    # Drop isolated leading/trailing glare outlier if capacity still overflows
+                    if not fixed_line and len(line) >= 2:
+                        drop_best = None
+                        for cand_line in (line[1:], line[:-1]):
+                            if _line_clues_fit(cand_line, max_len):
+                                delta_s = (sum(cand_line) - sum(line)) if is_row else (sum(line) - sum(cand_line))
+                                key = abs(cur_delta + delta_s)
+                                if drop_best is None or key < drop_best[0]:
+                                    drop_best = (key, cand_line)
+                        if drop_best is not None:
+                            lines[li] = drop_best[1]
+                            changed = True
 
         row_sum = sum(sum(r) for r in r_out)
         col_sum = sum(sum(c) for c in c_out)
@@ -3432,8 +3448,8 @@ class NonogramOCR:
         if reg["subcell_mode"]:
             n_clue_cols = reg["n_clue_cols"]
             n_clue_rows = reg["n_clue_rows"]
-            pad_y = max(2, int(round(avg_cell_h * 0.10)))
-            pad_x = max(2, int(round(avg_cell_w * 0.11)))
+            pad_y = 1 if avg_cell_h < 19.0 else max(2, int(round(avg_cell_h * 0.10)))
+            pad_x = 1 if avg_cell_w < 19.0 else max(2, int(round(avg_cell_w * 0.11)))
 
             wh_w, ww_w = work.shape[:2]
             clue_step_x_est = (x_lines[0] - x_clue_left) / float(max(1, n_clue_cols))
@@ -3443,7 +3459,7 @@ class NonogramOCR:
                 wy0 = max(0, y_lines[max(0, r - 1)])
                 wy1 = min(wh_w, y_lines[min(R, r + 2)])
                 r_x0, r_x1 = float(x_clue_left), float(x_lines[0])
-                if wy1 - wy0 >= 12 and n_clue_cols >= 2 and x_lines[0] - x_clue_left >= 20:
+                if avg_cell_w >= 20.0 and wy1 - wy0 >= 12 and n_clue_cols >= 2 and x_lines[0] - x_clue_left >= 20:
                     sx_l = max(0, x_clue_left - 12)
                     sx_r = min(ww_w, x_lines[0] + 12)
                     prof_x = np.percentile(work[wy0:wy1, sx_l:sx_r], 35, axis=0)
@@ -3532,6 +3548,40 @@ class NonogramOCR:
 
             board_med_h = float(np.median(all_digit_heights)) if len(all_digit_heights) >= 4 else 0.0
 
+            # Rescue row strips where bezel curvature clipped digits flush against top edge (nonogram_6 R13/R14)
+            if board_med_h >= 9.0:
+                for r in range(R):
+                    s_bgr, s_th, s_boxes, s_had_b = row_strips_data[r]
+                    if not s_boxes or s_had_b:
+                        continue
+                    cur_max_h = max(b[3] for b in s_boxes)
+                    if (
+                        all(b[1] <= 1 for b in s_boxes)
+                        and cur_max_h <= int(round(board_med_h * 0.85))
+                        and max(b[1] + b[3] for b in s_boxes) < s_th.shape[0] - 3
+                    ):
+                        raw_s = bgr[y_lines[r] : y_lines[r + 1], x_clue_left : x_lines[0]]
+                        med_r = float(np.median(raw_s)) if raw_s.size else 240.0
+                        pad_s = 1 if med_r < 195.0 else base_pad
+                        ry0_b = max(0, y_lines[r] + pad_s)
+                        ry1_b = min(bgr.shape[0], y_lines[r + 1] - pad_s)
+                        max_sh = min(ry0_b, max(4, int(round(avg_cell_h * 0.35))))
+                        cx_r = max(x_clue_left, x_lines[0] - pad_s)
+                        for sh in (4, 7, 10):
+                            if sh > max_sh:
+                                break
+                            cand_bgr = bgr[ry0_b - sh : ry1_b - sh, x_clue_left:cx_r]
+                            cand_th = self._binarize_color_strip(cand_bgr, is_row=True, expected_cell_dim=avg_cell_h)
+                            cand_had_b = getattr(self, "_last_strip_had_badges", False)
+                            cand_boxes = sorted(self._extract_digit_boxes(cand_th, avg_cell_h), key=lambda b: b[0])
+                            if (
+                                cand_boxes
+                                and any(b[1] >= 2 for b in cand_boxes)
+                                and cur_max_h < max(b[3] for b in cand_boxes) <= int(round(board_med_h * 1.35))
+                            ):
+                                row_strips_data[r] = (cand_bgr, cand_th, cand_boxes, cand_had_b)
+                                break
+
             def _filter_board_boxes(
                 boxes: List[Tuple[int, int, int, int]],
                 is_row_strip: bool = False,
@@ -3593,7 +3643,7 @@ class NonogramOCR:
                 )
 
                 expanded: List[Tuple[int, int, int, float, float, int, np.ndarray]] = []
-                use_soft = (not had_b) and float(np.median(strip_bgr)) > 135.0
+                use_soft = not had_b
                 for x, y, w, h in boxes:
                     sub = strip_cls[y * upscale : (y + h) * upscale, x * upscale : (x + w) * upscale]
                     _, sub_th = cv2.threshold(sub, 127, 255, cv2.THRESH_BINARY) if upscale > 1 else (0, sub)
@@ -3742,7 +3792,7 @@ class NonogramOCR:
 
                 nums_col: List[int] = []
                 c_min_s, c_min_m = 1.0, 1.0
-                use_soft = (not had_b) and float(np.median(strip_bgr)) > 155.0
+                use_soft = not had_b
                 for _, lboxes in levels:
                     lboxes = sorted(lboxes, key=lambda b: b[0])
                     val = 0

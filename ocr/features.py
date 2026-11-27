@@ -650,3 +650,32 @@ def build_digit_template_bank() -> Dict[int, List[np.ndarray]]:
                         norm = cv2.resize(crop, (20, 28), interpolation=cv2.INTER_AREA)
                         templates[d].append(norm.astype(np.float32) / 255.0)
     return templates
+
+
+_CACHED_TEMPLATE_BANK: Optional[Dict[int, List[np.ndarray]]] = None
+_CACHED_TEMPLATE_MATRICES: Optional[Dict[int, np.ndarray]] = None
+
+
+def get_digit_template_bank() -> Dict[int, List[np.ndarray]]:
+    """Return process-wide cached binary digit templates `(28, 20)` shared across OCR engines."""
+    global _CACHED_TEMPLATE_BANK
+    if _CACHED_TEMPLATE_BANK is None:
+        _CACHED_TEMPLATE_BANK = build_digit_template_bank()
+    return _CACHED_TEMPLATE_BANK
+
+
+def get_digit_template_matrices() -> Dict[int, np.ndarray]:
+    """Return L2-normalized `(K, 560)` float32 template matrices per digit for vectorized cosine scoring."""
+    global _CACHED_TEMPLATE_MATRICES
+    if _CACHED_TEMPLATE_MATRICES is None:
+        bank = get_digit_template_bank()
+        mats: Dict[int, np.ndarray] = {}
+        for d, lst in bank.items():
+            if not lst:
+                mats[d] = np.zeros((0, 560), dtype=np.float32)
+            else:
+                mat = np.stack([t.reshape(-1) for t in lst], axis=0).astype(np.float32)
+                norms = np.sqrt(np.sum(mat * mat, axis=1, keepdims=True)) + 1e-6
+                mats[d] = (mat / norms).astype(np.float32)
+        _CACHED_TEMPLATE_MATRICES = mats
+    return _CACHED_TEMPLATE_MATRICES
