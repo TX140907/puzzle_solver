@@ -1682,21 +1682,27 @@
         function saveDraftToStorage() {
             try {
                 const ng = state.nonogram;
+                // Only persist active unfinished Play Mode games; scanned setups and solved boards reset cleanly on refresh.
+                const shouldSaveSudoku = Boolean(
+                    state.isPlayMode && !state.isSolvedView && state.solutionGrid && !isBoardSolvedByPlayer()
+                );
                 const payload = {
                     gameMode: state.gameMode,
-                    sudoku: {
-                        givenGrid: state.givenGrid,
-                        cages: state.cages,
-                        nextCageId: state.nextCageId,
-                        uncertainCells: Array.from(state.uncertainCells),
-                        solutionGrid: state.solutionGrid,
-                        isSolvedView: state.isSolvedView,
-                        hideSolvedCells: state.hideSolvedCells,
-                        isPlayMode: state.isPlayMode,
-                        playerGrid: state.playerGrid,
-                        notesGrid: serializeNotesGrid(state.notesGrid),
-                        isNoteMode: state.isNoteMode,
-                    },
+                    sudoku: shouldSaveSudoku
+                        ? {
+                            givenGrid: state.givenGrid,
+                            cages: state.cages,
+                            nextCageId: state.nextCageId,
+                            uncertainCells: Array.from(state.uncertainCells),
+                            solutionGrid: state.solutionGrid,
+                            isSolvedView: false,
+                            hideSolvedCells: Boolean(state.hideSolvedCells),
+                            isPlayMode: true,
+                            playerGrid: state.playerGrid,
+                            notesGrid: serializeNotesGrid(state.notesGrid),
+                            isNoteMode: state.isNoteMode,
+                        }
+                        : null,
                     nonogram: {
                         rows: ng.rows,
                         cols: ng.cols,
@@ -1724,23 +1730,34 @@
                 if (!raw) return;
                 const data = JSON.parse(raw);
                 if (!data || typeof data !== 'object') return;
-                if (data.sudoku) {
-                    const sk = data.sudoku;
+                const sk = data.sudoku;
+                if (sk && sk.isPlayMode && !sk.isSolvedView && Array.isArray(sk.solutionGrid)) {
                     if (Array.isArray(sk.givenGrid) && sk.givenGrid.length === 9) {
                         state.givenGrid = sk.givenGrid.map(row => Array.isArray(row) && row.length === 9 ? row.map(Number) : Array(9).fill(0));
                     }
                     if (Array.isArray(sk.cages)) state.cages = sk.cages;
                     if (typeof sk.nextCageId === 'number') state.nextCageId = sk.nextCageId;
                     state.uncertainCells = new Set(Array.isArray(sk.uncertainCells) ? sk.uncertainCells : []);
-                    state.solutionGrid = Array.isArray(sk.solutionGrid) ? sk.solutionGrid : null;
-                    state.isSolvedView = Boolean(sk.isSolvedView && state.solutionGrid);
+                    state.solutionGrid = sk.solutionGrid;
+                    state.isSolvedView = false;
                     state.hideSolvedCells = Boolean(sk.hideSolvedCells);
-                    state.isPlayMode = Boolean(!state.isSolvedView && sk.isPlayMode && state.solutionGrid);
-                    state.playerGrid = (state.isPlayMode && Array.isArray(sk.playerGrid) && sk.playerGrid.length === 9)
+                    state.isPlayMode = true;
+                    state.playerGrid = (Array.isArray(sk.playerGrid) && sk.playerGrid.length === 9)
                         ? sk.playerGrid.map(row => Array.isArray(row) && row.length === 9 ? row.map(Number) : Array(9).fill(0))
                         : createEmptyGrid();
-                    state.notesGrid = state.isPlayMode ? deserializeNotesGrid(sk.notesGrid) : createEmptyNotesGrid();
-                    state.isNoteMode = Boolean(state.isPlayMode && sk.isNoteMode);
+                    state.notesGrid = deserializeNotesGrid(sk.notesGrid);
+                    state.isNoteMode = Boolean(sk.isNoteMode);
+                    if (isBoardSolvedByPlayer()) {
+                        state.givenGrid = createEmptyGrid();
+                        state.cages = [];
+                        state.nextCageId = 1;
+                        state.uncertainCells = new Set();
+                        state.solutionGrid = null;
+                        state.isPlayMode = false;
+                        state.playerGrid = createEmptyGrid();
+                        state.notesGrid = createEmptyNotesGrid();
+                        state.isNoteMode = false;
+                    }
                     state.wrongCell = findWrongCell();
                 }
                 if (data.nonogram) {
