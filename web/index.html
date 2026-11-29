@@ -654,20 +654,28 @@
 
                 <!-- Play Mode Tool Switcher (Fill vs Cross) -->
                 <div id="nonogram-play-toolbar" class="hidden flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-                    <div class="inline-flex items-center gap-1.5 bg-slate-200/70 p-1 rounded-lg">
-                        <button id="btn-nono-tool-fill" type="button"
-                                class="px-3 py-1.5 rounded-md text-xs sm:text-sm font-semibold bg-slate-800 text-white shadow-sm flex items-center gap-1.5 transition-all">
-                            <span class="inline-block w-3 h-3 rounded-[2px] bg-current"></span>
-                            <span>Fill</span>
-                        </button>
-                        <button id="btn-nono-tool-cross" type="button"
-                                class="px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition-all">
-                            <span class="font-bold text-sm leading-none">&times;</span>
-                            <span>Cross (&times;)</span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div class="inline-flex items-center gap-1.5 bg-slate-200/70 p-1 rounded-lg">
+                            <button id="btn-nono-tool-fill" type="button"
+                                    class="px-3 py-1.5 rounded-md text-xs sm:text-sm font-semibold bg-slate-800 text-white shadow-sm flex items-center gap-1.5 transition-all">
+                                <span class="inline-block w-3 h-3 rounded-[2px] bg-current"></span>
+                                <span>Fill</span>
+                            </button>
+                            <button id="btn-nono-tool-cross" type="button"
+                                    class="px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition-all">
+                                <span class="font-bold text-sm leading-none">&times;</span>
+                                <span>Cross (&times;)</span>
+                            </button>
+                        </div>
+                        <button id="btn-nono-auto-cross" type="button" aria-pressed="true"
+                                title="Automatically mark remaining blank cells with × when a row or column is satisfied"
+                                class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 flex items-center gap-1.5 transition-all">
+                            <span id="nono-auto-cross-dot" class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
+                            <span>Auto-&times;</span>
                         </button>
                     </div>
                     <span class="text-[11px] sm:text-xs text-slate-500">
-                        Right-click for &times; &middot; Press <kbd class="px-1 bg-white border border-slate-300 rounded font-semibold">X</kbd> to switch &middot; Drag locks row/col
+                        Right-click for &times; &middot; <kbd class="px-1 bg-white border border-slate-300 rounded font-semibold">X</kbd> to switch &middot; Click clues to cross
                     </span>
                 </div>
 
@@ -855,7 +863,7 @@
                     <summary class="font-semibold text-slate-700 cursor-pointer select-none">Tips &amp; Color Legend</summary>
                     <ul class="mt-2 space-y-1 list-disc list-inside">
                         <li>Leave blank or <code class="px-1 bg-slate-200/70 rounded">0</code> for empty rows/cols; press <kbd class="px-1 bg-white border border-slate-300 rounded">Space</kbd> or arrows to move.</li>
-                        <li><strong>Play Puzzle</strong>: Click or drag to fill &blacksquare;, right-click (or <kbd class="px-1 bg-white border border-slate-300 rounded">X</kbd>) to mark &times;. Completed clues dim automatically.</li>
+                        <li><strong>Play Puzzle</strong>: Click or drag to fill &blacksquare;, right-click (or <kbd class="px-1 bg-white border border-slate-300 rounded">X</kbd>) to mark &times;. Satisfied clues cross out automatically when wrapped with &times; (or click any clue to cross manually), and <strong>Auto-&times;</strong> marks remaining cells when a line is complete.</li>
                         <li><strong>Hint</strong>: Click once to spotlight the best row/col, click again for the technique, a third time for exact cells, then <strong>Apply Hint</strong> if you want auto-fill.</li>
                         <li><span class="inline-block w-2.5 h-2.5 rounded-sm bg-rose-400 align-middle mr-1"></span>Red border: clue/board contradiction. <span class="inline-block w-2.5 h-2.5 rounded-sm bg-amber-400 align-middle mx-1"></span>Yellow: uncertain OCR read.</li>
                     </ul>
@@ -1327,6 +1335,8 @@
                 isPlayMode: false,
                 playerGrid: [],           // rows x cols of -1 (empty), 0 (cross X), 1 (filled ■)
                 playTool: 'fill',         // 'fill' | 'cross'
+                autoCross: true,          // Auto-fill × on remaining blanks once a line's clues are satisfied
+                manualClueCross: new Set(), // "row:r:idx" | "col:c:idx" manually crossed clue tokens
                 playUndoStack: [],
                 hintState: null,          // { boardHash, targetLine: { axis, index }, level, hint }
                 hideSolution: false,
@@ -1433,6 +1443,8 @@
         const nonogramPlayToolbarEl = document.getElementById('nonogram-play-toolbar');
         const btnNonoToolFillEl = document.getElementById('btn-nono-tool-fill');
         const btnNonoToolCrossEl = document.getElementById('btn-nono-tool-cross');
+        const btnNonoAutoCrossEl = document.getElementById('btn-nono-auto-cross');
+        const nonoAutoCrossDotEl = document.getElementById('nono-auto-cross-dot');
         const nonogramBoardHintBarEl = document.getElementById('nonogram-board-hint-bar');
         const nonogramBoardHintTitleEl = document.getElementById('nonogram-board-hint-title');
         const nonogramBoardHintTextEl = document.getElementById('nonogram-board-hint-text');
@@ -1488,6 +1500,8 @@
 
         let nonogramRowInputs = [];
         let nonogramColInputs = [];
+        let nonogramRowClueEls = [];
+        let nonogramColClueEls = [];
         let nonogramPlayCells = [];
 
         const cellElements = Array.from({ length: 9 }, () => Array(9).fill(null));
@@ -1813,6 +1827,7 @@
             ng.serverInvalidCols.clear();
             ng.isPlayMode = false;
             ng.playerGrid = [];
+            ng.manualClueCross.clear();
             ng.playUndoStack = [];
             ng.hintState = null;
             ng.lastPlayCell = null;
@@ -1867,6 +1882,8 @@
                         isPlayMode: Boolean(ng.isPlayMode && !ng.isSolved && !ngSolvedByPlayer && ng.solutionGrid),
                         playerGrid: (ng.isPlayMode && !ng.isSolved && !ngSolvedByPlayer) ? ng.playerGrid : [],
                         playTool: ng.playTool || 'fill',
+                        autoCross: ng.autoCross !== false,
+                        manualClueCross: (ng.isPlayMode && !ng.isSolved && !ngSolvedByPlayer) ? Array.from(ng.manualClueCross || []) : [],
                     },
                 };
                 localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload));
@@ -1927,6 +1944,8 @@
                     ng.solveMs = savedNg.solveMs ?? null;
                     ng.steps = savedNg.steps ?? null;
                     ng.playTool = savedNg.playTool === 'cross' ? 'cross' : 'fill';
+                    ng.autoCross = savedNg.autoCross !== false;
+                    ng.manualClueCross = new Set(Array.isArray(savedNg.manualClueCross) ? savedNg.manualClueCross : []);
                     if (savedNg.isPlayMode && !ng.isSolved && ng.solutionGrid) {
                         ng.isPlayMode = true;
                         ng.playerGrid = (Array.isArray(savedNg.playerGrid) && savedNg.playerGrid.length === ng.rows)
@@ -2456,6 +2475,16 @@
                 } else {
                     btnNonoToolFillEl.className = 'px-3 py-1.5 rounded-md text-xs sm:text-sm font-semibold bg-slate-800 text-white shadow-sm flex items-center gap-1.5 transition-all';
                     btnNonoToolCrossEl.className = 'px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition-all';
+                }
+                if (btnNonoAutoCrossEl && nonoAutoCrossDotEl) {
+                    const isAutoOn = ng.autoCross !== false;
+                    btnNonoAutoCrossEl.setAttribute('aria-pressed', String(isAutoOn));
+                    btnNonoAutoCrossEl.className = isAutoOn
+                        ? 'px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 flex items-center gap-1.5 transition-all'
+                        : 'px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-300 bg-white text-slate-500 hover:text-slate-700 flex items-center gap-1.5 transition-all';
+                    nonoAutoCrossDotEl.className = isAutoOn
+                        ? 'inline-block w-2 h-2 rounded-full bg-emerald-500'
+                        : 'inline-block w-2 h-2 rounded-full bg-slate-300';
                 }
 
                 // Right-side action buttons
@@ -5333,9 +5362,10 @@
             ta.style.height = h + 'px';
         }
 
-        function applyNonogramClueStyle(el, isInvalid, isUncertain, isDimmed = false, hintTone = null) {
+        function applyNonogramClueStyle(el, isInvalid, isUncertain, isDimmed = false, hintTone = null, isCrosshair = false) {
+            const isTokenBox = Boolean(el && el.dataset && el.dataset.clueBox);
             el.classList.remove(
-                'border-slate-300', 'bg-white', 'text-slate-800', 'text-slate-400', 'line-through', 'bg-slate-100/70',
+                'border-slate-300', 'bg-white', 'text-slate-800', 'text-slate-400', 'line-through', 'bg-slate-100/70', 'bg-indigo-50/70',
                 'border-rose-500', 'bg-rose-50', 'bg-rose-100', 'text-rose-900', 'ring-1', 'ring-2', 'ring-rose-300', 'ring-rose-500',
                 'border-amber-400', 'bg-amber-50', 'bg-amber-100', 'text-amber-900', 'ring-amber-300', 'ring-amber-500',
                 'border-violet-400', 'bg-violet-50', 'bg-violet-100', 'text-violet-900', 'ring-violet-500'
@@ -5349,10 +5379,143 @@
             } else if (isUncertain) {
                 el.classList.add('border-amber-400', 'bg-amber-50', 'text-amber-900', 'ring-1', 'ring-amber-300');
             } else if (isDimmed) {
-                el.classList.add('border-slate-300', 'bg-slate-100/70', 'text-slate-400', 'line-through');
+                el.classList.add('border-slate-300', 'bg-slate-100/70', 'text-slate-400');
+                if (!isTokenBox) el.classList.add('line-through');
+            } else if (isCrosshair) {
+                el.classList.add('border-slate-300', 'bg-indigo-50/70', 'text-slate-800');
             } else {
                 el.classList.add('border-slate-300', 'bg-white', 'text-slate-800');
             }
+        }
+
+        function updateNonogramHeaderCrosshair() {
+            const ng = state.nonogram;
+            const isPlay = Boolean(ng.isPlayMode && !ng.isSolved);
+            const selR = (isPlay && ng.selectedPlayCell) ? ng.selectedPlayCell.r : -1;
+            const selC = (isPlay && ng.selectedPlayCell) ? ng.selectedPlayCell.c : -1;
+            const activeTarget = (isPlay && ng.hintState && ng.hintState.hint) ? ng.hintState.hint.targetLine : null;
+
+            for (let r = 0; r < ng.rows; r++) {
+                const el = nonogramRowInputs[r];
+                if (!el) continue;
+                const lockedStyle = (
+                    el.classList.contains('bg-slate-100/70') ||
+                    el.classList.contains('bg-rose-50') || el.classList.contains('bg-rose-100') ||
+                    el.classList.contains('bg-amber-50') || el.classList.contains('bg-amber-100') ||
+                    el.classList.contains('bg-violet-100') ||
+                    (activeTarget && activeTarget.axis === 'row' && activeTarget.index === r)
+                );
+                if (lockedStyle) continue;
+                el.classList.remove('bg-white', 'bg-indigo-50/70');
+                el.classList.add(r === selR ? 'bg-indigo-50/70' : 'bg-white');
+            }
+            for (let c = 0; c < ng.cols; c++) {
+                const wrap = nonogramColInputs[c] && nonogramColInputs[c].parentElement;
+                if (!wrap) continue;
+                const lockedStyle = (
+                    wrap.classList.contains('bg-slate-100/70') ||
+                    wrap.classList.contains('bg-rose-50') || wrap.classList.contains('bg-rose-100') ||
+                    wrap.classList.contains('bg-amber-50') || wrap.classList.contains('bg-amber-100') ||
+                    wrap.classList.contains('bg-violet-100') ||
+                    (activeTarget && activeTarget.axis === 'col' && activeTarget.index === c)
+                );
+                if (lockedStyle) continue;
+                wrap.classList.remove('bg-white', 'bg-indigo-50/70');
+                wrap.classList.add(c === selC ? 'bg-indigo-50/70' : 'bg-white');
+            }
+        }
+
+        function getNonogramLineClueDoneMask(line, clues) {
+            const L = line.length;
+            const K = clues.length;
+            if (K === 0) {
+                let hasOne = false;
+                let hasBlank = false;
+                for (let i = 0; i < L; i++) {
+                    if (line[i] === 1) { hasOne = true; break; }
+                    if (line[i] === -1) hasBlank = true;
+                }
+                return [!hasOne && !hasBlank];
+            }
+
+            const mask = new Array(K).fill(false);
+            let hasOne = false;
+            for (let i = 0; i < L; i++) {
+                if (line[i] === 1) { hasOne = true; break; }
+            }
+            if (!hasOne) return mask;
+
+            const runs = getNonogramRuns(line);
+            if (runs.length === K && runs.every((v, i) => v === clues[i])) {
+                return new Array(K).fill(true);
+            }
+
+            const dp = solveNonogramLineDP(line, clues);
+            if (!dp.possible || !dp.valid) return mask;
+
+            const oneCnt = new Int32Array(L + 1);
+            for (let i = 0; i < L; i++) {
+                oneCnt[i + 1] = oneCnt[i] + (line[i] === 1 ? 1 : 0);
+            }
+
+            for (let j = 0; j < K; j++) {
+                const cj = clues[j];
+                let hasValid = false;
+                let allClosed = true;
+                for (let s = 0; s <= L - cj; s++) {
+                    if (dp.valid[j][s]) {
+                        hasValid = true;
+                        const filled = (oneCnt[s + cj] - oneCnt[s]) === cj;
+                        const leftClosed = (s === 0 || line[s - 1] === 0);
+                        const rightClosed = (s + cj === L || line[s + cj] === 0);
+                        if (!filled || !leftClosed || !rightClosed) {
+                            allClosed = false;
+                            break;
+                        }
+                    }
+                }
+                mask[j] = hasValid && allClosed;
+            }
+            return mask;
+        }
+
+        function _styleNonogramClueTokens(tokenEls, doneMask, axis, lineIdx) {
+            if (!Array.isArray(tokenEls) || tokenEls.length === 0) return;
+            const ng = state.nonogram;
+            for (let j = 0; j < tokenEls.length; j++) {
+                const sp = tokenEls[j];
+                if (!sp) continue;
+                const isAuto = Boolean(doneMask[j]);
+                const isManual = !isAuto && ng.manualClueCross.has(`${axis}:${lineIdx}:${j}`);
+                sp.classList.remove('line-through', 'text-slate-400', 'text-indigo-400', 'opacity-75');
+                if (isAuto) {
+                    sp.classList.add('line-through', 'text-slate-400');
+                } else if (isManual) {
+                    sp.classList.add('line-through', 'text-indigo-400', 'opacity-75');
+                }
+            }
+        }
+
+        function toggleNonogramManualClue(axis, lineIdx, clueIdx) {
+            const ng = state.nonogram;
+            if (!ng.isPlayMode || ng.isSolved || state.isLoading) return;
+            const rawText = axis === 'row' ? ng.rowTexts[lineIdx] : ng.colTexts[lineIdx];
+            const clues = parseNonogramLineText(rawText).clues;
+            const line = axis === 'row'
+                ? (ng.playerGrid[lineIdx] || [])
+                : Array.from({ length: ng.rows }, (_, r) => (ng.playerGrid[r] ? ng.playerGrid[r][lineIdx] : -1));
+            const doneMask = getNonogramLineClueDoneMask(line, clues);
+            if (doneMask[clueIdx]) return; // Already auto-crossed from completed X-wrapped block
+
+            const key = `${axis}:${lineIdx}:${clueIdx}`;
+            if (ng.manualClueCross.has(key)) {
+                ng.manualClueCross.delete(key);
+            } else {
+                ng.manualClueCross.add(key);
+            }
+            const els = axis === 'row' ? nonogramRowClueEls[lineIdx] : nonogramColClueEls[lineIdx];
+            _styleNonogramClueTokens(els, doneMask, axis, lineIdx);
+            saveDraftToStorage();
         }
 
         function validateNonogramState(updateStatusMessage = true) {
@@ -5401,19 +5564,31 @@
                 ? (ng.hintState.hint.isError ? 'rose' : (ng.hintState.hint.isTrial ? 'violet' : 'amber'))
                 : null;
 
+            const selR = (isPlay && ng.selectedPlayCell) ? ng.selectedPlayCell.r : -1;
+            const selC = (isPlay && ng.selectedPlayCell) ? ng.selectedPlayCell.c : -1;
+
             for (let r = 0; r < ng.rows; r++) {
                 const inp = nonogramRowInputs[r];
                 if (!inp) continue;
                 const isDimmed = isPlay && isNonogramLineCompleted(r, true, parsedRows[r]);
                 const hTone = (activeTarget && activeTarget.axis === 'row' && activeTarget.index === r) ? activeHintTone : null;
-                applyNonogramClueStyle(inp, invalidRows.has(r), ng.uncertainRows.has(r), isDimmed, hTone);
+                applyNonogramClueStyle(inp, invalidRows.has(r), ng.uncertainRows.has(r), isDimmed, hTone, r === selR);
+                if (isPlay && Array.isArray(ng.playerGrid) && ng.playerGrid[r]) {
+                    const doneMask = getNonogramLineClueDoneMask(ng.playerGrid[r], parsedRows[r]);
+                    _styleNonogramClueTokens(nonogramRowClueEls[r], doneMask, 'row', r);
+                }
             }
             for (let c = 0; c < ng.cols; c++) {
                 const wrap = nonogramColInputs[c] && nonogramColInputs[c].parentElement;
                 if (!wrap) continue;
                 const isDimmed = isPlay && isNonogramLineCompleted(c, false, parsedCols[c]);
                 const hTone = (activeTarget && activeTarget.axis === 'col' && activeTarget.index === c) ? activeHintTone : null;
-                applyNonogramClueStyle(wrap, invalidCols.has(c), ng.uncertainCols.has(c), isDimmed, hTone);
+                applyNonogramClueStyle(wrap, invalidCols.has(c), ng.uncertainCols.has(c), isDimmed, hTone, c === selC);
+                if (isPlay && Array.isArray(ng.playerGrid) && ng.playerGrid.length === ng.rows) {
+                    const colArr = Array.from({ length: ng.rows }, (_, r) => ng.playerGrid[r][c]);
+                    const doneMask = getNonogramLineClueDoneMask(colArr, parsedCols[c]);
+                    _styleNonogramClueTokens(nonogramColClueEls[c], doneMask, 'col', c);
+                }
             }
 
             // Update sum comparison UI
@@ -5633,6 +5808,7 @@
                     }
                 }
             }
+            updateNonogramHeaderCrosshair();
         }
 
         function handleNonogramClueKeydown(e, axis, index) {
@@ -5783,6 +5959,79 @@
             return true;
         }
 
+        function applyNonogramAutoCrossOnLines(rowSet, colSet, allowZeroClue = false) {
+            const ng = state.nonogram;
+            if (!ng.autoCross || !ng.isPlayMode || ng.isSolved || !Array.isArray(ng.playerGrid)) return false;
+            const autoCoords = [];
+
+            if (rowSet) {
+                for (const r of rowSet) {
+                    if (r < 0 || r >= ng.rows || !ng.playerGrid[r]) continue;
+                    const clues = parseNonogramLineText(ng.rowTexts[r]).clues;
+                    if (clues.length === 0) {
+                        if (!allowZeroClue || ng.playerGrid[r].some(v => v === 1)) continue;
+                    } else {
+                        const runs = getNonogramRuns(ng.playerGrid[r]);
+                        if (runs.length !== clues.length || !runs.every((v, i) => v === clues[i])) continue;
+                    }
+                    for (let c = 0; c < ng.cols; c++) {
+                        if (ng.playerGrid[r][c] === -1) {
+                            ng.playerGrid[r][c] = 0;
+                            autoCoords.push([r, c]);
+                        }
+                    }
+                }
+            }
+
+            if (colSet) {
+                for (const c of colSet) {
+                    if (c < 0 || c >= ng.cols) continue;
+                    const clues = parseNonogramLineText(ng.colTexts[c]).clues;
+                    const colArr = Array.from({ length: ng.rows }, (_, r) => ng.playerGrid[r][c]);
+                    if (clues.length === 0) {
+                        if (!allowZeroClue || colArr.some(v => v === 1)) continue;
+                    } else {
+                        const runs = getNonogramRuns(colArr);
+                        if (runs.length !== clues.length || !runs.every((v, i) => v === clues[i])) continue;
+                    }
+                    for (let r = 0; r < ng.rows; r++) {
+                        if (ng.playerGrid[r][c] === -1) {
+                            ng.playerGrid[r][c] = 0;
+                            autoCoords.push([r, c]);
+                        }
+                    }
+                }
+            }
+
+            if (autoCoords.length > 0) {
+                _syncNonogramHintAfterMoves(autoCoords);
+                return true;
+            }
+            return false;
+        }
+
+        function toggleNonogramAutoCross() {
+            const ng = state.nonogram;
+            ng.autoCross = !(ng.autoCross !== false);
+            if (ng.autoCross && ng.isPlayMode && !ng.isSolved && Array.isArray(ng.playerGrid)) {
+                // Sweep all satisfied non-zero lines if enabled mid-game (with undo)
+                const allRows = new Set(Array.from({ length: ng.rows }, (_, i) => i));
+                const allCols = new Set(Array.from({ length: ng.cols }, (_, i) => i));
+                const prevSnap = ng.playerGrid.map(row => row.slice());
+                const changed = applyNonogramAutoCrossOnLines(allRows, allCols, false);
+                if (changed) {
+                    const nextGrid = ng.playerGrid;
+                    ng.playerGrid = prevSnap;
+                    pushNonogramPlayUndo();
+                    ng.playerGrid = nextGrid;
+                    _finishNonogramStrokeCheck();
+                    return;
+                }
+            }
+            saveDraftToStorage();
+            updateControlsUI();
+        }
+
         function _finishNonogramStrokeCheck() {
             const ng = state.nonogram;
             if (isNonogramSolvedByPlayer()) {
@@ -5790,6 +6039,7 @@
                 ng.isSolved = true;
                 ng.isPlayMode = false;
                 ng.hideSolution = false;
+                ng.manualClueCross.clear();
                 ng.hintState = null;
                 ng.statusText = 'Solved by Player';
                 ng.statusKind = 'success';
@@ -5849,6 +6099,8 @@
                     }
                     ng.playerGrid[rr][cc] = _nonoDrag.paintVal;
                     ng.lastPlayCell = { r: rr, c: cc };
+                    _nonoDrag.touchedRows.add(rr);
+                    _nonoDrag.touchedCols.add(cc);
                     touchedCoords.push([rr, cc]);
                 }
             }
@@ -5862,6 +6114,24 @@
                 _nonoDrag = null;
             } else {
                 renderNonogramPlayGrid();
+            }
+        }
+
+        function _endNonogramDrag() {
+            if (!_nonoDrag) return;
+            const drag = _nonoDrag;
+            _nonoDrag = null;
+            const ng = state.nonogram;
+            if (!ng.isPlayMode || ng.isSolved) return;
+            if (drag.didPushUndo && drag.paintVal !== -1 && ng.autoCross) {
+                const autoChanged = applyNonogramAutoCrossOnLines(
+                    drag.touchedRows,
+                    drag.touchedCols,
+                    drag.paintVal === 0
+                );
+                if (autoChanged) {
+                    _finishNonogramStrokeCheck();
+                }
             }
         }
 
@@ -5881,12 +6151,9 @@
             _applyDragToCell(r, c);
         });
 
-        window.addEventListener('pointerup', () => {
-            _nonoDrag = null;
-        });
-        window.addEventListener('pointercancel', () => {
-            _nonoDrag = null;
-        });
+        window.addEventListener('pointerup', _endNonogramDrag);
+        window.addEventListener('pointercancel', _endNonogramDrag);
+        window.addEventListener('blur', _endNonogramDrag);
 
         function buildNonogramBoardDOM() {
             const ng = state.nonogram;
@@ -5907,6 +6174,8 @@
             nonogramBoardGridEl.innerHTML = '';
             nonogramRowInputs = [];
             nonogramColInputs = [];
+            nonogramRowClueEls = Array.from({ length: ng.rows }, () => []);
+            nonogramColClueEls = Array.from({ length: ng.cols }, () => []);
             nonogramPlayCells = Array.from({ length: ng.rows }, () => Array(ng.cols).fill(null));
 
             const outerGrid = document.createElement('div');
@@ -5927,59 +6196,82 @@
             colHdrRow.style.gridTemplateColumns = `repeat(${ng.cols}, ${cell}px)`;
             colHdrRow.style.paddingLeft = '2px';
             colHdrRow.style.paddingRight = '2px';
+            const maxDim = Math.max(ng.rows, ng.cols);
 
             for (let c = 0; c < ng.cols; c++) {
                 const wrap = document.createElement('div');
                 const borderRightCls = ((c + 1) % 5 === 0 && c < ng.cols - 1) ? 'border-r-2 border-r-slate-400' : '';
                 wrap.className = `h-full flex flex-col justify-end border border-slate-300 bg-white rounded-t-sm overflow-hidden transition-colors ${borderRightCls}`;
 
-                const ta = document.createElement('textarea');
-                ta.rows = 1;
-                ta.enterKeyHint = 'next';
-                ta.value = ng.colTexts[c] || '';
-                ta.readOnly = isPlay;
-                ta.tabIndex = isPlay ? -1 : 0;
-                ta.dataset.clueAxis = 'col';
-                ta.dataset.clueIndex = String(c);
-                ta.placeholder = '';
-                ta.className = `w-full bg-transparent text-center font-bold leading-tight resize-none overflow-hidden outline-none px-0.5 py-0.5 mt-auto ${isPlay ? 'cursor-default select-none' : ''} ${fontCls}`;
-                ta.addEventListener('focus', () => {
-                    ta.dataset.prevVal = ta.value;
-                });
-                ta.addEventListener('input', () => {
-                    if (ng.isPlayMode && !ng.isSolved) return;
-                    if (ta.dataset.prevVal !== undefined && ta.dataset.prevVal !== ta.value) {
-                        pushNonogramUndo();
+                if (isPlay) {
+                    wrap.dataset.clueBox = 'col';
+                    const parsed = parseNonogramLineText(ng.colTexts[c]);
+                    const clues = parsed.clues.length > 0 ? parsed.clues : [0];
+                    const box = document.createElement('div');
+                    box.className = `w-full flex flex-col items-center justify-end px-0.5 py-0.5 mt-auto font-bold select-none ${maxDim >= 15 ? 'leading-[1.12] gap-[1px]' : 'leading-tight gap-0.5'} ${fontCls}`;
+                    clues.forEach((val, j) => {
+                        const sp = document.createElement('span');
+                        sp.textContent = String(val);
+                        sp.className = 'inline-block w-full text-center rounded-[2px] cursor-pointer transition-colors hover:bg-indigo-100/70';
+                        sp.title = 'Click to cross/uncross clue';
+                        sp.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            toggleNonogramManualClue('col', c, j);
+                        });
+                        box.appendChild(sp);
+                        nonogramColClueEls[c].push(sp);
+                    });
+                    wrap.appendChild(box);
+                    colHdrRow.appendChild(wrap);
+                    nonogramColInputs.push(box);
+                } else {
+                    const ta = document.createElement('textarea');
+                    ta.rows = 1;
+                    ta.enterKeyHint = 'next';
+                    ta.value = ng.colTexts[c] || '';
+                    ta.tabIndex = 0;
+                    ta.dataset.clueAxis = 'col';
+                    ta.dataset.clueIndex = String(c);
+                    ta.placeholder = '';
+                    ta.className = `w-full bg-transparent text-center font-bold leading-tight resize-none overflow-hidden outline-none px-0.5 py-0.5 mt-auto ${fontCls}`;
+                    ta.addEventListener('focus', () => {
                         ta.dataset.prevVal = ta.value;
-                    }
-                    ng.colTexts[c] = ta.value;
-                    ng.uncertainCols.delete(c);
-                    ng.serverInvalidCols.delete(c);
-                    ng.revealedCells.clear();
-                    ng.hintState = null;
-                    ng.solutionGrid = null;
-                    if (ng.isSolved) {
-                        ng.isSolved = false;
-                        ng.hideSolution = false;
-                        renderNonogramPlayGrid();
-                    }
-                    autoSizeColTextarea(ta, colHdr - 4);
-                    validateNonogramState(true);
-                    updateControlsUI();
-                    saveDraftToStorage();
-                });
-                ta.addEventListener('paste', (e) => {
-                    if (ng.isPlayMode && !ng.isSolved) return;
-                    e.preventDefault();
-                    const text = (e.clipboardData || window.clipboardData).getData('text') || '';
-                    ta.value = text.trim().split(/[\s,]+/).filter(Boolean).join('\n');
-                    ta.dispatchEvent(new Event('input'));
-                });
-                ta.addEventListener('keydown', (e) => handleNonogramClueKeydown(e, 'col', c));
+                    });
+                    ta.addEventListener('input', () => {
+                        if (ng.isPlayMode && !ng.isSolved) return;
+                        if (ta.dataset.prevVal !== undefined && ta.dataset.prevVal !== ta.value) {
+                            pushNonogramUndo();
+                            ta.dataset.prevVal = ta.value;
+                        }
+                        ng.colTexts[c] = ta.value;
+                        ng.uncertainCols.delete(c);
+                        ng.serverInvalidCols.delete(c);
+                        ng.revealedCells.clear();
+                        ng.hintState = null;
+                        ng.solutionGrid = null;
+                        if (ng.isSolved) {
+                            ng.isSolved = false;
+                            ng.hideSolution = false;
+                            renderNonogramPlayGrid();
+                        }
+                        autoSizeColTextarea(ta, colHdr - 4);
+                        validateNonogramState(true);
+                        updateControlsUI();
+                        saveDraftToStorage();
+                    });
+                    ta.addEventListener('paste', (e) => {
+                        if (ng.isPlayMode && !ng.isSolved) return;
+                        e.preventDefault();
+                        const text = (e.clipboardData || window.clipboardData).getData('text') || '';
+                        ta.value = text.trim().split(/[\s,]+/).filter(Boolean).join('\n');
+                        ta.dispatchEvent(new Event('input'));
+                    });
+                    ta.addEventListener('keydown', (e) => handleNonogramClueKeydown(e, 'col', c));
 
-                wrap.appendChild(ta);
-                colHdrRow.appendChild(wrap);
-                nonogramColInputs.push(ta);
+                    wrap.appendChild(ta);
+                    colHdrRow.appendChild(wrap);
+                    nonogramColInputs.push(ta);
+                }
             }
             outerGrid.appendChild(colHdrRow);
 
@@ -5991,43 +6283,65 @@
             rowHdrCol.style.paddingBottom = '2px';
 
             for (let r = 0; r < ng.rows; r++) {
-                const inp = document.createElement('input');
-                inp.type = 'text';
-                inp.enterKeyHint = 'next';
-                inp.value = ng.rowTexts[r] || '';
-                inp.readOnly = isPlay;
-                inp.tabIndex = isPlay ? -1 : 0;
-                inp.dataset.clueAxis = 'row';
-                inp.dataset.clueIndex = String(r);
                 const borderBotCls = ((r + 1) % 5 === 0 && r < ng.rows - 1) ? 'border-b-2 border-b-slate-400' : '';
-                inp.className = `w-full h-full border border-slate-300 bg-white rounded-l-sm text-right font-bold px-1.5 outline-none transition-colors ${isPlay ? 'cursor-default select-none' : 'focus:ring-2 focus:ring-indigo-400'} ${fontCls} ${borderBotCls}`;
-                inp.addEventListener('focus', () => {
-                    inp.dataset.prevVal = inp.value;
-                });
-                inp.addEventListener('input', () => {
-                    if (ng.isPlayMode && !ng.isSolved) return;
-                    if (inp.dataset.prevVal !== undefined && inp.dataset.prevVal !== inp.value) {
-                        pushNonogramUndo();
+                if (isPlay) {
+                    const parsed = parseNonogramLineText(ng.rowTexts[r]);
+                    const clues = parsed.clues.length > 0 ? parsed.clues : [0];
+                    const box = document.createElement('div');
+                    box.dataset.clueBox = 'row';
+                    const gapCls = maxDim >= 20 ? 'gap-[3px]' : 'gap-1';
+                    box.className = `w-full h-full border border-slate-300 bg-white rounded-l-sm flex items-center justify-end flex-nowrap overflow-hidden px-1.5 font-bold select-none transition-colors ${gapCls} ${fontCls} ${borderBotCls}`;
+                    clues.forEach((val, j) => {
+                        const sp = document.createElement('span');
+                        sp.textContent = String(val);
+                        sp.className = 'inline-block px-[1px] rounded-[2px] cursor-pointer transition-colors hover:bg-indigo-100/70 whitespace-nowrap';
+                        sp.title = 'Click to cross/uncross clue';
+                        sp.addEventListener('click', (e) => {
+                            e.stopPropagation();
+                            toggleNonogramManualClue('row', r, j);
+                        });
+                        box.appendChild(sp);
+                        nonogramRowClueEls[r].push(sp);
+                    });
+                    rowHdrCol.appendChild(box);
+                    nonogramRowInputs.push(box);
+                } else {
+                    const inp = document.createElement('input');
+                    inp.type = 'text';
+                    inp.enterKeyHint = 'next';
+                    inp.value = ng.rowTexts[r] || '';
+                    inp.tabIndex = 0;
+                    inp.dataset.clueAxis = 'row';
+                    inp.dataset.clueIndex = String(r);
+                    inp.className = `w-full h-full border border-slate-300 bg-white rounded-l-sm text-right font-bold px-1.5 outline-none transition-colors focus:ring-2 focus:ring-indigo-400 ${fontCls} ${borderBotCls}`;
+                    inp.addEventListener('focus', () => {
                         inp.dataset.prevVal = inp.value;
-                    }
-                    ng.rowTexts[r] = inp.value;
-                    ng.uncertainRows.delete(r);
-                    ng.serverInvalidRows.delete(r);
-                    ng.revealedCells.clear();
-                    ng.hintState = null;
-                    ng.solutionGrid = null;
-                    if (ng.isSolved) {
-                        ng.isSolved = false;
-                        ng.hideSolution = false;
-                        renderNonogramPlayGrid();
-                    }
-                    validateNonogramState(true);
-                    updateControlsUI();
-                    saveDraftToStorage();
-                });
-                inp.addEventListener('keydown', (e) => handleNonogramClueKeydown(e, 'row', r));
-                rowHdrCol.appendChild(inp);
-                nonogramRowInputs.push(inp);
+                    });
+                    inp.addEventListener('input', () => {
+                        if (ng.isPlayMode && !ng.isSolved) return;
+                        if (inp.dataset.prevVal !== undefined && inp.dataset.prevVal !== inp.value) {
+                            pushNonogramUndo();
+                            inp.dataset.prevVal = inp.value;
+                        }
+                        ng.rowTexts[r] = inp.value;
+                        ng.uncertainRows.delete(r);
+                        ng.serverInvalidRows.delete(r);
+                        ng.revealedCells.clear();
+                        ng.hintState = null;
+                        ng.solutionGrid = null;
+                        if (ng.isSolved) {
+                            ng.isSolved = false;
+                            ng.hideSolution = false;
+                            renderNonogramPlayGrid();
+                        }
+                        validateNonogramState(true);
+                        updateControlsUI();
+                        saveDraftToStorage();
+                    });
+                    inp.addEventListener('keydown', (e) => handleNonogramClueKeydown(e, 'row', r));
+                    rowHdrCol.appendChild(inp);
+                    nonogramRowInputs.push(inp);
+                }
             }
             outerGrid.appendChild(rowHdrCol);
 
@@ -6074,6 +6388,8 @@
                                 lastC: c,
                                 axisLock: null,
                                 didPushUndo: false,
+                                touchedRows: new Set(),
+                                touchedCols: new Set(),
                             };
                             _applyDragToCell(r, c);
                         } else {
@@ -6088,9 +6404,11 @@
             outerGrid.appendChild(playGrid);
             nonogramBoardGridEl.appendChild(outerGrid);
 
-            requestAnimationFrame(() => {
-                nonogramColInputs.forEach(ta => autoSizeColTextarea(ta, colHdr - 4));
-            });
+            if (!isPlay) {
+                requestAnimationFrame(() => {
+                    nonogramColInputs.forEach(ta => autoSizeColTextarea(ta, colHdr - 4));
+                });
+            }
         }
 
         function renderNonogramAll() {
@@ -6126,6 +6444,7 @@
             ng.lastPlayCell = null;
             ng.isPlayMode = false;
             ng.playerGrid = [];
+            ng.manualClueCross.clear();
             ng.playUndoStack = [];
             ng.hintState = null;
             ng.solutionGrid = null;
@@ -6154,6 +6473,7 @@
             ng.lastPlayCell = null;
             ng.isPlayMode = false;
             ng.playerGrid = [];
+            ng.manualClueCross.clear();
             ng.playUndoStack = [];
             ng.hintState = null;
             ng.solutionGrid = null;
@@ -6236,6 +6556,7 @@
                 ng.serverInvalidCols.clear();
                 ng.revealedCells.clear();
                 ng.playerGrid = createEmptyNonogramPlayerGrid(ng.rows, ng.cols);
+                ng.manualClueCross.clear();
                 ng.playUndoStack = [];
                 ng.hintState = null;
                 ng.selectedPlayCell = { r: 0, c: 0 };
@@ -6261,6 +6582,7 @@
                 pushNonogramPlayUndo();
             }
             ng.playerGrid = createEmptyNonogramPlayerGrid(ng.rows, ng.cols);
+            ng.manualClueCross.clear();
             ng.hintState = null;
             ng.lastPlayCell = null;
             ng.statusText = 'Play Mode';
@@ -6279,6 +6601,7 @@
             if (!ng.isPlayMode || state.isLoading) return;
             ng.isPlayMode = false;
             ng.playerGrid = [];
+            ng.manualClueCross.clear();
             ng.playUndoStack = [];
             ng.hintState = null;
             ng.lastPlayCell = null;
@@ -6313,7 +6636,7 @@
                 for (let p = 0; p < L; p++) {
                     if (line[p] === -1) forced.push({ pos: p, val: 0 });
                 }
-                return { possible: true, forced };
+                return { possible: true, forced, valid: [] };
             }
 
             const lastOneBefore = new Int32Array(L + 1);
@@ -6454,7 +6777,7 @@
                     forced.push({ pos: p, val: 1 });
                 }
             }
-            return { possible: true, forced };
+            return { possible: true, forced, valid };
         }
 
         function _computeBlankLineOverlapPositions(L, clues) {
@@ -6807,13 +7130,26 @@
             if (!ng.isPlayMode || ng.isSolved || !hintObj || !Array.isArray(hintObj.cells) || hintObj.cells.length === 0) return;
 
             pushNonogramPlayUndo();
+            const touchedRows = new Set();
+            const touchedCols = new Set();
+            let hasZeroSet = false;
+            let hasNonClear = false;
             for (const item of hintObj.cells) {
                 const val = item.action === 'clear' ? -1 : item.val;
                 ng.playerGrid[item.r][item.c] = val;
                 ng.selectedPlayCell = { r: item.r, c: item.c };
                 ng.lastPlayCell = { r: item.r, c: item.c };
+                if (val !== -1) {
+                    hasNonClear = true;
+                    touchedRows.add(item.r);
+                    touchedCols.add(item.c);
+                    if (val === 0) hasZeroSet = true;
+                }
             }
             ng.hintState = null;
+            if (hasNonClear && ng.autoCross) {
+                applyNonogramAutoCrossOnLines(touchedRows, touchedCols, hasZeroSet);
+            }
 
             const bannerMsg = hintObj.isError
                 ? `${hintObj.title}: cleared ${hintObj.cells.length} conflicting cell(s).`
@@ -7490,6 +7826,12 @@
         btnNonogramUndoSideEl.addEventListener('click', undoNonogram);
         btnNonoToolFillEl.addEventListener('click', () => setNonogramPlayTool('fill'));
         btnNonoToolCrossEl.addEventListener('click', () => setNonogramPlayTool('cross'));
+        if (btnNonoAutoCrossEl) {
+            btnNonoAutoCrossEl.addEventListener('click', (e) => {
+                e.currentTarget.blur();
+                toggleNonogramAutoCross();
+            });
+        }
         btnNonogramNewEl.addEventListener('click', () => resetNonogramBoard(true));
         btnNonogramNewTopEl.addEventListener('click', () => resetNonogramBoard(true));
         btnNonogramUndoEl.addEventListener('click', undoNonogram);
@@ -7665,6 +8007,9 @@
                     const cur = ng.playerGrid[sel.r] ? ng.playerGrid[sel.r][sel.c] : -1;
                     const nextVal = cur === baseVal ? -1 : baseVal;
                     if (setNonogramCellValue(sel.r, sel.c, nextVal, true)) {
+                        if (nextVal !== -1 && ng.autoCross) {
+                            applyNonogramAutoCrossOnLines(new Set([sel.r]), new Set([sel.c]), nextVal === 0);
+                        }
                         _finishNonogramStrokeCheck();
                     }
                 } else if (e.key === 'Backspace' || e.key === 'Delete') {
