@@ -1753,10 +1753,22 @@ def _deskew_and_detect_subcell(
     if len(hm) < 3 or len(vm) < 3:
         return None
 
-    y_approx = [max(0, ly0 - 20) + int(h) for h in hm]
-    x_approx = [max(0, lx0 - 15) + int(v) for v in vm]
-    blk_h = float(np.median(np.diff(y_approx)))
-    blk_w = float(np.median(np.diff(x_approx)))
+    def _energy_map(abs_off: int, peaks: List[int], energy: np.ndarray) -> Dict[int, float]:
+        return {
+            abs_off + int(p): float(np.sum(energy[max(0, p - 2) : min(len(energy), p + 3)]))
+            for p in peaks
+        }
+
+    hm_off = max(0, ly0 - 20)
+    vm_off = max(0, lx0 - 15)
+    y_energy_map = _energy_map(hm_off, hm, h_energy)
+    x_energy_map = _energy_map(vm_off, vm, v_energy)
+    y_approx = [hm_off + int(h) for h in hm]
+    x_approx = [vm_off + int(v) for v in vm]
+    y_diffs = [float(d) for d in np.diff(y_approx) if d >= 35.0]
+    x_diffs = [float(d) for d in np.diff(x_approx) if d >= 35.0]
+    blk_h = float(np.median(y_diffs)) if y_diffs else float(np.median(np.diff(y_approx)))
+    blk_w = float(np.median(x_diffs)) if x_diffs else float(np.median(np.diff(x_approx)))
     if blk_h < 35.0 or blk_w < 35.0:
         return None
     if (blk_h < 65.0 or blk_w < 65.0) and (
@@ -1764,9 +1776,11 @@ def _deskew_and_detect_subcell(
     ):
         return None
 
-    # Keep only consecutive ~5x5 major block lines separated by blk_h / blk_w (+-22%)
-    def _major_chain(coords: List[int], step: float) -> List[int]:
+    # Keep only consecutive ~5x5 major block lines separated by blk_h / blk_w (+-22%),
+    # breaking equal-length ties by smallest spacing residual and highest line energy.
+    def _major_chain(coords: List[int], step: float, energy_map: Dict[int, float]) -> List[int]:
         best_chain: List[int] = []
+        best_key = (-1, float("-inf"), float("-inf"))
         for s_i in range(len(coords)):
             ch = [coords[s_i]]
             for c in coords[s_i + 1 :]:
@@ -1774,12 +1788,19 @@ def _deskew_and_detect_subcell(
                 k = round(d / step)
                 if k >= 1 and abs(d - k * step) <= 0.22 * step:
                     ch.append(c)
-            if len(ch) > len(best_chain):
+            errs = [
+                abs((ch[j + 1] - ch[j]) - round((ch[j + 1] - ch[j]) / step) * step)
+                for j in range(len(ch) - 1)
+            ]
+            e_sum = sum(energy_map.get(c, 0.0) for c in ch)
+            key = (len(ch), -round(sum(errs), 2), e_sum)
+            if key > best_key:
+                best_key = key
                 best_chain = ch
         return best_chain
 
-    y_chain = _major_chain(y_approx, blk_h)
-    x_chain = _major_chain(x_approx, blk_w)
+    y_chain = _major_chain(y_approx, blk_h, y_energy_map)
+    x_chain = _major_chain(x_approx, blk_w, x_energy_map)
     if len(y_chain) < 3 or len(x_chain) < 3:
         return None
 
@@ -1801,13 +1822,16 @@ def _deskew_and_detect_subcell(
 
     def _track_line(x_a: int, x_b: int, pos_init: float, win: int, horizontal: bool) -> Tuple[float, float, float, float]:
         pts = []
+        half = 10
         for t in np.linspace(x_a, x_b, 42).astype(int):
             if horizontal:
                 lo, hi = max(0, int(pos_init) - win), min(img_h, int(pos_init) + win + 1)
-                pts.append((float(t), float(lo + int(np.argmin(gray[lo:hi, t])))))
+                band = np.mean(gray[lo:hi, max(0, t - half) : min(img_w, t + half + 1)], axis=1)
+                pts.append((float(t), float(lo + int(np.argmin(band)))))
             else:
                 lo, hi = max(0, int(pos_init) - win), min(img_w, int(pos_init) + win + 1)
-                pts.append((float(lo + int(np.argmin(gray[t, lo:hi]))), float(t)))
+                band = np.mean(gray[max(0, t - half) : min(img_h, t + half + 1), lo:hi], axis=0)
+                pts.append((float(lo + int(np.argmin(band))), float(t)))
         res_f = cv2.fitLine(np.array(pts, dtype=np.float32), cv2.DIST_HUBER, 0, 0.01, 0.01).ravel()
         return (float(res_f[0]), float(res_f[1]), float(res_f[2]), float(res_f[3]))
 
@@ -1916,6 +1940,23 @@ def _deskew_and_detect_subcell(
 
     n_clue_rows = max(1, int(round((yT_w - y_clue_top) / max(8.0, clue_step_y))))
     n_clue_cols = max(1, int(round((xL_w - x_clue_left) / max(8.0, clue_step_x))))
+    # Extend n_clue_cols further left if thin/low-contrast grey border lines continue at exact clue_step_x intervals
+    left_band = uwg[int(round(yT_w)) : int(round(yB_w)), max(0, int(round(xL_w - 4.0 * clue_step_x))) : int(round(xL_w))]
+    if left_band.size > 0:
+        bg_left = float(np.percentile(left_band, 80))
+        thr_left = min(176, max(150, int(round(bg_left - 25.0))))
+        for k_col in range(n_clue_cols + 1, int(xL_w // max(8.0, clue_step_x)) + 1):
+            xk = int(round(xL_w - k_col * clue_step_x))
+            if xk < 0:
+                break
+            win_x0, win_x1 = max(0, xk - 6), min(int(round(xL_w)), xk + 7)
+            if win_x1 <= win_x0:
+                break
+            col_scores = np.mean(uwg[int(round(yT_w)) : int(round(yB_w)), win_x0:win_x1] < thr_left, axis=0)
+            if float(np.max(col_scores)) > 0.35:
+                n_clue_cols = k_col
+            else:
+                break
     x_clue_left = max(0, int(round(xL_w - n_clue_cols * clue_step_x)))
     # Snap x_clue_left cleanly to nearby vertical border peak if present
     c_scan0, c_scan1 = max(0, x_clue_left - 5), min(int(round(xL_w)), x_clue_left + 6)
@@ -2047,8 +2088,8 @@ def detect_nonogram_regions(
                 area_lp = float(max(1, (lb[2] - lb[0]) * (lb[3] - lb[1])))
                 cw_r = (reg_box[2] - reg_box[0]) / float(max(1, det_dims[1]))
                 ch_r = (reg_box[3] - reg_box[1]) / float(max(1, det_dims[0]))
-                # Case A: _detect_native latched onto a smaller 3x3/5x5 sub-quadrant inside UNet's grid
-                if (inter / area_reg) >= 0.72 and area_lp >= 1.35 * area_reg:
+                # Case A: _detect_native latched onto a smaller 3x3/5x5 sub-quadrant or clipped 1 side inside UNet's grid (im-stumped)
+                if (inter / area_reg) >= 0.72 and area_lp >= 1.24 * area_reg:
                     defer_to_unet = True
                 # Case B: _detect_native swallowed outer subgrid clue frames (`subgrid_closed` / wrong box IoU < 0.55)
                 elif _box_iou(reg_box, lb) < 0.55 and l_pred["confidence"] >= 0.85 and (
@@ -2059,6 +2100,13 @@ def detect_nonogram_regions(
                 elif l_pred["confidence"] >= 0.90 and area_reg >= 1.18 * area_lp and (
                     (lb[0] - reg_box[0]) >= max(14.0, 1.15 * cw_r)
                     or (lb[1] - reg_box[1]) >= max(14.0, 1.15 * ch_r)
+                ):
+                    defer_to_unet = True
+                # Case D: _detect_native produced strongly non-square cells (e.g. 11x20 instead of 20x20 on Luma dark)
+                elif (
+                    (cw_r / max(1.0, ch_r) >= 1.48 or ch_r / max(1.0, cw_r) >= 1.48)
+                    and _box_iou(reg_box, lb) >= 0.70
+                    and l_pred["confidence"] >= 0.85
                 ):
                     defer_to_unet = True
             if defer_to_unet:
@@ -2112,6 +2160,11 @@ def detect_nonogram_regions(
                 expected_dims=expected_dims,
             )
             if l_reg is not None:
+                if not l_reg.get("subcell_mode", False):
+                    dx_tmp, dy_tmp = _compute_bgr_edges(bgr)
+                    l_reg["y_lines"], l_reg["x_lines"] = _trim_non_grid_outer_strips(
+                        dx_tmp, dy_tmp, l_reg["y_lines"], l_reg["x_lines"]
+                    )
                 l_reg = _post_refine_region_margins(bgr, gray, l_reg, l_pred=l_pred)
                 det_dims = (len(l_reg["y_lines"]) - 1, len(l_reg["x_lines"]) - 1)
                 if 4 <= det_dims[0] <= 55 and 4 <= det_dims[1] <= 55 and (expected_dims is None or det_dims == expected_dims):
@@ -2291,7 +2344,7 @@ class NonogramOCR:
             and float(np.mean(crop[min(h - 1, int(h * 0.75)) :, :] > 0)) > 0.35
         )
         if not is_hollow_zero:
-            if w / float(h) < 0.40:
+            if w / float(h) < 0.28:
                 return 1, 0.95, 7, 0.50
 
             mid = crop[int(h * 0.28) : int(h * 0.78), :]
@@ -2405,8 +2458,11 @@ class NonogramOCR:
                     best_d, ru_d = 3, 8
                 elif mid_left_center > 0.42:
                     best_d, ru_d = 8, 3
-            elif top_pair == {1, 2} and best_s - ru_s < 0.06:
-                if w / float(h) >= 0.70:
+            elif top_pair == {1, 2} and (best_s - ru_s < 0.16 or (h <= 11 and best_d == 2 and ru_d == 1 and best_s - ru_s < 0.38)):
+                upper_right_two = float(np.mean(norm[5:13, 14:]))
+                if center_spine >= 0.60 and upper_right_two <= 0.38:
+                    best_d, ru_d = 1, 2
+                elif w / float(h) >= 0.70 and upper_right_two >= 0.48:
                     best_d, ru_d = 2, 1
             elif top_pair == {5, 8} and best_s - ru_s < 0.06:
                 min_left_row = min(float(np.mean(norm[rr, :6])) for rr in range(13, 21))
@@ -2603,7 +2659,8 @@ class NonogramOCR:
                     work_bgr = 255.0 - work_bgr
                     work_int = 255.0 - work_int
                 axis_bg = 0 if is_row else 1
-                bg_prof = np.percentile(work_int, 75, axis=axis_bg, keepdims=True).astype(np.float32)
+                bg_pct = 88 if (med_int < 110.0 and p85_int >= 145.0) else 75
+                bg_prof = np.percentile(work_int, bg_pct, axis=axis_bg, keepdims=True).astype(np.float32)
 
                 # Rescue tall vertical digit stems (#20 '1') where the stem fills >=75% of interior_bgr height
                 # without disturbing full-height vertical grid divider lines (#06, #13, #18, #19).
@@ -2837,16 +2894,20 @@ class NonogramOCR:
 
     def _read_subcell_digits(self, cell: np.ndarray) -> List[Tuple[int, float, float, int]]:
         """Reads digits inside one clue sub-cell as [(digit, score, margin, runner_up), ...]."""
-        if cell.size == 0 or int(cell.max()) - int(cell.min()) < 35:
+        if cell.size == 0 or int(cell.max()) - int(cell.min()) < 42:
             return []
 
         work_cell = cell.copy()
         if float(np.median(work_cell)) < 127.0:
             work_cell = 255 - work_cell
+        if min(work_cell.shape[:2]) >= 8:
+            inner_sub = work_cell[2:-2, 2:-2]
+            if float(np.percentile(work_cell, 90)) - float(inner_sub.min()) < 44.0:
+                return []
 
         up = cv2.resize(work_cell, (0, 0), fx=4, fy=4, interpolation=cv2.INTER_CUBIC)
         p_min, p_max = float(np.percentile(up, 2)), float(np.percentile(up, 90))
-        if p_max - p_min < 35:
+        if p_max - p_min < 44:
             return []
         thr_val = p_min + 0.55 * (p_max - p_min)
         th = (up < thr_val).astype(np.uint8) * 255
@@ -2879,6 +2940,7 @@ class NonogramOCR:
         cnts, _ = cv2.findContours(th, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         boxes = []
         th_h, th_w = th.shape[:2]
+        wc_min = float(work_cell.min())
         for c in cnts:
             bx, by, bw, bh = cv2.boundingRect(c)
             if bh < max(12, int(th_h * 0.25)) or bw < 4:
@@ -2886,6 +2948,16 @@ class NonogramOCR:
             # Drop thin 4x-upscaled subcell grid-border strokes glued to the crop perimeter
             is_v_border = (bx <= 6 or (bx + bw) >= th_w - 6) and bw <= 16 and bh >= int(th_h * 0.68)
             is_h_border = (by <= 6 or (by + bh) >= th_h - 6) and bh <= 16 and bw >= int(th_w * 0.68)
+            # Also drop faint grey vertical cell-border bleeds right inside 1px-padded tiny digital subcells (nonogram_03)
+            if not is_v_border and bw <= max(16, th_w // 3) and (bx <= 8 or (bx + bw) >= th_w - 8) and (
+                bh >= int(th_h * 0.45) or by <= 4 or (by + bh) >= th_h - 4
+            ):
+                x_s0 = max(0, bx // 4)
+                x_s1 = min(work_cell.shape[1], max(x_s0 + 1, (bx + bw + 3) // 4))
+                y_s0 = 1 if work_cell.shape[0] >= 6 else 0
+                y_s1 = work_cell.shape[0] - 1 if work_cell.shape[0] >= 6 else work_cell.shape[0]
+                if float(work_cell[y_s0:y_s1, x_s0:x_s1].min()) > wc_min + 32.0:
+                    is_v_border = True
             if is_v_border or is_h_border:
                 continue
             boxes.append((bx, by, bw, bh))
@@ -3476,9 +3548,13 @@ class NonogramOCR:
                         ks_arr = np.array([p[0] for p in peaks_k], dtype=np.float64)
                         xs_arr = np.array([p[1] for p in peaks_k], dtype=np.float64)
                         slope_k, inter_k = np.polyfit(ks_arr, xs_arr, 1)
+                        res_err = np.abs(xs_arr - (slope_k * ks_arr + inter_k))
+                        inliers = res_err <= max(4.5, 0.16 * clue_step_x_est)
+                        if int(np.sum(inliers)) >= max(3, (n_clue_cols + 1) // 2) and int(np.sum(inliers)) < len(peaks_k):
+                            slope_k, inter_k = np.polyfit(ks_arr[inliers], xs_arr[inliers], 1)
                         if 0.78 * clue_step_x_est <= slope_k <= 1.22 * clue_step_x_est:
                             r_x0 = max(0.0, float(inter_k))
-                            r_x1 = min(float(ww_w), float(inter_k + n_clue_cols * slope_k))
+                            r_x1 = min(float(x_lines[0]), float(inter_k + n_clue_cols * slope_k))
                 nums: List[int] = []
                 r_min_s, r_min_m = 1.0, 1.0
                 for cc in range(n_clue_cols):
@@ -3590,8 +3666,15 @@ class NonogramOCR:
                 out_b: List[Tuple[int, int, int, int]] = []
                 for bx, by, bw, bh in boxes:
                     if board_med_h > 0.0:
-                        # Reject tall thin interior card-border lines (#15, #16, #07) and tiny sub-glyph speckles (#20)
+                        # Reject tall thin interior card-border lines (#15, #16, #07), edge grid slivers (Old#8 R1), and tiny speckles
                         if bw <= max(3, int(round(board_med_h * 0.28))) and bh >= max(15, int(round(board_med_h * 1.42))):
+                            continue
+                        if (
+                            strip_shape is not None
+                            and (bx <= 2 or bx + bw >= strip_shape[1] - 2)
+                            and bw <= max(3, int(round(board_med_h * 0.14)))
+                            and bh >= max(int(round(strip_shape[0] * 0.72)), int(round(board_med_h * 1.28)))
+                        ):
                             continue
                         if bh < max(5, int(round(board_med_h * 0.48))):
                             continue
@@ -3745,7 +3828,37 @@ class NonogramOCR:
             # Extract per col strip
             for c in range(C):
                 strip_bgr, strip, boxes, had_b = col_strips_data[c]
-                boxes = _filter_board_boxes(boxes)
+                if board_med_h >= 12.0 and not had_b and len(boxes) >= 2:
+                    # Reconnect broken strokes of single faint/LCD digits inside a column level before filtering small pieces (Old#8 C7)
+                    merged_cb = list(boxes)
+                    max_col_w_m = max(18, int(round(board_med_h * 1.18)))
+                    max_col_h_m = max(18, int(round(board_med_h * 1.25)))
+                    max_gap_y_m = max(6, int(round(board_med_h * 0.28)))
+                    changed_cb = True
+                    while changed_cb:
+                        changed_cb = False
+                        for ia in range(len(merged_cb)):
+                            ax, ay, aw, ah = merged_cb[ia]
+                            for ib in range(ia + 1, len(merged_cb)):
+                                bx, by, bw, bh = merged_cb[ib]
+                                nx0, ny0 = min(ax, bx), min(ay, by)
+                                nx1, ny1 = max(ax + aw, bx + bw), max(ay + ah, by + bh)
+                                mw, mh = nx1 - nx0, ny1 - ny0
+                                if mw > max_col_w_m or mh > max_col_h_m:
+                                    continue
+                                gap_y = max(0, max(ay, by) - min(ay + ah, by + bh))
+                                ov_x = min(ax + aw, bx + bw) - max(ax, bx)
+                                if gap_y <= max_gap_y_m and (
+                                    min(ah, bh) < 0.60 * board_med_h or ov_x >= 0.45 * min(aw, bw)
+                                ):
+                                    merged_cb[ia] = (nx0, ny0, mw, mh)
+                                    merged_cb.pop(ib)
+                                    changed_cb = True
+                                    break
+                            if changed_cb:
+                                break
+                    boxes = merged_cb
+                boxes = _filter_board_boxes(boxes, strip_shape=strip.shape[:2])
                 if c in (0, C - 1) and len(boxes) >= 2:
                     sw_c = strip.shape[1]
                     boxes = [
