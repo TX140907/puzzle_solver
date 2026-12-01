@@ -7,6 +7,9 @@
 /app.js
   Cache-Control: public, max-age=86400
 
+/styles.css
+  Cache-Control: public, max-age=86400
+
 /og-image.png
   Cache-Control: public, max-age=604800
 

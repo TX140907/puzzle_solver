@@ -682,18 +682,21 @@ const MODE_SEO_META = {
         title: 'Killer Sudoku Solver — Online & Screenshot | PuzzleSolver',
         description: 'Free Killer Sudoku solver. Enter cages manually or upload a Killer Sudoku screenshot to solve the puzzle instantly.',
         h1: 'Killer Sudoku Solver — Screenshot OCR & Cage Hints',
+        intro: 'Upload a Killer Sudoku screenshot or draw dashed cages manually to solve 9×9 boards in milliseconds, complete with Rule of 45 hints and pencil notes.',
     },
     classic: {
         path: '/sudoku-solver',
         title: 'Sudoku Solver — Free Online & Screenshot | PuzzleSolver',
         description: 'Free 9x9 Sudoku solver. Enter numbers manually or upload a Sudoku screenshot to solve the puzzle instantly.',
         h1: 'Classic Sudoku Solver — Screenshot OCR & Play Mode',
+        intro: 'Upload a photo or screenshot of any 9×9 Classic Sudoku—including newspaper scans and dark mode—or play interactively with Cross-Hatching and Naked Pair hints.',
     },
     nonogram: {
         path: '/nonogram-solver',
         title: 'Nonogram Solver — Online & Screenshot (Picross) | PuzzleSolver',
         description: 'Free Nonogram & Picross solver. Enter row and column clues or upload a Nonogram screenshot to solve grids from 4x4 up to 35x35+.',
         h1: 'Nonogram & Picross Solver — Screenshot OCR up to 35×35+',
+        intro: 'Solve Nonogram and Picross puzzles from 4×4 up to 35×35+ by uploading a screenshot or typing row and column clues, with 3-level logic hints and PNG export.',
     },
 };
 
@@ -720,6 +723,8 @@ function syncSeoMetaForMode(mode, updatePath = false) {
     setMeta('meta[name="twitter:description"]', 'content', meta.description);
     const h1El = document.getElementById('page-seo-h1');
     if (h1El && meta.h1) h1El.textContent = meta.h1;
+    const introEl = document.getElementById('page-seo-intro');
+    if (introEl && meta.intro) introEl.textContent = meta.intro;
     if (updatePath) {
         if (curPath === '/' || curPath === '/sudoku-solver' || curPath === '/killer-sudoku-solver' || curPath === '/nonogram-solver') {
             window.history.replaceState(null, '', meta.path);
@@ -6521,9 +6526,17 @@ function syncDrawingSumFromInput() {
 }
 
 // ======================== GÁN SỰ KIỆN ========================
-btnModeKillerEl.addEventListener('click', () => switchGameMode('killer'));
-btnModeClassicEl.addEventListener('click', () => switchGameMode('classic'));
-btnModeNonogramEl.addEventListener('click', () => switchGameMode('nonogram'));
+function bindModeNavLink(el, mode) {
+    if (!el) return;
+    el.addEventListener('click', (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        e.preventDefault();
+        switchGameMode(mode);
+    });
+}
+bindModeNavLink(btnModeKillerEl, 'killer');
+bindModeNavLink(btnModeClassicEl, 'classic');
+bindModeNavLink(btnModeNonogramEl, 'nonogram');
 if (btnSudokuGuideEl) {
     btnSudokuGuideEl.addEventListener('click', () => scrollToGameGuide(state.gameMode));
 }

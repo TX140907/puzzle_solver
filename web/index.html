@@ -20,7 +20,7 @@
     <meta name="twitter:description" content="Free Killer Sudoku, Classic Sudoku, and Nonogram solver. Enter clues manually or upload a puzzle screenshot to solve instantly.">
     <meta name="twitter:image" content="https://puzzlesolver.xyz/og-image.png">
     <title>Killer Sudoku, Sudoku &amp; Nonogram Solver — Online &amp; Screenshot</title>
-    <script type="application/ld+json">
+    <script id="page-jsonld" type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@graph": [
@@ -76,7 +76,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="/styles.css?v=20261202">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         body {
@@ -275,18 +275,18 @@
 
             <!-- Puzzle Mode Switcher -->
             <div class="w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200" role="tablist" aria-label="Puzzle solver mode">
-                <button id="btn-mode-killer" type="button" role="tab" aria-selected="true"
-                        class="px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm whitespace-nowrap text-center">
+                <a id="btn-mode-killer" href="/killer-sudoku-solver" role="tab" aria-selected="true"
+                   class="px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm whitespace-nowrap text-center">
                     Killer Sudoku
-                </button>
-                <button id="btn-mode-classic" type="button" role="tab" aria-selected="false"
-                        class="px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap text-center">
+                </a>
+                <a id="btn-mode-classic" href="/sudoku-solver" role="tab" aria-selected="false"
+                   class="px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap text-center">
                     Classic Sudoku
-                </button>
-                <button id="btn-mode-nonogram" type="button" role="tab" aria-selected="false"
-                        class="px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap text-center">
+                </a>
+                <a id="btn-mode-nonogram" href="/nonogram-solver" role="tab" aria-selected="false"
+                   class="px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap text-center">
                     Nonogram
-                </button>
+                </a>
             </div>
 
             <nav aria-label="Primary links" class="hidden md:flex items-center gap-4 text-sm font-medium text-slate-600 shrink-0">
@@ -300,7 +300,10 @@
     <!-- MAIN -->
     <main id="app-main" class="flex-1 w-full max-w-5xl mx-auto p-2.5 sm:p-5 lg:p-6 flex flex-col gap-3 sm:gap-4 lg:gap-5">
 
-        <h1 id="page-seo-h1" class="text-base sm:text-xl font-extrabold text-slate-900 tracking-tight leading-snug px-0.5">Killer Sudoku, Classic Sudoku &amp; Nonogram Solver</h1>
+        <div class="space-y-1 px-0.5">
+            <h1 id="page-seo-h1" class="text-base sm:text-xl font-extrabold text-slate-900 tracking-tight leading-snug">Killer Sudoku, Classic Sudoku &amp; Nonogram Solver</h1>
+            <p id="page-seo-intro" class="text-xs sm:text-sm text-slate-600 leading-relaxed">Upload or paste a puzzle screenshot, or enter clues manually to solve Killer Sudoku, Classic Sudoku, and Nonograms with interactive Play Mode and step-by-step hints.</p>
+        </div>
 
         <!-- TOP BAR: Compact Image Upload Dropzone -->
         <section id="upload-section">
@@ -1263,24 +1266,24 @@
                 </div>
             </div>
 
-            <!-- Compact FAQ -->
-            <details class="bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-3 text-xs sm:text-sm">
-                <summary class="font-bold text-slate-800 cursor-pointer select-none">Frequently Asked Questions (OCR Formats, Sizes &amp; Privacy)</summary>
-                <dl class="mt-3 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-slate-600">
+            <!-- Visible FAQ (matches FAQPage JSON-LD) -->
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-4 sm:px-5 text-xs sm:text-sm space-y-3">
+                <h3 class="font-bold text-slate-900 text-sm sm:text-base">Frequently Asked Questions (OCR Formats, Sizes &amp; Privacy)</h3>
+                <dl class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-slate-600">
                     <div>
-                        <dt class="font-semibold text-slate-800">Best screenshots for OCR?</dt>
-                        <dd class="mt-0.5">Cropped PNG/JPG/WEBP screenshots (&le;10 MB) showing the full grid and clues without glare.</dd>
+                        <dt class="font-semibold text-slate-800">What screenshots work best for solving?</dt>
+                        <dd class="mt-0.5">Clean in-app screenshots or cropped board photos in PNG, JPG, or WEBP (up to 10 MB) give the highest accuracy when the entire grid and clues are visible.</dd>
                     </div>
                     <div>
-                        <dt class="font-semibold text-slate-800">Supported Nonogram sizes?</dt>
-                        <dd class="mt-0.5">Square or rectangular grids from 4&times;4 up to 35&times;35+ (yellow highlights mark uncertain OCR reads).</dd>
+                        <dt class="font-semibold text-slate-800">What Nonogram grid sizes are supported?</dt>
+                        <dd class="mt-0.5">Both the screenshot solver and manual Nonogram solver handle rectangular and square grids from 4&times;4 up to 35&times;35+ (yellow highlights mark uncertain OCR reads).</dd>
                     </div>
                     <div>
-                        <dt class="font-semibold text-slate-800">Are uploaded screenshots saved?</dt>
-                        <dd class="mt-0.5">No. Images are processed transiently and deleted right afterward (<a href="/privacy" class="text-indigo-600 hover:underline">Privacy Policy</a>).</dd>
+                        <dt class="font-semibold text-slate-800">Are my uploaded puzzle screenshots saved?</dt>
+                        <dd class="mt-0.5">No. Uploaded images are processed transiently to extract clues and deleted right afterward (<a href="/privacy" class="text-indigo-600 hover:underline">Privacy Policy</a>).</dd>
                     </div>
                 </dl>
-            </details>
+            </div>
         </section>
 
     </main>

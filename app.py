@@ -90,33 +90,125 @@ _STATIC_FILE_CACHE: Dict[str, Tuple[float, bytes]] = {}
 _INDEX_SEO_CACHE_LOCK = threading.Lock()
 _INDEX_SEO_CACHE: Dict[str, Tuple[float, bytes]] = {}
 
-INDEX_ROUTE_SEO_META: Dict[str, Dict[str, str]] = {
+def _build_route_jsonld(name: str, url: str, description: str, faq_items: List[Tuple[str, str]]) -> str:
+    payload = {
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "WebApplication",
+                "name": name,
+                "url": url,
+                "applicationCategory": "GameApplication",
+                "operatingSystem": "Web",
+                "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+                "description": description,
+            },
+            {
+                "@type": "FAQPage",
+                "mainEntity": [
+                    {
+                        "@type": "Question",
+                        "name": q,
+                        "acceptedAnswer": {"@type": "Answer", "text": a},
+                    }
+                    for q, a in faq_items
+                ],
+            },
+        ],
+    }
+    return json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
+
+
+INDEX_ROUTE_SEO_META: Dict[str, Dict[str, Any]] = {
     "/killer-sudoku-solver": {
+        "mode": "killer",
         "canonical": "https://puzzlesolver.xyz/killer-sudoku-solver",
         "title": "Killer Sudoku Solver — Online & Screenshot | PuzzleSolver",
         "description": "Free Killer Sudoku solver. Enter cages manually or upload a Killer Sudoku screenshot to solve the puzzle instantly.",
         "h1": "Killer Sudoku Solver — Screenshot OCR & Cage Hints",
+        "intro": "Upload a Killer Sudoku screenshot or draw dashed cages manually to solve 9×9 boards in milliseconds, complete with Rule of 45 hints and pencil notes.",
         "upload_title": "Upload a Killer Sudoku Screenshot",
+        "json_ld": _build_route_jsonld(
+            "PuzzleSolver Killer Sudoku Solver",
+            "https://puzzlesolver.xyz/killer-sudoku-solver",
+            "Free Killer Sudoku solver. Enter dashed cages manually or upload a Killer Sudoku screenshot for instant C++ solving and Rule of 45 hints.",
+            [
+                (
+                    "How does the Killer Sudoku screenshot solver work?",
+                    "Upload or paste a Killer Sudoku screenshot in PNG, JPG, or WEBP (up to 10 MB). Our OCR detects dashed cages, corner sum clues, and given digits automatically.",
+                ),
+                (
+                    "Can I draw Killer Sudoku cages manually?",
+                    "Yes. Use Draw Cage (or swipe on mobile) to trace adjacent cells and assign each cage sum from 1 to 45, or switch into Play Mode with Rule of 45 hints.",
+                ),
+                (
+                    "Are my uploaded puzzle screenshots saved?",
+                    "No. Uploaded images are processed transiently to extract clues and automatically deleted afterward.",
+                ),
+            ],
+        ),
     },
     "/sudoku-solver": {
+        "mode": "classic",
         "canonical": "https://puzzlesolver.xyz/sudoku-solver",
         "title": "Sudoku Solver — Free Online & Screenshot | PuzzleSolver",
         "description": "Free 9x9 Sudoku solver. Enter numbers manually or upload a Sudoku screenshot to solve the puzzle instantly.",
         "h1": "Classic Sudoku Solver — Screenshot OCR & Play Mode",
+        "intro": "Upload a photo or screenshot of any 9×9 Classic Sudoku—including newspaper scans and dark mode—or play interactively with Cross-Hatching and Naked Pair hints.",
         "upload_title": "Upload a Classic Sudoku Screenshot",
+        "json_ld": _build_route_jsonld(
+            "PuzzleSolver Classic Sudoku Solver",
+            "https://puzzlesolver.xyz/sudoku-solver",
+            "Free online 9x9 Sudoku solver. Enter given digits manually or upload a Sudoku screenshot for instant solving, pencil notes, and logical hints.",
+            [
+                (
+                    "What Classic Sudoku images can the OCR read?",
+                    "It reads clean phone screenshots, dark-mode themes, skewed camera photos, and newspaper Sudoku scans while filtering out small pencil notes.",
+                ),
+                (
+                    "Does it offer step-by-step Sudoku hints instead of spoiling the board?",
+                    "Yes. Switch to Play Mode to use pencil marks and request single-step hints like Cross-Hatching (Hidden Single) and Naked Pairs.",
+                ),
+                (
+                    "Are my uploaded puzzle screenshots saved?",
+                    "No. Uploaded images are processed transiently to extract clues and automatically deleted afterward.",
+                ),
+            ],
+        ),
     },
     "/nonogram-solver": {
+        "mode": "nonogram",
         "canonical": "https://puzzlesolver.xyz/nonogram-solver",
         "title": "Nonogram Solver — Online & Screenshot (Picross) | PuzzleSolver",
         "description": "Free Nonogram & Picross solver. Enter row and column clues or upload a Nonogram screenshot to solve grids from 4x4 up to 35x35+.",
         "h1": "Nonogram & Picross Solver — Screenshot OCR up to 35×35+",
+        "intro": "Solve Nonogram and Picross puzzles from 4×4 up to 35×35+ by uploading a screenshot or typing row and column clues, with 3-level logic hints and PNG export.",
         "upload_title": "Upload a Nonogram Screenshot",
+        "json_ld": _build_route_jsonld(
+            "PuzzleSolver Nonogram & Picross Solver",
+            "https://puzzlesolver.xyz/nonogram-solver",
+            "Free Nonogram and Picross solver supporting screenshot OCR and manual entry for grids from 4x4 up to 35x35+, progressive hints, and PNG export.",
+            [
+                (
+                    "What Nonogram grid sizes are supported?",
+                    "Both the screenshot solver and manual Nonogram solver handle rectangular and square grids from 4x4 up to 35x35+, including multi-digit clues and zero-clue lines.",
+                ),
+                (
+                    "What happens if a Nonogram screenshot clue is blurry?",
+                    "Uncertain OCR clues are highlighted in yellow so you can review or fix them in the editor before solving, and row/column sum totals are checked automatically.",
+                ),
+                (
+                    "Are my uploaded puzzle screenshots saved?",
+                    "No. Uploaded images are processed transiently to extract clues and automatically deleted afterward.",
+                ),
+            ],
+        ),
     },
 }
 
 
 def render_index_for_route(route_path: str) -> Optional[bytes]:
-    """Return `index.html` with route-specific SEO tags (title, description, canonical, og:*, twitter:*, h1) injected server-side."""
+    """Return `index.html` with route-specific SEO tags, JSON-LD, and active guide panel injected server-side."""
     clean_path = (route_path.split("?", 1)[0].rstrip("/") or "/")
     if clean_path.endswith(".html"):
         clean_path = clean_path[:-5] or "/"
@@ -142,6 +234,7 @@ def render_index_for_route(route_path: str) -> Optional[bytes]:
     d_esc = html_escape(meta["description"], quote=True)
     c_esc = html_escape(meta["canonical"], quote=True)
     h1_esc = html_escape(meta["h1"], quote=True)
+    intro_esc = html_escape(meta["intro"], quote=True)
     u_esc = html_escape(meta["upload_title"], quote=True)
 
     text = re.sub(r"<title>.*?</title>", f"<title>{t_esc}</title>", text, count=1, flags=re.DOTALL)
@@ -188,8 +281,21 @@ def render_index_for_route(route_path: str) -> Optional[bytes]:
         count=1,
     )
     text = re.sub(
+        r'(<script id="page-jsonld" type="application/ld\+json">).*?(</script>)',
+        lambda m: f"{m.group(1)}\n    {meta['json_ld']}\n    {m.group(2)}",
+        text,
+        count=1,
+        flags=re.DOTALL,
+    )
+    text = re.sub(
         r'(<h1 id="page-seo-h1"[^>]*>).*?(</h1>)',
         rf"\g<1>{h1_esc}\g<2>",
+        text,
+        count=1,
+    )
+    text = re.sub(
+        r'(<p id="page-seo-intro"[^>]*>).*?(</p>)',
+        rf"\g<1>{intro_esc}\g<2>",
         text,
         count=1,
     )
@@ -199,6 +305,39 @@ def render_index_for_route(route_path: str) -> Optional[bytes]:
         text,
         count=1,
     )
+    target_mode = meta["mode"]
+    active_mode_cls = "px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm whitespace-nowrap text-center"
+    inactive_mode_cls = "px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap text-center"
+    active_guide_cls = "px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm text-center whitespace-nowrap"
+    inactive_guide_cls = "px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 text-center whitespace-nowrap"
+
+    for m_name in ("killer", "classic", "nonogram"):
+        is_on = m_name == target_mode
+        m_cls = active_mode_cls if is_on else inactive_mode_cls
+        g_cls = active_guide_cls if is_on else inactive_guide_cls
+        p_cls = "space-y-4" if is_on else "hidden space-y-4"
+        sel_s = "true" if is_on else "false"
+        text = re.sub(
+            rf'(<a id="btn-mode-{m_name}"[^>]*?aria-selected=")(?:true|false)("[^>]*?class=")[^"]*(")',
+            rf"\g<1>{sel_s}\g<2>{m_cls}\g<3>",
+            text,
+            count=1,
+            flags=re.DOTALL,
+        )
+        text = re.sub(
+            rf'(<button id="guide-tab-{m_name}"[^>]*?aria-selected=")(?:true|false)("[^>]*?class=")[^"]*(")',
+            rf"\g<1>{sel_s}\g<2>{g_cls}\g<3>",
+            text,
+            count=1,
+            flags=re.DOTALL,
+        )
+        text = re.sub(
+            rf'(<div id="guide-panel-{m_name}" class=")[^"]*(")',
+            rf"\g<1>{p_cls}\g<2>",
+            text,
+            count=1,
+        )
+
     out = text.encode("utf-8")
     with _INDEX_SEO_CACHE_LOCK:
         _INDEX_SEO_CACHE[clean_path] = (mtime, out)
@@ -720,7 +859,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
         if is_html:
             csp = (
                 "default-src 'self'; "
-                "script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; "
+                "script-src 'self' 'unsafe-inline'; "
                 "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
                 "font-src 'self' https://fonts.gstatic.com data:; "
                 "img-src 'self' data: blob:; "
@@ -905,6 +1044,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png", False),
             "/og-image.png": ("og-image.png", "image/png", False),
             "/app.js": ("app.js", "application/javascript; charset=utf-8", False),
+            "/styles.css": ("styles.css", "text/css; charset=utf-8", False),
         }
 
         path = self.path.split("?")[0]
@@ -924,7 +1064,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(data)))
             if content_type.startswith("image/"):
                 cache_ctrl = "public, max-age=86400"
-            elif content_type.startswith("application/javascript"):
+            elif content_type.startswith(("application/javascript", "text/css")):
                 cache_ctrl = "public, max-age=3600"
             else:
                 cache_ctrl = "no-store"
