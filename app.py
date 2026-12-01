@@ -95,25 +95,28 @@ INDEX_ROUTE_SEO_META: Dict[str, Dict[str, str]] = {
         "canonical": "https://puzzlesolver.xyz/killer-sudoku-solver",
         "title": "Killer Sudoku Solver — Online & Screenshot | PuzzleSolver",
         "description": "Free Killer Sudoku solver. Enter cages manually or upload a Killer Sudoku screenshot to solve the puzzle instantly.",
+        "h1": "Killer Sudoku Solver — Screenshot OCR & Cage Hints",
         "upload_title": "Upload a Killer Sudoku Screenshot",
     },
     "/sudoku-solver": {
         "canonical": "https://puzzlesolver.xyz/sudoku-solver",
         "title": "Sudoku Solver — Free Online & Screenshot | PuzzleSolver",
         "description": "Free 9x9 Sudoku solver. Enter numbers manually or upload a Sudoku screenshot to solve the puzzle instantly.",
+        "h1": "Classic Sudoku Solver — Screenshot OCR & Play Mode",
         "upload_title": "Upload a Classic Sudoku Screenshot",
     },
     "/nonogram-solver": {
         "canonical": "https://puzzlesolver.xyz/nonogram-solver",
         "title": "Nonogram Solver — Online & Screenshot (Picross) | PuzzleSolver",
         "description": "Free Nonogram & Picross solver. Enter row and column clues or upload a Nonogram screenshot to solve grids from 4x4 up to 35x35+.",
+        "h1": "Nonogram & Picross Solver — Screenshot OCR up to 35×35+",
         "upload_title": "Upload a Nonogram Screenshot",
     },
 }
 
 
 def render_index_for_route(route_path: str) -> Optional[bytes]:
-    """Return `index.html` with route-specific SEO tags (title, description, canonical, og:*) injected server-side."""
+    """Return `index.html` with route-specific SEO tags (title, description, canonical, og:*, twitter:*, h1) injected server-side."""
     clean_path = (route_path.split("?", 1)[0].rstrip("/") or "/")
     if clean_path.endswith(".html"):
         clean_path = clean_path[:-5] or "/"
@@ -138,6 +141,7 @@ def render_index_for_route(route_path: str) -> Optional[bytes]:
     t_esc = html_escape(meta["title"], quote=True)
     d_esc = html_escape(meta["description"], quote=True)
     c_esc = html_escape(meta["canonical"], quote=True)
+    h1_esc = html_escape(meta["h1"], quote=True)
     u_esc = html_escape(meta["upload_title"], quote=True)
 
     text = re.sub(r"<title>.*?</title>", f"<title>{t_esc}</title>", text, count=1, flags=re.DOTALL)
@@ -168,6 +172,24 @@ def render_index_for_route(route_path: str) -> Optional[bytes]:
     text = re.sub(
         r'<meta property="og:url" content="[^"]*">',
         f'<meta property="og:url" content="{c_esc}">',
+        text,
+        count=1,
+    )
+    text = re.sub(
+        r'<meta name="twitter:title" content="[^"]*">',
+        f'<meta name="twitter:title" content="{t_esc}">',
+        text,
+        count=1,
+    )
+    text = re.sub(
+        r'<meta name="twitter:description" content="[^"]*">',
+        f'<meta name="twitter:description" content="{d_esc}">',
+        text,
+        count=1,
+    )
+    text = re.sub(
+        r'(<h1 id="page-seo-h1"[^>]*>).*?(</h1>)',
+        rf"\g<1>{h1_esc}\g<2>",
         text,
         count=1,
     )
@@ -881,6 +903,8 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             "/icon-96.png": ("icon-96.png", "image/png", False),
             "/icon-192.png": ("icon-192.png", "image/png", False),
             "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png", False),
+            "/og-image.png": ("og-image.png", "image/png", False),
+            "/app.js": ("app.js", "application/javascript; charset=utf-8", False),
         }
 
         path = self.path.split("?")[0]
@@ -898,7 +922,12 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
-            cache_ctrl = "public, max-age=86400" if content_type.startswith("image/") else "no-store"
+            if content_type.startswith("image/"):
+                cache_ctrl = "public, max-age=86400"
+            elif content_type.startswith("application/javascript"):
+                cache_ctrl = "public, max-age=3600"
+            else:
+                cache_ctrl = "no-store"
             self.send_header("Cache-Control", cache_ctrl)
             self._send_security_headers(is_html=is_html)
             self.end_headers()

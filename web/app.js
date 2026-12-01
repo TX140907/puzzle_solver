@@ -1,0 +1,6913 @@
+// ======================== TRẠNG THÁI ỨNG DỤNG ========================
+const state = {
+    gameMode: 'killer',     // 'killer' | 'classic' | 'nonogram'
+    givenGrid: createEmptyGrid(),
+    solutionGrid: null,
+    cages: [],              // [{ id, sum: number|null, cells: [[r, c], ...] }]
+    nextCageId: 1,
+    selectedCell: null,     // { r, c } | null
+    selectedCageId: null,   // number | null
+    isDrawingMode: false,
+    drawingCells: [],       // [[r, c], ...]
+    drawingSum: null,       // number | null
+    expandingCageId: null,  // number | null
+    cagesSnapshot: null,
+    isSolvedView: false,
+    hideSolvedCells: false,
+    isPlayMode: false,
+    playerGrid: createEmptyGrid(),
+    notesGrid: createEmptyNotesGrid(),
+    isNoteMode: false,
+    wrongCell: null,        // { r, c } | null
+    activeHint: null,       // { type, title, message, ... } | null
+    playUndoStack: [],
+    isLoading: false,
+    uncertainCells: new Set(),  // "r,c" strings
+    lastUploadedFile: null,
+    suggestedMode: null,
+    sudokuUndoStack: [],
+    nonogram: {
+        rows: 10,
+        cols: 10,
+        rowTexts: Array(10).fill(''),
+        colTexts: Array(10).fill(''),
+        uncertainRows: new Set(),
+        uncertainCols: new Set(),
+        serverInvalidRows: new Set(),
+        serverInvalidCols: new Set(),
+        revealedCells: new Set(), // "r,c" strings (legacy/hint highlights)
+        selectedPlayCell: null,   // { r, c } | null
+        lastPlayCell: null,       // { r, c } | null (tie-break for hints)
+        isPlayMode: false,
+        playerGrid: [],           // rows x cols of -1 (empty), 0 (cross X), 1 (filled ■)
+        playTool: 'fill',         // 'fill' | 'cross'
+        autoCross: true,          // Auto-fill × on remaining blanks once a line's clues are satisfied
+        manualClueCross: new Set(), // "row:r:idx" | "col:c:idx" manually crossed clue tokens
+        playUndoStack: [],
+        hintState: null,          // { boardHash, targetLine: { axis, index }, level, hint }
+        hideSolution: false,
+        undoStack: [],
+        solutionGrid: null,
+        isSolved: false,
+        solveMs: null,
+        steps: null,
+        statusText: 'Input Ready',
+        statusKind: 'neutral',
+        resultMessage: 'Enter clues for each row and column, then click Solve Puzzle.',
+    },
+};
+
+const DRAFT_STORAGE_KEY = 'puzzle_solver_draft_v1';
+
+// ======================== THAM CHIẾU DOM ========================
+const boardFrameEl = document.getElementById('sudoku-board-frame');
+const boardEl = document.getElementById('sudoku-board');
+const cageSvgEl = document.getElementById('cage-svg');
+const loadingOverlayEl = document.getElementById('board-loading');
+const loadingLabelEl = document.getElementById('loading-label');
+const statusBannerEl = document.getElementById('status-banner');
+const statusIconEl = document.getElementById('status-icon');
+const statusTextEl = document.getElementById('status-text');
+const btnCloseBannerEl = document.getElementById('btn-close-banner');
+
+const sudokuWorkspaceEl = document.getElementById('sudoku-workspace');
+const nonogramWorkspaceEl = document.getElementById('nonogram-workspace');
+const btnModeKillerEl = document.getElementById('btn-mode-killer');
+const btnModeClassicEl = document.getElementById('btn-mode-classic');
+const btnModeNonogramEl = document.getElementById('btn-mode-nonogram');
+const cageSumSectionEl = document.getElementById('cage-sum-section');
+const toolSubtitleEl = document.getElementById('tool-subtitle');
+const uploadTitleEl = document.getElementById('upload-title');
+const uploadSubtitleEl = document.getElementById('upload-subtitle');
+const uploadErrorBannerEl = document.getElementById('upload-error-banner');
+const uploadErrorTextEl = document.getElementById('upload-error-text');
+const btnSwitchSuggestedModeEl = document.getElementById('btn-switch-suggested-mode');
+const btnCloseUploadErrorEl = document.getElementById('btn-close-upload-error');
+
+const cageSumInputEl = document.getElementById('cage-sum-input');
+const btnAssignSumEl = document.getElementById('btn-assign-sum');
+const cageSelectionBadgeEl = document.getElementById('cage-selection-badge');
+const numpadGridEl = document.getElementById('numpad-grid');
+const drawActionsPanelEl = document.getElementById('draw-actions-panel');
+const drawActionsGridEl = document.getElementById('draw-actions-grid');
+const actionsFooterEl = document.getElementById('actions-footer');
+const keypadLabelEl = document.getElementById('keypad-label');
+const sudokuInputToolsEl = document.getElementById('sudoku-input-tools');
+const btnEraseDigitEl = document.getElementById('btn-erase-digit');
+const btnNumpadEraseEl = document.getElementById('btn-numpad-erase');
+const btnToggleNoteEl = document.getElementById('btn-toggle-note');
+const noteModeBadgeEl = document.getElementById('note-mode-badge');
+
+const btnDrawCageEl = document.getElementById('btn-draw-cage');
+const btnConfirmDrawEl = document.getElementById('btn-confirm-draw');
+const btnCancelDrawEl = document.getElementById('btn-cancel-draw');
+const btnStopDrawEl = document.getElementById('btn-stop-draw');
+const btnDeleteCageEl = document.getElementById('btn-delete-cage');
+const classicHintPanelEl = document.getElementById('classic-hint-panel');
+const classicHintCardEl = document.getElementById('classic-hint-card');
+const classicHintTitleEl = document.getElementById('classic-hint-title');
+const classicHintMsgEl = document.getElementById('classic-hint-msg');
+const classicHintFormulaEl = document.getElementById('classic-hint-formula');
+const boardHintFormulaBarEl = document.getElementById('board-hint-formula-bar');
+const boardHintFormulaTitleEl = document.getElementById('board-hint-formula-title');
+const boardHintFormulaTextEl = document.getElementById('board-hint-formula-text');
+const btnDismissClassicHintEl = document.getElementById('btn-dismiss-classic-hint');
+const btnClassicHintEl = document.getElementById('btn-classic-hint');
+const btnClassicHintLabelEl = document.getElementById('btn-classic-hint-label');
+const btnPlayPuzzleEl = document.getElementById('btn-play-puzzle');
+const btnSudokuGuideEl = document.getElementById('btn-sudoku-guide');
+const playQuickActionsEl = document.getElementById('play-quick-actions');
+const btnUndoPlaySideEl = document.getElementById('btn-undo-play-side');
+const btnResetPlaySideEl = document.getElementById('btn-reset-play-side');
+const btnToggleSolutionEl = document.getElementById('btn-toggle-solution');
+const btnSolveManualEl = document.getElementById('btn-solve-manual');
+const btnNewPuzzleEl = document.getElementById('btn-new-puzzle');
+const btnNewPuzzleTopEl = document.getElementById('btn-new-puzzle-top');
+const btnExitPlayEl = document.getElementById('btn-exit-play');
+const btnResetPlayEl = document.getElementById('btn-reset-play');
+const btnUndoSudokuEl = document.getElementById('btn-undo-sudoku');
+const btnClearBoardEl = document.getElementById('btn-clear-board');
+const sudokuExportActionsEl = document.getElementById('sudoku-export-actions');
+const btnDownloadSudokuPngEl = document.getElementById('btn-download-sudoku-png');
+const btnCopySudokuTextEl = document.getElementById('btn-copy-sudoku-text');
+
+const solutionLegendEl = document.getElementById('solution-legend');
+const legendSolvedEl = document.getElementById('legend-solved');
+const legendSolvedTextEl = document.getElementById('legend-solved-text');
+const legendWrongEl = document.getElementById('legend-wrong');
+const legendNeedsCheckEl = document.getElementById('legend-needs-check');
+const solveMetaBadgeEl = document.getElementById('solve-meta-badge');
+const uploadInputEl = document.getElementById('upload-image');
+const cameraInputEl = document.getElementById('camera-image');
+const btnCameraCaptureEl = document.getElementById('btn-camera-capture');
+const dropzoneLabelEl = document.getElementById('dropzone-label');
+const boardHintEl = document.getElementById('board-hint');
+
+const nonogramBoardTitleEl = document.getElementById('nonogram-board-title');
+const nonogramBoardHintEl = document.getElementById('nonogram-board-hint');
+const nonogramBoardGridEl = document.getElementById('nonogram-board-grid');
+const nonogramPlayToolbarEl = document.getElementById('nonogram-play-toolbar');
+const btnNonoToolFillEl = document.getElementById('btn-nono-tool-fill');
+const btnNonoToolCrossEl = document.getElementById('btn-nono-tool-cross');
+const btnNonoAutoCrossEl = document.getElementById('btn-nono-auto-cross');
+const nonoAutoCrossDotEl = document.getElementById('nono-auto-cross-dot');
+const nonogramBoardHintBarEl = document.getElementById('nonogram-board-hint-bar');
+const nonogramBoardHintTitleEl = document.getElementById('nonogram-board-hint-title');
+const nonogramBoardHintTextEl = document.getElementById('nonogram-board-hint-text');
+const nonogramSizeBarEl = document.getElementById('nonogram-size-bar');
+const nonogramToolsSubtitleEl = document.getElementById('nonogram-tools-subtitle');
+const nonogramLoadingEl = document.getElementById('nonogram-loading');
+const nonogramLoadingLabelEl = document.getElementById('nonogram-loading-label');
+const nonogramRowsInputEl = document.getElementById('nonogram-rows-input');
+const nonogramColsInputEl = document.getElementById('nonogram-cols-input');
+const btnNonogramResizeEl = document.getElementById('btn-nonogram-resize');
+const btnNonogramSolveEl = document.getElementById('btn-nonogram-solve');
+const btnNonogramNewEl = document.getElementById('btn-nonogram-new');
+const btnNonogramNewTopEl = document.getElementById('btn-nonogram-new-top');
+const btnNonogramExitPlayEl = document.getElementById('btn-nonogram-exit-play');
+const btnNonogramResetPlayEl = document.getElementById('btn-nonogram-reset-play');
+const btnNonogramUndoEl = document.getElementById('btn-nonogram-undo');
+const btnNonogramClearEl = document.getElementById('btn-nonogram-clear');
+const nonogramHintPanelEl = document.getElementById('nonogram-hint-panel');
+const nonogramHintCardEl = document.getElementById('nonogram-hint-card');
+const nonogramHintTitleEl = document.getElementById('nonogram-hint-title');
+const nonogramHintLevelBadgeEl = document.getElementById('nonogram-hint-level-badge');
+const nonogramHintMsgEl = document.getElementById('nonogram-hint-msg');
+const nonogramHintDetailEl = document.getElementById('nonogram-hint-detail');
+const btnDismissNonogramHintEl = document.getElementById('btn-dismiss-nonogram-hint');
+const btnNonogramHintEl = document.getElementById('btn-nonogram-hint');
+const btnNonogramHintLabelEl = document.getElementById('btn-nonogram-hint-label');
+const nonogramPlayQuickActionsEl = document.getElementById('nonogram-play-quick-actions');
+const btnNonogramUndoSideEl = document.getElementById('btn-nonogram-undo-side');
+const btnNonogramResetSideEl = document.getElementById('btn-nonogram-reset-side');
+const btnNonogramPlayEl = document.getElementById('btn-nonogram-play');
+const btnNonogramGuideEl = document.getElementById('btn-nonogram-guide');
+const btnNonogramToggleSolutionEl = document.getElementById('btn-nonogram-toggle-solution');
+const puzzleGuidesEl = document.getElementById('puzzle-guides');
+const guideTabBtns = {
+    killer: document.getElementById('guide-tab-killer'),
+    classic: document.getElementById('guide-tab-classic'),
+    nonogram: document.getElementById('guide-tab-nonogram'),
+};
+const guidePanels = {
+    killer: document.getElementById('guide-panel-killer'),
+    classic: document.getElementById('guide-panel-classic'),
+    nonogram: document.getElementById('guide-panel-nonogram'),
+};
+const nonogramExportActionsEl = document.getElementById('nonogram-export-actions');
+const btnNonogramDownloadPngEl = document.getElementById('btn-nonogram-download-png');
+const btnNonogramCopyTextEl = document.getElementById('btn-nonogram-copy-text');
+const nonogramStatusBadgeEl = document.getElementById('nonogram-status-badge');
+const nonogramSolveTimeEl = document.getElementById('nonogram-solve-time');
+const nonogramSolveStepsEl = document.getElementById('nonogram-solve-steps');
+const nonogramSumTextEl = document.getElementById('nonogram-sum-text');
+const nonogramSumBadgeEl = document.getElementById('nonogram-sum-badge');
+const nonogramResultMsgEl = document.getElementById('nonogram-result-msg');
+
+let nonogramRowInputs = [];
+let nonogramColInputs = [];
+let nonogramRowClueEls = [];
+let nonogramColClueEls = [];
+let nonogramPlayCells = [];
+
+const cellElements = Array.from({ length: 9 }, () => Array(9).fill(null));
+
+// ======================== TIỆN ÍCH DỮ LIỆU ========================
+function createEmptyGrid() {
+    return Array.from({ length: 9 }, () => Array(9).fill(0));
+}
+
+function createEmptyNotesGrid() {
+    return Array.from({ length: 9 }, () => Array.from({ length: 9 }, () => new Set()));
+}
+
+function serializeNotesGrid(notesGrid) {
+    return notesGrid.map(row => row.map(s => Array.from(s).sort((a, b) => a - b)));
+}
+
+function deserializeNotesGrid(raw) {
+    if (!Array.isArray(raw) || raw.length !== 9) return createEmptyNotesGrid();
+    return raw.map(row => {
+        if (!Array.isArray(row) || row.length !== 9) return Array.from({ length: 9 }, () => new Set());
+        return row.map(arr => new Set(Array.isArray(arr) ? arr.map(Number).filter(n => n >= 1 && n <= 9) : []));
+    });
+}
+
+function cloneCages(cages) {
+    return cages.map(c => ({
+        id: c.id,
+        sum: c.sum,
+        cells: c.cells.map(([r, col]) => [r, col]),
+    }));
+}
+
+function findCageByCell(r, c, cagesList = state.cages) {
+    return cagesList.find(cage => cage.cells.some(([cr, cc]) => cr === r && cc === c)) || null;
+}
+
+function findCageById(id, cagesList = state.cages) {
+    return cagesList.find(cage => cage.id === id) || null;
+}
+
+function getCageHead(cells) {
+    if (!cells || cells.length === 0) return null;
+    return cells.slice().sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]))[0];
+}
+
+function getCageSumRange(cellCount) {
+    if (!cellCount || cellCount < 1 || cellCount > 9) return null;
+    return {
+        min: (cellCount * (cellCount + 1)) / 2,
+        max: (cellCount * (19 - cellCount)) / 2,
+    };
+}
+
+function isCageSumUnreasonable(cage) {
+    if (!cage || !cage.cells || cage.cells.length === 0) return false;
+    const n = cage.cells.length;
+    const head = getCageHead(cage.cells);
+    const headKey = head ? `${head[0]},${head[1]}` : '';
+    const hasSum = cage.sum !== null && cage.sum !== undefined && cage.sum > 0;
+    if (!hasSum) {
+        return (!cage.isDrawing && state.uncertainCells.has(headKey)) || n > 9;
+    }
+    const range = getCageSumRange(n);
+    const s = Number(cage.sum);
+    if (!range || !Number.isInteger(s) || s < 1 || s > 45 || s < range.min || s > range.max) {
+        return true;
+    }
+    const filled = [];
+    const seen = new Set();
+    let filledSum = 0;
+    for (const [r, c] of cage.cells) {
+        const v = state.givenGrid[r][c] || (state.isPlayMode ? state.playerGrid[r][c] : 0);
+        if (v > 0) {
+            if (seen.has(v)) return true;
+            seen.add(v);
+            filled.push(v);
+            filledSum += v;
+        }
+    }
+    if (filledSum > s || (filled.length === n && filledSum !== s)) {
+        return true;
+    }
+    const rem = n - filled.length;
+    if (rem > 0 && filled.length > 0) {
+        const avail = [];
+        for (let d = 1; d <= 9; d++) {
+            if (!seen.has(d)) avail.push(d);
+        }
+        if (avail.length < rem) return true;
+        let minRem = 0;
+        let maxRem = 0;
+        for (let i = 0; i < rem; i++) {
+            minRem += avail[i];
+            maxRem += avail[avail.length - 1 - i];
+        }
+        if (s < filledSum + minRem || s > filledSum + maxRem) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function showBanner(type, message) {
+    const styles = {
+        info: 'banner-info',
+        success: 'banner-success',
+        warning: 'banner-warning',
+        error: 'banner-error',
+    };
+    const icons = {
+        info: 'ℹ️',
+        success: '✅',
+        warning: '⚠️',
+        error: '❌',
+    };
+    statusBannerEl.className = `rounded-xl px-4 py-3 text-sm font-medium border flex items-center justify-between gap-3 ${styles[type] || styles.info}`;
+    statusIconEl.textContent = icons[type] || icons.info;
+    statusTextEl.textContent = message;
+    statusBannerEl.classList.remove('hidden');
+}
+
+function hideBanner() {
+    statusBannerEl.classList.add('hidden');
+}
+
+function showUploadError(message, suggestedMode = null) {
+    uploadErrorTextEl.textContent = message;
+    state.suggestedMode = suggestedMode;
+    if (suggestedMode && state.lastUploadedFile) {
+        const labels = {
+            killer: 'Switch to Killer Sudoku',
+            classic: 'Switch to Classic Sudoku',
+            nonogram: 'Switch to Nonogram',
+        };
+        btnSwitchSuggestedModeEl.textContent = labels[suggestedMode] || 'Switch Mode';
+        btnSwitchSuggestedModeEl.classList.remove('hidden');
+    } else {
+        btnSwitchSuggestedModeEl.classList.add('hidden');
+    }
+    uploadErrorBannerEl.classList.remove('hidden');
+    uploadErrorBannerEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function hideUploadError() {
+    state.suggestedMode = null;
+    btnSwitchSuggestedModeEl.classList.add('hidden');
+    uploadErrorBannerEl.classList.add('hidden');
+}
+
+function createSudokuSnapshot() {
+    return {
+        givenGrid: state.givenGrid.map(row => row.slice()),
+        cages: cloneCages(state.cages),
+        nextCageId: state.nextCageId,
+        uncertainCells: Array.from(state.uncertainCells),
+    };
+}
+
+function pushSudokuUndo() {
+    state.sudokuUndoStack.push(createSudokuSnapshot());
+    if (state.sudokuUndoStack.length > 40) {
+        state.sudokuUndoStack.shift();
+    }
+}
+
+function pushPlayUndo() {
+    state.playUndoStack.push({
+        playerGrid: state.playerGrid.map(row => row.slice()),
+        notesGrid: serializeNotesGrid(state.notesGrid),
+    });
+    if (state.playUndoStack.length > 40) {
+        state.playUndoStack.shift();
+    }
+}
+
+function findWrongCell() {
+    if (!state.isPlayMode || !state.solutionGrid) return null;
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            const v = state.playerGrid[r][c];
+            if (v > 0 && v !== state.solutionGrid[r][c]) {
+                return { r, c };
+            }
+        }
+    }
+    return null;
+}
+
+let _flashTimerId = null;
+function triggerBoardErrorFlash() {
+    if (!boardFrameEl) return;
+    boardFrameEl.classList.remove('board-error-flash');
+    void boardFrameEl.offsetWidth;
+    boardFrameEl.classList.add('board-error-flash');
+    if (_flashTimerId) clearTimeout(_flashTimerId);
+    _flashTimerId = setTimeout(() => {
+        boardFrameEl.classList.remove('board-error-flash');
+    }, 680);
+}
+
+function clearActiveHint() {
+    state.activeHint = null;
+}
+
+function isBoardSolvedByPlayer() {
+    if (!state.solutionGrid) return false;
+    for (let rr = 0; rr < 9; rr++) {
+        for (let cc = 0; cc < 9; cc++) {
+            const val = state.givenGrid[rr][cc] || state.playerGrid[rr][cc];
+            if (val !== state.solutionGrid[rr][cc]) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+function undoSudoku() {
+    if (state.isLoading || state.isDrawingMode) return;
+    if (state.isPlayMode) {
+        if (state.playUndoStack.length === 0) return;
+        clearActiveHint();
+        const snap = state.playUndoStack.pop();
+        state.playerGrid = snap.playerGrid.map(row => row.slice());
+        state.notesGrid = deserializeNotesGrid(snap.notesGrid);
+        state.wrongCell = findWrongCell();
+        if (!state.wrongCell) {
+            hideBanner();
+        } else {
+            state.selectedCell = { r: state.wrongCell.r, c: state.wrongCell.c };
+        }
+        saveDraftToStorage();
+        renderAll();
+        if (!state.wrongCell) {
+            showBanner('info', 'Undid last move.');
+        }
+        return;
+    }
+    if (state.sudokuUndoStack.length === 0) return;
+    const snap = state.sudokuUndoStack.pop();
+    state.givenGrid = snap.givenGrid;
+    state.cages = snap.cages;
+    state.nextCageId = snap.nextCageId;
+    state.uncertainCells = new Set(snap.uncertainCells || []);
+    state.solutionGrid = null;
+    state.isSolvedView = false;
+    state.hideSolvedCells = false;
+    saveDraftToStorage();
+    renderAll();
+    showBanner('info', 'Reverted last Sudoku change.');
+}
+
+function createNonogramSnapshot() {
+    const ng = state.nonogram;
+    return {
+        rows: ng.rows,
+        cols: ng.cols,
+        rowTexts: ng.rowTexts.slice(),
+        colTexts: ng.colTexts.slice(),
+        uncertainRows: Array.from(ng.uncertainRows),
+        uncertainCols: Array.from(ng.uncertainCols),
+        revealedCells: Array.from(ng.revealedCells),
+    };
+}
+
+function pushNonogramUndo() {
+    const ng = state.nonogram;
+    const snap = createNonogramSnapshot();
+    const top = ng.undoStack[ng.undoStack.length - 1];
+    if (top && JSON.stringify(top) === JSON.stringify(snap)) return;
+    ng.undoStack.push(snap);
+    if (ng.undoStack.length > 40) {
+        ng.undoStack.shift();
+    }
+}
+
+function createEmptyNonogramPlayerGrid(rows, cols) {
+    return Array.from({ length: rows }, () => Array(cols).fill(-1));
+}
+
+function pushNonogramPlayUndo() {
+    const ng = state.nonogram;
+    if (!ng.isPlayMode || !Array.isArray(ng.playerGrid)) return;
+    const snap = {
+        playerGrid: ng.playerGrid.map(row => row.slice()),
+        lastPlayCell: ng.lastPlayCell ? { r: ng.lastPlayCell.r, c: ng.lastPlayCell.c } : null,
+    };
+    const top = ng.playUndoStack[ng.playUndoStack.length - 1];
+    if (top && JSON.stringify(top.playerGrid) === JSON.stringify(snap.playerGrid)) return;
+    ng.playUndoStack.push(snap);
+    if (ng.playUndoStack.length > 80) {
+        ng.playUndoStack.shift();
+    }
+}
+
+function undoNonogram() {
+    const ng = state.nonogram;
+    if (state.isLoading) return;
+    if (ng.isPlayMode && !ng.isSolved) {
+        if (ng.playUndoStack.length === 0) return;
+        const snap = ng.playUndoStack.pop();
+        ng.playerGrid = snap.playerGrid;
+        ng.lastPlayCell = snap.lastPlayCell;
+        ng.hintState = null;
+        saveDraftToStorage();
+        renderNonogramPlayGrid();
+        validateNonogramState(false);
+        updateControlsUI();
+        showBanner('info', 'Reverted last play move.');
+        return;
+    }
+    if (ng.undoStack.length === 0) return;
+    const snap = ng.undoStack.pop();
+    ng.rows = snap.rows;
+    ng.cols = snap.cols;
+    ng.rowTexts = snap.rowTexts;
+    ng.colTexts = snap.colTexts;
+    ng.uncertainRows = new Set(snap.uncertainRows || []);
+    ng.uncertainCols = new Set(snap.uncertainCols || []);
+    ng.revealedCells = new Set(snap.revealedCells || []);
+    ng.serverInvalidRows.clear();
+    ng.serverInvalidCols.clear();
+    ng.isPlayMode = false;
+    ng.playerGrid = [];
+    ng.manualClueCross.clear();
+    ng.playUndoStack = [];
+    ng.hintState = null;
+    ng.lastPlayCell = null;
+    ng.solutionGrid = null;
+    ng.isSolved = false;
+    ng.hideSolution = false;
+    ng.solveMs = null;
+    ng.steps = null;
+    saveDraftToStorage();
+    renderNonogramAll();
+    showBanner('info', 'Reverted last Nonogram change.');
+}
+
+function saveDraftToStorage() {
+    try {
+        const ng = state.nonogram;
+        // Only persist active unfinished Play Mode games; scanned setups and solved boards reset cleanly on refresh.
+        const shouldSaveSudoku = Boolean(
+            state.isPlayMode && !state.isSolvedView && state.solutionGrid && !isBoardSolvedByPlayer()
+        );
+        const ngSolvedByPlayer = typeof isNonogramSolvedByPlayer === 'function' ? isNonogramSolvedByPlayer() : false;
+        const payload = {
+            gameMode: state.gameMode,
+            sudoku: shouldSaveSudoku
+                ? {
+                    givenGrid: state.givenGrid,
+                    cages: state.cages,
+                    nextCageId: state.nextCageId,
+                    uncertainCells: Array.from(state.uncertainCells),
+                    solutionGrid: state.solutionGrid,
+                    isSolvedView: false,
+                    hideSolvedCells: Boolean(state.hideSolvedCells),
+                    isPlayMode: true,
+                    playerGrid: state.playerGrid,
+                    notesGrid: serializeNotesGrid(state.notesGrid),
+                    isNoteMode: state.isNoteMode,
+                }
+                : null,
+            nonogram: {
+                rows: ng.rows,
+                cols: ng.cols,
+                rowTexts: ng.rowTexts,
+                colTexts: ng.colTexts,
+                uncertainRows: Array.from(ng.uncertainRows),
+                uncertainCols: Array.from(ng.uncertainCols),
+                revealedCells: Array.from(ng.revealedCells),
+                solutionGrid: ng.solutionGrid,
+                isSolved: ng.isSolved,
+                hideSolution: ng.hideSolution,
+                solveMs: ng.solveMs,
+                steps: ng.steps,
+                isPlayMode: Boolean(ng.isPlayMode && !ng.isSolved && !ngSolvedByPlayer && ng.solutionGrid),
+                playerGrid: (ng.isPlayMode && !ng.isSolved && !ngSolvedByPlayer) ? ng.playerGrid : [],
+                playTool: ng.playTool || 'fill',
+                autoCross: ng.autoCross !== false,
+                manualClueCross: (ng.isPlayMode && !ng.isSolved && !ngSolvedByPlayer) ? Array.from(ng.manualClueCross || []) : [],
+            },
+        };
+        localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload));
+    } catch (e) {
+        // Ignore storage quota or private mode errors
+    }
+}
+
+function loadDraftFromStorage() {
+    try {
+        const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (!data || typeof data !== 'object') return;
+        const sk = data.sudoku;
+        if (sk && sk.isPlayMode && !sk.isSolvedView && Array.isArray(sk.solutionGrid)) {
+            if (Array.isArray(sk.givenGrid) && sk.givenGrid.length === 9) {
+                state.givenGrid = sk.givenGrid.map(row => Array.isArray(row) && row.length === 9 ? row.map(Number) : Array(9).fill(0));
+            }
+            if (Array.isArray(sk.cages)) state.cages = sk.cages;
+            if (typeof sk.nextCageId === 'number') state.nextCageId = sk.nextCageId;
+            state.uncertainCells = new Set(Array.isArray(sk.uncertainCells) ? sk.uncertainCells : []);
+            state.solutionGrid = sk.solutionGrid;
+            state.isSolvedView = false;
+            state.hideSolvedCells = Boolean(sk.hideSolvedCells);
+            state.isPlayMode = true;
+            state.playerGrid = (Array.isArray(sk.playerGrid) && sk.playerGrid.length === 9)
+                ? sk.playerGrid.map(row => Array.isArray(row) && row.length === 9 ? row.map(Number) : Array(9).fill(0))
+                : createEmptyGrid();
+            state.notesGrid = deserializeNotesGrid(sk.notesGrid);
+            state.isNoteMode = Boolean(sk.isNoteMode);
+            if (isBoardSolvedByPlayer()) {
+                state.givenGrid = createEmptyGrid();
+                state.cages = [];
+                state.nextCageId = 1;
+                state.uncertainCells = new Set();
+                state.solutionGrid = null;
+                state.isPlayMode = false;
+                state.playerGrid = createEmptyGrid();
+                state.notesGrid = createEmptyNotesGrid();
+                state.isNoteMode = false;
+            }
+            state.wrongCell = findWrongCell();
+        }
+        if (data.nonogram) {
+            const savedNg = data.nonogram;
+            const ng = state.nonogram;
+            if (Number.isInteger(savedNg.rows) && savedNg.rows >= 1 && savedNg.rows <= 55) ng.rows = savedNg.rows;
+            if (Number.isInteger(savedNg.cols) && savedNg.cols >= 1 && savedNg.cols <= 55) ng.cols = savedNg.cols;
+            if (Array.isArray(savedNg.rowTexts)) ng.rowTexts = Array.from({ length: ng.rows }, (_, i) => String(savedNg.rowTexts[i] || ''));
+            if (Array.isArray(savedNg.colTexts)) ng.colTexts = Array.from({ length: ng.cols }, (_, i) => String(savedNg.colTexts[i] || ''));
+            ng.uncertainRows = new Set(Array.isArray(savedNg.uncertainRows) ? savedNg.uncertainRows : []);
+            ng.uncertainCols = new Set(Array.isArray(savedNg.uncertainCols) ? savedNg.uncertainCols : []);
+            ng.revealedCells = new Set(Array.isArray(savedNg.revealedCells) ? savedNg.revealedCells : []);
+            ng.solutionGrid = Array.isArray(savedNg.solutionGrid) ? savedNg.solutionGrid : null;
+            ng.isSolved = Boolean(savedNg.isSolved && ng.solutionGrid);
+            ng.hideSolution = Boolean(savedNg.hideSolution);
+            ng.solveMs = savedNg.solveMs ?? null;
+            ng.steps = savedNg.steps ?? null;
+            ng.playTool = savedNg.playTool === 'cross' ? 'cross' : 'fill';
+            ng.autoCross = savedNg.autoCross !== false;
+            ng.manualClueCross = new Set(Array.isArray(savedNg.manualClueCross) ? savedNg.manualClueCross : []);
+            if (savedNg.isPlayMode && !ng.isSolved && ng.solutionGrid) {
+                ng.isPlayMode = true;
+                ng.playerGrid = (Array.isArray(savedNg.playerGrid) && savedNg.playerGrid.length === ng.rows)
+                    ? savedNg.playerGrid.map(row => Array.isArray(row) && row.length === ng.cols ? row.map(v => (v === 0 || v === 1) ? v : -1) : Array(ng.cols).fill(-1))
+                    : createEmptyNonogramPlayerGrid(ng.rows, ng.cols);
+                ng.statusText = 'Play Mode';
+                ng.statusKind = 'neutral';
+                ng.resultMessage = `Playing ${ng.rows}\u00d7${ng.cols} puzzle. Left-click/drag to fill, right-click for \u00d7, or click Hint.`;
+            } else if (ng.isSolved) {
+                ng.isPlayMode = false;
+                ng.playerGrid = [];
+                ng.statusText = 'Solved';
+                ng.statusKind = 'success';
+                ng.resultMessage = `Restored solved ${ng.rows}\u00d7${ng.cols} puzzle.`;
+            }
+        }
+        if (data.gameMode === 'killer' || data.gameMode === 'classic' || data.gameMode === 'nonogram') {
+            state.gameMode = data.gameMode;
+        }
+    } catch (e) {
+        // Ignore corrupted drafts
+    }
+}
+
+const MODE_SEO_META = {
+    killer: {
+        path: '/killer-sudoku-solver',
+        title: 'Killer Sudoku Solver — Online & Screenshot | PuzzleSolver',
+        description: 'Free Killer Sudoku solver. Enter cages manually or upload a Killer Sudoku screenshot to solve the puzzle instantly.',
+        h1: 'Killer Sudoku Solver — Screenshot OCR & Cage Hints',
+    },
+    classic: {
+        path: '/sudoku-solver',
+        title: 'Sudoku Solver — Free Online & Screenshot | PuzzleSolver',
+        description: 'Free 9x9 Sudoku solver. Enter numbers manually or upload a Sudoku screenshot to solve the puzzle instantly.',
+        h1: 'Classic Sudoku Solver — Screenshot OCR & Play Mode',
+    },
+    nonogram: {
+        path: '/nonogram-solver',
+        title: 'Nonogram Solver — Online & Screenshot (Picross) | PuzzleSolver',
+        description: 'Free Nonogram & Picross solver. Enter row and column clues or upload a Nonogram screenshot to solve grids from 4x4 up to 35x35+.',
+        h1: 'Nonogram & Picross Solver — Screenshot OCR up to 35×35+',
+    },
+};
+
+function syncSeoMetaForMode(mode, updatePath = false) {
+    const meta = MODE_SEO_META[mode];
+    if (!meta) return;
+    const curPath = (window.location.pathname || '/').replace(/\/+$/, '').toLowerCase() || '/';
+    // Preserve homepage canonical/title/H1 on initial load of "/" so "/" and "/killer-sudoku-solver" do not cross-canonicalize
+    if (!updatePath && curPath === '/') {
+        return;
+    }
+    const canonicalUrl = `https://puzzlesolver.xyz${meta.path}`;
+    document.title = meta.title;
+    const setMeta = (selector, attr, val) => {
+        const el = document.querySelector(selector);
+        if (el) el.setAttribute(attr, val);
+    };
+    setMeta('meta[name="description"]', 'content', meta.description);
+    setMeta('link[rel="canonical"]', 'href', canonicalUrl);
+    setMeta('meta[property="og:title"]', 'content', meta.title);
+    setMeta('meta[property="og:description"]', 'content', meta.description);
+    setMeta('meta[property="og:url"]', 'content', canonicalUrl);
+    setMeta('meta[name="twitter:title"]', 'content', meta.title);
+    setMeta('meta[name="twitter:description"]', 'content', meta.description);
+    const h1El = document.getElementById('page-seo-h1');
+    if (h1El && meta.h1) h1El.textContent = meta.h1;
+    if (updatePath) {
+        if (curPath === '/' || curPath === '/sudoku-solver' || curPath === '/killer-sudoku-solver' || curPath === '/nonogram-solver') {
+            window.history.replaceState(null, '', meta.path);
+        }
+    }
+}
+
+function setActiveGuideTab(mode) {
+    const target = guidePanels[mode] ? mode : 'killer';
+    const activeTabCls = 'px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm text-center whitespace-nowrap';
+    const inactiveTabCls = 'px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 text-center whitespace-nowrap';
+    Object.entries(guideTabBtns).forEach(([k, btn]) => {
+        if (!btn) return;
+        const isOn = k === target;
+        btn.className = isOn ? activeTabCls : inactiveTabCls;
+        btn.setAttribute('aria-selected', String(isOn));
+    });
+    Object.entries(guidePanels).forEach(([k, panel]) => {
+        if (panel) panel.classList.toggle('hidden', k !== target);
+    });
+}
+
+function scrollToGameGuide(mode) {
+    setActiveGuideTab(mode);
+    if (puzzleGuidesEl) {
+        puzzleGuidesEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+}
+
+function setGuideDemoStep(demoName, step) {
+    const card = document.getElementById(`demo-${demoName}`);
+    if (!card) return;
+    const isStep2 = String(step) === '2';
+    card.classList.toggle('is-step-2', isStep2);
+    const activeStepCls = 'guide-step-btn px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm';
+    const inactiveStepCls = 'guide-step-btn px-2.5 py-1 rounded-md font-medium text-slate-600';
+    card.querySelectorAll('.guide-step-btn').forEach(btn => {
+        btn.className = btn.dataset.step === String(step) ? activeStepCls : inactiveStepCls;
+    });
+}
+
+function switchGameMode(newMode, preserveBoard = false) {
+    if (state.isLoading || state.gameMode === newMode) return;
+    clearActiveHint();
+    state.gameMode = newMode;
+    hideBanner();
+    hideUploadError();
+    if (newMode === 'nonogram') {
+        renderNonogramAll();
+        updateControlsUI();
+    } else if (preserveBoard) {
+        renderAll();
+    } else {
+        resetToNewPuzzle();
+    }
+    setActiveGuideTab(newMode);
+    syncSeoMetaForMode(newMode, true);
+    saveDraftToStorage();
+}
+
+function setLoading(isLoading, label = 'Processing...') {
+    state.isLoading = isLoading;
+    if (state.gameMode === 'nonogram') {
+        nonogramLoadingLabelEl.textContent = label;
+        nonogramLoadingEl.classList.toggle('hidden', !isLoading);
+        loadingOverlayEl.classList.add('hidden');
+    } else {
+        loadingLabelEl.textContent = label;
+        loadingOverlayEl.classList.toggle('hidden', !isLoading);
+        nonogramLoadingEl.classList.add('hidden');
+    }
+    updateControlsUI();
+}
+
+// ======================== KHỞI TẠO LƯỚI 9x9 ========================
+function initBoardDOM() {
+    boardEl.innerHTML = '';
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            const cell = document.createElement('div');
+            cell.dataset.r = r;
+            cell.dataset.c = c;
+
+            let baseClass = 'relative flex items-center justify-center text-lg sm:text-2xl cursor-pointer transition-colors bg-white ';
+            if (r % 3 === 2 && r !== 8) baseClass += 'border-b-2 border-b-slate-800 ';
+            if (c % 3 === 2 && c !== 8) baseClass += 'border-r-2 border-r-slate-800 ';
+            cell.className = baseClass;
+
+            const digitSpan = document.createElement('span');
+            digitSpan.className = 'z-10 leading-none select-none pointer-events-none';
+            cell.appendChild(digitSpan);
+
+            const notesGridEl = document.createElement('div');
+            notesGridEl.className = 'notes-grid hidden absolute inset-0 grid grid-cols-3 grid-rows-3 p-0.5 pointer-events-none select-none z-10';
+            for (let d = 1; d <= 9; d++) {
+                const nSpan = document.createElement('span');
+                nSpan.className = 'flex items-center justify-center text-[8px] sm:text-[10px] leading-none font-semibold text-slate-500';
+                notesGridEl.appendChild(nSpan);
+            }
+            cell.appendChild(notesGridEl);
+
+            cell.addEventListener('click', () => handleCellClick(r, c));
+            boardEl.appendChild(cell);
+            cellElements[r][c] = cell;
+        }
+    }
+}
+
+// ======================== VẼ GIAO DIỆN BẢNG & SVG NÉT ĐỨT ========================
+function renderAll() {
+    renderBoardCells();
+    renderCagesSVG();
+    updateControlsUI();
+}
+
+function renderBoardCells() {
+    const drawingSet = new Set(state.drawingCells.map(([r, c]) => `${r},${c}`));
+    const selectedCage = state.selectedCageId !== null ? findCageById(state.selectedCageId) : null;
+    const selectedCageSet = new Set(selectedCage ? selectedCage.cells.map(([r, c]) => `${r},${c}`) : []);
+    const selR = state.selectedCell ? state.selectedCell.r : -1;
+    const selC = state.selectedCell ? state.selectedCell.c : -1;
+    const selDigit = (selR >= 0 && selC >= 0)
+        ? (state.givenGrid[selR][selC] || (state.isPlayMode ? state.playerGrid[selR][selC] : 0))
+        : 0;
+    const hint = ((state.gameMode === 'classic' || state.gameMode === 'killer') && state.isPlayMode && !state.isSolvedView) ? state.activeHint : null;
+
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            const cellEl = cellElements[r][c];
+            const span = cellEl.children[0];
+            const notesEl = cellEl.children[1];
+            const key = `${r},${c}`;
+
+            // Reset các màu nền động
+            cellEl.classList.remove(
+                'bg-white', 'bg-indigo-100', 'bg-indigo-200', 'bg-emerald-100',
+                'bg-amber-50', 'bg-amber-100', 'bg-rose-100', 'bg-rose-50', 'bg-slate-100',
+                'bg-sky-50', 'bg-sky-100', 'hover:bg-indigo-50',
+                'ring-2', 'ring-inset', 'ring-indigo-500', 'ring-emerald-500',
+                'ring-amber-400', 'ring-rose-500', 'ring-rose-400', 'ring-sky-500'
+            );
+
+            const givenVal = state.givenGrid[r][c];
+            const playerVal = state.isPlayMode ? state.playerGrid[r][c] : 0;
+            const solvedVal = (state.solutionGrid && state.isSolvedView && !state.hideSolvedCells) ? state.solutionGrid[r][c] : 0;
+            const isWrong = state.isPlayMode && playerVal > 0 && state.solutionGrid && playerVal !== state.solutionGrid[r][c];
+
+            const isHintErrorCell = Boolean(hint && hint.errorCellSet && hint.errorCellSet.has(key));
+            const isHintTarget = Boolean(hint && hint.targetCell && hint.targetCell.r === r && hint.targetCell.c === c);
+            const isHintCause = Boolean(hint && hint.causeSet && hint.causeSet.has(key));
+            const isHintAffected = Boolean(hint && hint.affectedSet && hint.affectedSet.has(key));
+            const isHintUnit = Boolean(hint && hint.unitSet && hint.unitSet.has(key));
+
+            const isSelectedSingle = state.selectedCell && selR === r && selC === c && state.selectedCageId === null;
+            const isInSelectedCage = selectedCageSet.has(key);
+            const isDrawingCell = drawingSet.has(key);
+            const isUncertainCell = state.uncertainCells.has(key);
+            const cellDigit = givenVal || playerVal || solvedVal;
+            const isSameDigit = state.isPlayMode && selDigit > 0 && cellDigit === selDigit && !(selR === r && selC === c);
+            const isPeer = state.isPlayMode && selR >= 0 && selC >= 0 && !(selR === r && selC === c) && (
+                r === selR || c === selC || (Math.floor(r / 3) === Math.floor(selR / 3) && Math.floor(c / 3) === Math.floor(selC / 3))
+            );
+
+            if (state.isDrawingMode && isDrawingCell) {
+                cellEl.classList.add('bg-emerald-100', 'ring-2', 'ring-inset', 'ring-emerald-500');
+            } else if (isWrong || isHintErrorCell) {
+                cellEl.classList.add('bg-rose-100', 'ring-2', 'ring-inset', 'ring-rose-500');
+            } else if (isHintTarget) {
+                cellEl.classList.add('bg-emerald-100', 'ring-2', 'ring-inset', 'ring-emerald-500');
+            } else if (isHintCause) {
+                cellEl.classList.add('bg-sky-100', 'ring-2', 'ring-inset', 'ring-sky-500');
+            } else if (isHintAffected) {
+                cellEl.classList.add('bg-rose-50', 'ring-2', 'ring-inset', 'ring-rose-400');
+            } else if (isHintUnit) {
+                cellEl.classList.add(hint && hint.isRule45 ? 'bg-amber-50' : 'bg-sky-50');
+            } else if (isInSelectedCage) {
+                cellEl.classList.add('bg-indigo-200');
+            } else if (isSelectedSingle) {
+                cellEl.classList.add('bg-indigo-100', 'ring-2', 'ring-inset', 'ring-indigo-500');
+            } else if (isUncertainCell) {
+                cellEl.classList.add('bg-amber-100', 'ring-2', 'ring-inset', 'ring-amber-400');
+            } else if (isSameDigit) {
+                cellEl.classList.add('bg-indigo-100');
+            } else if (isPeer) {
+                cellEl.classList.add('bg-slate-100');
+            } else {
+                cellEl.classList.add('bg-white', 'hover:bg-indigo-50');
+            }
+
+            span.classList.remove('text-slate-900', 'text-indigo-600', 'text-rose-600', 'font-extrabold', 'font-semibold', 'font-bold');
+            if (isWrong) {
+                span.textContent = String(playerVal);
+                span.classList.add('text-rose-600', 'font-extrabold');
+                if (notesEl) notesEl.classList.add('hidden');
+            } else if (givenVal > 0) {
+                span.textContent = String(givenVal);
+                span.classList.add('text-slate-900', 'font-extrabold');
+                if (notesEl) notesEl.classList.add('hidden');
+            } else if (playerVal > 0) {
+                span.textContent = String(playerVal);
+                span.classList.add('text-indigo-600', 'font-bold');
+                if (notesEl) notesEl.classList.add('hidden');
+            } else if (solvedVal > 0) {
+                span.textContent = String(solvedVal);
+                span.classList.add('text-indigo-600', 'font-semibold');
+                if (notesEl) notesEl.classList.add('hidden');
+            } else {
+                span.textContent = '';
+                const cellNotes = state.notesGrid[r][c];
+                const hasHintNotes = Boolean(hint && hint.cellsWithNoteHints && hint.cellsWithNoteHints.has(key));
+                if (notesEl && state.isPlayMode && ((cellNotes && cellNotes.size > 0) || hasHintNotes)) {
+                    notesEl.className = state.gameMode === 'killer'
+                        ? 'notes-grid absolute inset-0 grid grid-cols-3 grid-rows-3 p-[2px] pt-[15px] sm:pt-[17px] pointer-events-none select-none z-10'
+                        : 'notes-grid absolute inset-0 grid grid-cols-3 grid-rows-3 p-0.5 pointer-events-none select-none z-10';
+                    for (let d = 1; d <= 9; d++) {
+                        const nSpan = notesEl.children[d - 1];
+                        const status = hint && hint.noteStatusMap ? hint.noteStatusMap[`${r},${c}:${d}`] : null;
+                        const showDigit = Boolean(cellNotes && cellNotes.has(d)) || status === 'add';
+                        if (status === 'target') {
+                            nSpan.className = 'flex items-center justify-center text-[9px] sm:text-[10px] leading-none font-extrabold bg-emerald-200 text-emerald-900 rounded-sm';
+                        } else if (status === 'add') {
+                            nSpan.className = 'flex items-center justify-center text-[9px] sm:text-[10px] leading-none font-extrabold bg-emerald-100 text-emerald-700 rounded-sm';
+                        } else if (status === 'cause') {
+                            nSpan.className = 'flex items-center justify-center text-[9px] sm:text-[10px] leading-none font-extrabold bg-sky-200 text-sky-900 rounded-sm';
+                        } else if (status === 'remove') {
+                            nSpan.className = 'flex items-center justify-center text-[9px] sm:text-[10px] leading-none font-bold bg-rose-100 text-rose-600 line-through rounded-sm';
+                        } else {
+                            nSpan.className = 'flex items-center justify-center text-[9px] sm:text-[10px] leading-none font-semibold text-slate-500';
+                        }
+                        nSpan.textContent = showDigit ? String(d) : '';
+                    }
+                } else if (notesEl) {
+                    notesEl.classList.add('hidden');
+                }
+            }
+        }
+    }
+}
+
+function renderCagesSVG() {
+    const S = 100;
+    const d = 7.5; // Thụt vào bên trong mỗi vùng để 2 vùng chung biên có 2 đường nét đứt tách biệt
+
+    if (state.gameMode === 'classic') {
+        cageSvgEl.innerHTML = '';
+        return;
+    }
+
+    // Xây dựng danh sách vùng cần vẽ (bao gồm vùng đang tô trực tiếp nếu có)
+    const renderList = [];
+    for (const cage of state.cages) {
+        if (state.isDrawingMode && state.expandingCageId === cage.id) {
+            continue; // Vùng đang mở rộng sẽ được vẽ bằng state.drawingCells
+        }
+        renderList.push({
+            id: cage.id,
+            sum: cage.sum,
+            cells: cage.cells,
+            isDrawing: false,
+            isSelected: state.selectedCageId === cage.id,
+        });
+    }
+
+    if (state.isDrawingMode && state.drawingCells.length > 0) {
+        renderList.push({
+            id: state.expandingCageId || -1,
+            sum: state.drawingSum,
+            cells: state.drawingCells,
+            isDrawing: true,
+            isSelected: false,
+        });
+    }
+
+    const svgNS = 'http://www.w3.org/2000/svg';
+    cageSvgEl.innerHTML = '';
+
+    // Mask để số mini ở góc trên-trái chen giữa nét đứt, tự động ngắt đoạn đường nét đứt ngay chỗ con số
+    const defs = document.createElementNS(svgNS, 'defs');
+    const mask = document.createElementNS(svgNS, 'mask');
+    mask.setAttribute('id', 'cage-line-mask');
+
+    const maskBg = document.createElementNS(svgNS, 'rect');
+    maskBg.setAttribute('x', '0');
+    maskBg.setAttribute('y', '0');
+    maskBg.setAttribute('width', '900');
+    maskBg.setAttribute('height', '900');
+    maskBg.setAttribute('fill', 'white');
+    mask.appendChild(maskBg);
+
+    const linesGroup = document.createElementNS(svgNS, 'g');
+    linesGroup.setAttribute('mask', 'url(#cage-line-mask)');
+
+    const labelsGroup = document.createElementNS(svgNS, 'g');
+    const hint = (state.gameMode === 'killer' && state.isPlayMode && !state.isSolvedView) ? state.activeHint : null;
+
+    for (const cage of renderList) {
+        if (!cage.cells || cage.cells.length === 0) continue;
+
+        const cellSet = new Set(cage.cells.map(([r, c]) => `${r},${c}`));
+        const has = (r, c) => cellSet.has(`${r},${c}`);
+        const isErrorCage = Boolean(!cage.isDrawing && hint && hint.errorCageSet && hint.errorCageSet.has(cage.id));
+        const isHighlightCage = Boolean(!cage.isDrawing && hint && hint.highlightCageSet && hint.highlightCageSet.has(cage.id));
+
+        let strokeColor = '#475569';
+        let strokeWidth = '2.4';
+        if (cage.isDrawing) {
+            strokeColor = '#059669';
+            strokeWidth = '3.2';
+        } else if (isErrorCage) {
+            strokeColor = '#e11d48';
+            strokeWidth = '3.8';
+        } else if (isHighlightCage) {
+            strokeColor = '#0284c7';
+            strokeWidth = '3.8';
+        } else if (cage.isSelected) {
+            strokeColor = '#4f46e5';
+            strokeWidth = '3.2';
+        }
+
+        const pathParts = [];
+        for (const [r, c] of cage.cells) {
+            const x0 = c * S;
+            const x1 = (c + 1) * S;
+            const y0 = r * S;
+            const y1 = (r + 1) * S;
+
+            // Cạnh Trên
+            if (!has(r - 1, c)) {
+                const lx = has(r, c - 1) ? (has(r - 1, c - 1) ? x0 - d : x0) : (x0 + d);
+                const rx = has(r, c + 1) ? (has(r - 1, c + 1) ? x1 + d : x1) : (x1 - d);
+                pathParts.push(`M${lx},${y0 + d} L${rx},${y0 + d}`);
+            }
+            // Cạnh Dưới
+            if (!has(r + 1, c)) {
+                const lx = has(r, c - 1) ? (has(r + 1, c - 1) ? x0 - d : x0) : (x0 + d);
+                const rx = has(r, c + 1) ? (has(r + 1, c + 1) ? x1 + d : x1) : (x1 - d);
+                pathParts.push(`M${lx},${y1 - d} L${rx},${y1 - d}`);
+            }
+            // Cạnh Trái
+            if (!has(r, c - 1)) {
+                const ty = has(r - 1, c) ? (has(r - 1, c - 1) ? y0 - d : y0) : (y0 + d);
+                const by = has(r + 1, c) ? (has(r + 1, c - 1) ? y1 + d : y1) : (y1 - d);
+                pathParts.push(`M${x0 + d},${ty} L${x0 + d},${by}`);
+            }
+            // Cạnh Phải
+            if (!has(r, c + 1)) {
+                const ty = has(r - 1, c) ? (has(r - 1, c + 1) ? y0 - d : y0) : (y0 + d);
+                const by = has(r + 1, c) ? (has(r + 1, c + 1) ? y1 + d : y1) : (y1 - d);
+                pathParts.push(`M${x1 - d},${ty} L${x1 - d},${by}`);
+            }
+        }
+
+        const path = document.createElementNS(svgNS, 'path');
+        path.setAttribute('d', pathParts.join(' '));
+        path.setAttribute('fill', 'none');
+        path.setAttribute('stroke', strokeColor);
+        path.setAttribute('stroke-width', strokeWidth);
+        path.setAttribute('stroke-dasharray', '8,5');
+        path.setAttribute('stroke-linecap', 'butt');
+        linesGroup.appendChild(path);
+
+        // Vẽ số mini chen giữa đường nét đứt tại góc trên-trái của ô đầu vùng (head)
+        const head = getCageHead(cage.cells);
+        if (head) {
+            const [hr, hc] = head;
+            const hasSum = cage.sum !== null && cage.sum !== undefined && cage.sum > 0;
+            const labelStr = hasSum ? String(cage.sum) : '?';
+            const cutWidth = labelStr.length >= 2 ? 34 : 22;
+            const isUnreasonableSum = !cage.isDrawing && isCageSumUnreasonable(cage);
+
+            // Khoét trống đường nét đứt ở góc trên-trái ô head
+            const hole = document.createElementNS(svgNS, 'rect');
+            hole.setAttribute('x', String(hc * S + 2));
+            hole.setAttribute('y', String(hr * S + 2));
+            hole.setAttribute('width', String(cutWidth));
+            hole.setAttribute('height', '24');
+            hole.setAttribute('rx', '3');
+            hole.setAttribute('fill', 'black');
+            mask.appendChild(hole);
+
+            if (isUnreasonableSum) {
+                const warnRect = document.createElementNS(svgNS, 'rect');
+                warnRect.setAttribute('x', String(hc * S + 2));
+                warnRect.setAttribute('y', String(hr * S + 2));
+                warnRect.setAttribute('width', String(cutWidth));
+                warnRect.setAttribute('height', '24');
+                warnRect.setAttribute('rx', '4');
+                warnRect.setAttribute('fill', '#fde047');
+                warnRect.setAttribute('stroke', '#d97706');
+                warnRect.setAttribute('stroke-width', '1.8');
+                labelsGroup.appendChild(warnRect);
+            }
+
+            const textEl = document.createElementNS(svgNS, 'text');
+            textEl.setAttribute('x', String(hc * S + 6));
+            textEl.setAttribute('y', String(hr * S + 21));
+            textEl.setAttribute('font-family', 'Inter, sans-serif');
+            textEl.setAttribute('font-size', '21');
+            textEl.setAttribute('font-weight', isUnreasonableSum ? '800' : '700');
+            const labelColor = isUnreasonableSum
+                ? '#78350f'
+                : (!hasSum
+                    ? '#94a3b8'
+                    : (isErrorCage ? '#be123c' : (isHighlightCage ? '#0369a1' : (cage.isSelected ? '#3730a3' : '#1e293b'))));
+            textEl.setAttribute('fill', labelColor);
+            textEl.textContent = labelStr;
+            labelsGroup.appendChild(textEl);
+        }
+    }
+
+    defs.appendChild(mask);
+    cageSvgEl.appendChild(defs);
+    cageSvgEl.appendChild(linesGroup);
+    cageSvgEl.appendChild(labelsGroup);
+}
+
+function updateControlsUI() {
+    const locked = state.isLoading;
+    const isClassic = state.gameMode === 'classic';
+    const isNonogram = state.gameMode === 'nonogram';
+
+    // Header mode buttons
+    const activeModeCls = 'px-2.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm whitespace-nowrap';
+    const inactiveModeCls = 'px-2.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap';
+    btnModeKillerEl.className = state.gameMode === 'killer' ? activeModeCls : inactiveModeCls;
+    btnModeClassicEl.className = isClassic ? activeModeCls : inactiveModeCls;
+    btnModeNonogramEl.className = isNonogram ? activeModeCls : inactiveModeCls;
+    btnModeKillerEl.setAttribute('aria-selected', String(state.gameMode === 'killer'));
+    btnModeClassicEl.setAttribute('aria-selected', String(isClassic));
+    btnModeNonogramEl.setAttribute('aria-selected', String(isNonogram));
+
+    sudokuWorkspaceEl.classList.toggle('hidden', isNonogram);
+    nonogramWorkspaceEl.classList.toggle('hidden', !isNonogram);
+
+    if (isNonogram) {
+        uploadTitleEl.textContent = 'Upload a Nonogram Screenshot';
+        uploadSubtitleEl.innerHTML = 'Drop a screenshot anywhere, paste (<kbd class="px-1.5 py-0.5 text-[11px] bg-slate-100 border border-slate-300 rounded">Ctrl+V</kbd>), or capture &middot; JPG, PNG, WEBP';
+        const ng = state.nonogram;
+        const isPlay = Boolean(ng.isPlayMode && !ng.isSolved);
+        const hasNonogramClues = ng.rowTexts.some(t => t.trim() !== '') || ng.colTexts.some(t => t.trim() !== '');
+        const hasPlayerMarks = isPlay && Array.isArray(ng.playerGrid) && ng.playerGrid.some(row => row.some(v => v !== -1));
+
+        if (nonogramBoardHintEl) {
+            nonogramBoardHintEl.textContent = ng.isSolved
+                ? 'Puzzle solved! Toggle Hide Solution or click Solve New to start another puzzle.'
+                : (isPlay
+                    ? 'Play mode: Click or drag to paint cells, right-click for \u00d7 (X to switch tool).'
+                    : 'Enter space-separated clues per row/column. Leave empty or enter 0 for blank lines.');
+        }
+        if (nonogramToolsSubtitleEl) {
+            nonogramToolsSubtitleEl.textContent = ng.isSolved
+                ? 'Review or export the solution below, or start a new puzzle.'
+                : (isPlay
+                    ? 'Solve step-by-step on the grid or use progressive 3-level Hints below.'
+                    : 'Upload a screenshot above or enter clues, then click Play Puzzle or Solve Puzzle.');
+        }
+
+        nonogramPlayToolbarEl.classList.toggle('hidden', !isPlay);
+        nonogramSizeBarEl.classList.toggle('hidden', isPlay);
+        btnNonogramExitPlayEl.classList.toggle('hidden', !isPlay);
+        btnNonogramExitPlayEl.disabled = locked;
+        btnNonogramResetPlayEl.classList.toggle('hidden', !isPlay);
+        btnNonogramResetPlayEl.disabled = locked || !hasPlayerMarks;
+        btnNonogramClearEl.classList.toggle('hidden', isPlay);
+        btnNonogramClearEl.disabled = locked;
+
+        const undoCount = isPlay ? ng.playUndoStack.length : ng.undoStack.length;
+        btnNonogramUndoEl.disabled = locked || undoCount === 0;
+        btnNonogramUndoSideEl.disabled = locked || !isPlay || ng.playUndoStack.length === 0;
+        btnNonogramResetSideEl.disabled = locked || !isPlay || !hasPlayerMarks;
+
+        // Fill vs Cross toolbar state
+        if (ng.playTool === 'cross') {
+            btnNonoToolCrossEl.className = 'px-3 py-1.5 rounded-md text-xs sm:text-sm font-semibold bg-indigo-600 text-white shadow-sm flex items-center gap-1.5 transition-all';
+            btnNonoToolFillEl.className = 'px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition-all';
+        } else {
+            btnNonoToolFillEl.className = 'px-3 py-1.5 rounded-md text-xs sm:text-sm font-semibold bg-slate-800 text-white shadow-sm flex items-center gap-1.5 transition-all';
+            btnNonoToolCrossEl.className = 'px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition-all';
+        }
+        if (btnNonoAutoCrossEl && nonoAutoCrossDotEl) {
+            const isAutoOn = ng.autoCross !== false;
+            btnNonoAutoCrossEl.setAttribute('aria-pressed', String(isAutoOn));
+            btnNonoAutoCrossEl.className = isAutoOn
+                ? 'px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 flex items-center gap-1.5 transition-all'
+                : 'px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-300 bg-white text-slate-500 hover:text-slate-700 flex items-center gap-1.5 transition-all';
+            nonoAutoCrossDotEl.className = isAutoOn
+                ? 'inline-block w-2 h-2 rounded-full bg-emerald-500'
+                : 'inline-block w-2 h-2 rounded-full bg-slate-300';
+        }
+
+        // Right-side action buttons
+        nonogramHintPanelEl.classList.toggle('hidden', !isPlay);
+        nonogramPlayQuickActionsEl.classList.toggle('hidden', !isPlay);
+        btnNonogramHintEl.disabled = locked || !isPlay;
+
+        const showPlayStartBtn = !isPlay && !ng.isSolved;
+        btnNonogramPlayEl.classList.toggle('hidden', !showPlayStartBtn);
+        btnNonogramPlayEl.disabled = locked || !hasNonogramClues;
+        if (btnNonogramGuideEl) {
+            btnNonogramGuideEl.classList.toggle('col-span-2', !showPlayStartBtn);
+            btnNonogramGuideEl.classList.toggle('col-span-1', showPlayStartBtn);
+        }
+
+        btnNonogramSolveEl.classList.toggle('hidden', ng.isSolved);
+        btnNonogramSolveEl.disabled = locked;
+        btnNonogramResizeEl.disabled = locked || isPlay;
+        btnNonogramNewEl.classList.toggle('hidden', !ng.isSolved);
+        btnNonogramNewTopEl.classList.toggle('hidden', !ng.isSolved);
+        btnNonogramToggleSolutionEl.classList.toggle('hidden', !ng.isSolved);
+        btnNonogramToggleSolutionEl.textContent = ng.hideSolution ? 'Show Solution' : 'Hide Solution';
+        nonogramExportActionsEl.classList.toggle('hidden', !(ng.isSolved || hasPlayerMarks));
+
+        // Active Hint UI (3 progressive levels)
+        const hs = isPlay ? ng.hintState : null;
+        if (hs && hs.hint) {
+            const h = hs.hint;
+            const lvl = hs.level || 1;
+            const tone = h.isError ? 'rose' : (h.isTrial ? 'violet' : 'amber');
+            const cardTone = tone === 'rose'
+                ? 'rounded-xl border border-rose-200 bg-rose-50/95 px-3.5 py-2.5 text-left shadow-sm'
+                : (tone === 'violet'
+                    ? 'rounded-xl border border-violet-200 bg-violet-50/95 px-3.5 py-2.5 text-left shadow-sm'
+                    : 'rounded-xl border border-amber-200 bg-amber-50/95 px-3.5 py-2.5 text-left shadow-sm');
+            const titleTone = tone === 'rose'
+                ? 'text-xs font-extrabold uppercase tracking-wider text-rose-800'
+                : (tone === 'violet'
+                    ? 'text-xs font-extrabold uppercase tracking-wider text-violet-800'
+                    : 'text-xs font-extrabold uppercase tracking-wider text-amber-800');
+            const badgeTone = tone === 'rose'
+                ? 'px-1.5 py-0.5 rounded bg-rose-200/80 text-[10px] font-bold text-rose-900'
+                : (tone === 'violet'
+                    ? 'px-1.5 py-0.5 rounded bg-violet-200/80 text-[10px] font-bold text-violet-900'
+                    : 'px-1.5 py-0.5 rounded bg-amber-200/80 text-[10px] font-bold text-amber-900');
+            const msgTone = tone === 'rose'
+                ? 'mt-1 text-xs sm:text-sm text-rose-950 leading-snug'
+                : (tone === 'violet'
+                    ? 'mt-1 text-xs sm:text-sm text-violet-950 leading-snug'
+                    : 'mt-1 text-xs sm:text-sm text-amber-950 leading-snug');
+            const detailTone = tone === 'rose'
+                ? 'mt-2 rounded-lg border border-rose-300 bg-rose-100/80 px-2.5 py-1.5 text-xs font-semibold text-rose-950'
+                : (tone === 'violet'
+                    ? 'mt-2 rounded-lg border border-violet-300 bg-violet-100/80 px-2.5 py-1.5 text-xs font-semibold text-violet-950'
+                    : 'mt-2 rounded-lg border border-amber-300 bg-amber-100/80 px-2.5 py-1.5 text-xs font-semibold text-amber-950');
+
+            nonogramHintCardEl.className = cardTone;
+            nonogramHintTitleEl.className = titleTone;
+            nonogramHintTitleEl.textContent = h.title;
+            nonogramHintLevelBadgeEl.className = badgeTone;
+            nonogramHintLevelBadgeEl.textContent = `Step ${lvl}/3`;
+            nonogramHintMsgEl.className = msgTone;
+            const activeText = lvl === 1 ? h.level1Msg : (lvl === 2 ? h.level2Msg : h.level3Msg);
+            nonogramHintMsgEl.textContent = activeText;
+
+            const detailText = lvl >= 2 ? (lvl === 3 && h.level3Detail ? h.level3Detail : h.level2Detail) : '';
+            if (detailText) {
+                nonogramHintDetailEl.className = detailTone;
+                nonogramHintDetailEl.textContent = detailText;
+            } else {
+                nonogramHintDetailEl.className = 'hidden';
+            }
+
+            // Under-board compact hint bar (useful on mobile)
+            nonogramBoardHintBarEl.className = `rounded-xl border px-3.5 py-2 text-center shadow-sm ${tone === 'rose' ? 'border-rose-200 bg-rose-50/95 text-rose-950' : (tone === 'violet' ? 'border-violet-200 bg-violet-50/95 text-violet-950' : 'border-amber-200 bg-amber-50/95 text-amber-950')}`;
+            nonogramBoardHintTitleEl.textContent = `${h.title} (${lvl}/3)`;
+            nonogramBoardHintTextEl.textContent = activeText;
+
+            if (lvl < 3) {
+                btnNonogramHintLabelEl.textContent = lvl === 1 ? 'Show Technique (2/3)' : 'Show Target Cells (3/3)';
+                btnNonogramHintEl.className = 'w-full inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-colors';
+            } else {
+                btnNonogramHintLabelEl.textContent = h.isError ? 'Apply Fix' : 'Apply Hint';
+                btnNonogramHintEl.className = 'w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-colors';
+            }
+        } else {
+            nonogramHintCardEl.className = 'hidden';
+            nonogramHintDetailEl.className = 'hidden';
+            nonogramBoardHintBarEl.className = 'hidden';
+            btnNonogramHintLabelEl.textContent = 'Hint';
+            btnNonogramHintEl.className = 'w-full inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-colors';
+        }
+        return;
+    }
+
+    // Ẩn/hiện khu vực vùng (Cage Sum, Tô vùng, Xóa vùng) theo chế độ
+    const showDrawActions = !isClassic && !state.isPlayMode && state.isDrawingMode;
+    cageSumSectionEl.classList.toggle('hidden', isClassic || state.isPlayMode);
+    btnDrawCageEl.classList.toggle('hidden', isClassic || state.isPlayMode);
+    btnDeleteCageEl.classList.toggle('hidden', isClassic || state.isPlayMode);
+
+    // Toggle number pad <-> Confirm / Cancel / Stop panel, and hide footer buttons during draw mode
+    numpadGridEl.classList.toggle('hidden', showDrawActions);
+    drawActionsPanelEl.classList.toggle('hidden', !showDrawActions);
+    actionsFooterEl.classList.toggle('hidden', showDrawActions);
+    sudokuInputToolsEl.classList.toggle('hidden', showDrawActions || state.isSolvedView);
+    btnEraseDigitEl.disabled = locked || state.isSolvedView;
+    if (btnNumpadEraseEl) btnNumpadEraseEl.disabled = btnEraseDigitEl.disabled;
+    btnEraseDigitEl.classList.toggle('col-span-2', !state.isPlayMode);
+    if (state.isPlayMode && state.isNoteMode) {
+        btnToggleNoteEl.className = 'py-2.5 px-3 rounded-xl border-2 border-indigo-600 bg-indigo-50 text-indigo-700 font-semibold text-sm shadow-sm flex items-center justify-center gap-2 transition-all';
+        noteModeBadgeEl.textContent = 'ON';
+        noteModeBadgeEl.className = 'px-1.5 py-0.5 text-[10px] rounded bg-indigo-600 text-white font-bold';
+    } else {
+        btnToggleNoteEl.className = 'py-2.5 px-3 rounded-xl border border-slate-300 bg-white hover:border-indigo-400 hover:bg-indigo-50 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 font-semibold text-sm shadow-sm flex items-center justify-center gap-2 transition-all';
+        noteModeBadgeEl.textContent = 'OFF';
+        noteModeBadgeEl.className = 'px-1.5 py-0.5 text-[10px] rounded bg-slate-200 text-slate-600 font-bold';
+    }
+    btnToggleNoteEl.classList.toggle('hidden', !state.isPlayMode);
+    btnToggleNoteEl.disabled = locked || !state.isPlayMode || state.isSolvedView;
+    keypadLabelEl.textContent = showDrawActions
+        ? 'Cage Actions'
+        : (state.isPlayMode ? (state.isNoteMode ? 'Take Note Mode (1–9)' : 'Play Mode (Enter Digit)') : 'Enter or Clear Digit');
+
+    // Cage Sum is editable both when selecting a whole cage OR while actively drawing a cage
+    const canAssignSum = !isClassic && !state.isPlayMode && !locked && !state.isSolvedView && (
+        (state.isDrawingMode && state.drawingCells.length > 0) ||
+        (!state.isDrawingMode && state.selectedCageId !== null)
+    );
+    cageSumInputEl.disabled = !canAssignSum;
+    btnAssignSumEl.disabled = !canAssignSum;
+
+    if (state.isDrawingMode) {
+        const count = state.drawingCells.length;
+        if (count > 0) {
+            cageSelectionBadgeEl.textContent = `Drawing cage (${count} ${count === 1 ? 'cell' : 'cells'}) — enter sum`;
+            cageSelectionBadgeEl.className = 'text-xs font-semibold text-emerald-700';
+        } else {
+            cageSelectionBadgeEl.textContent = 'Select cells to start a cage';
+            cageSelectionBadgeEl.className = 'text-xs font-medium text-slate-500';
+        }
+    } else if (state.selectedCageId !== null) {
+        const selectedCage = findCageById(state.selectedCageId);
+        if (selectedCage) {
+            const count = selectedCage.cells.length;
+            cageSelectionBadgeEl.textContent = `Cage selected (${count} ${count === 1 ? 'cell' : 'cells'})`;
+            cageSelectionBadgeEl.className = 'text-xs font-semibold text-indigo-600';
+        }
+    } else if (state.selectedCell) {
+        cageSelectionBadgeEl.textContent = `Cell (${state.selectedCell.r + 1}, ${state.selectedCell.c + 1}) — click again to select cage`;
+        cageSelectionBadgeEl.className = 'text-xs font-medium text-slate-500';
+    } else {
+        cageSelectionBadgeEl.textContent = 'No cage selected';
+        cageSelectionBadgeEl.className = 'text-xs font-medium text-slate-400';
+    }
+
+    // Delete Cage works when either a cage or a caged cell is selected
+    const activeCageForDelete = state.selectedCageId !== null
+        ? findCageById(state.selectedCageId)
+        : (state.selectedCell ? findCageByCell(state.selectedCell.r, state.selectedCell.c) : null);
+
+    const givenCount = state.givenGrid.reduce((acc, row) => acc + row.filter(v => v > 0).length, 0);
+    const hasSudokuData = isClassic ? (givenCount > 0) : (state.cages.length > 0 || givenCount > 0);
+    const hasPlayerActivity = state.isPlayMode && (
+        state.playerGrid.some(row => row.some(v => v > 0)) ||
+        state.notesGrid.some(row => row.some(s => s.size > 0))
+    );
+    const undoCount = state.isPlayMode ? state.playUndoStack.length : state.sudokuUndoStack.length;
+
+    btnDrawCageEl.disabled = locked || state.isDrawingMode || state.isSolvedView || state.isPlayMode;
+    boardEl.classList.toggle('drawing-active', !isClassic && state.isDrawingMode);
+    btnDeleteCageEl.disabled = locked || state.isDrawingMode || state.isSolvedView || state.isPlayMode || !activeCageForDelete;
+    btnUndoSudokuEl.disabled = locked || state.isDrawingMode || state.isSolvedView || undoCount === 0;
+    btnUndoPlaySideEl.disabled = locked || state.isSolvedView || state.playUndoStack.length === 0;
+    btnResetPlayEl.classList.toggle('hidden', !state.isPlayMode || state.isSolvedView);
+    btnResetPlayEl.disabled = locked || !hasPlayerActivity;
+    btnResetPlaySideEl.disabled = locked || !hasPlayerActivity;
+    btnExitPlayEl.classList.toggle('hidden', !state.isPlayMode || state.isSolvedView);
+    btnExitPlayEl.disabled = locked;
+    playQuickActionsEl.classList.toggle('hidden', !state.isPlayMode || state.isSolvedView);
+
+    const showSudokuHintPanel = (isClassic || state.gameMode === 'killer') && state.isPlayMode && !state.isSolvedView;
+    classicHintPanelEl.classList.toggle('hidden', !showSudokuHintPanel);
+    btnClassicHintEl.disabled = locked || !showSudokuHintPanel;
+    if (showSudokuHintPanel && state.activeHint) {
+        classicHintTitleEl.textContent = state.activeHint.title;
+        classicHintMsgEl.textContent = state.activeHint.message;
+        classicHintCardEl.classList.remove('hidden');
+        if (state.activeHint.formula) {
+            classicHintFormulaEl.textContent = state.activeHint.formula;
+            classicHintFormulaEl.classList.remove('hidden');
+            boardHintFormulaTitleEl.textContent = state.activeHint.title;
+            boardHintFormulaTextEl.textContent = state.activeHint.formula;
+            boardHintFormulaBarEl.classList.remove('hidden');
+        } else {
+            classicHintFormulaEl.classList.add('hidden');
+            boardHintFormulaBarEl.classList.add('hidden');
+        }
+        btnClassicHintLabelEl.textContent = 'Apply Hint';
+        btnClassicHintEl.className = 'w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-colors';
+    } else {
+        classicHintCardEl.classList.add('hidden');
+        classicHintFormulaEl.classList.add('hidden');
+        boardHintFormulaBarEl.classList.add('hidden');
+        btnClassicHintLabelEl.textContent = 'Hint';
+        btnClassicHintEl.className = 'w-full inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-colors';
+    }
+
+    const hidePlayBtn = state.isPlayMode || state.isSolvedView;
+    btnPlayPuzzleEl.classList.toggle('hidden', hidePlayBtn);
+    btnPlayPuzzleEl.disabled = locked || state.isDrawingMode || !hasSudokuData;
+    if (btnSudokuGuideEl) {
+        btnSudokuGuideEl.classList.toggle('col-span-2', hidePlayBtn);
+        btnSudokuGuideEl.classList.toggle('col-span-1', !hidePlayBtn);
+    }
+
+    btnToggleSolutionEl.classList.toggle('hidden', !state.isSolvedView);
+    btnToggleSolutionEl.textContent = state.hideSolvedCells ? 'Show Solution' : 'Hide Solution';
+
+    const hasAnySudokuContent = state.isSolvedView || hasSudokuData || hasPlayerActivity;
+    sudokuExportActionsEl.classList.toggle('hidden', !hasAnySudokuContent);
+
+    // Solve / Solve New visibility
+    btnSolveManualEl.classList.toggle('hidden', state.isSolvedView);
+    btnSolveManualEl.disabled = locked || state.isDrawingMode;
+    btnNewPuzzleEl.classList.toggle('hidden', !state.isSolvedView);
+    btnNewPuzzleTopEl.classList.toggle('hidden', !state.isSolvedView);
+    btnClearBoardEl.classList.toggle('hidden', state.isSolvedView);
+
+    const hasWrong = state.isPlayMode && state.wrongCell !== null;
+    const hasPlayerEntries = state.isPlayMode && state.playerGrid.some(row => row.some(v => v > 0));
+    const hasUnreasonableSum = state.gameMode === 'killer' && state.cages.some(c => isCageSumUnreasonable(c));
+    const hasNeedsCheck = state.uncertainCells.size > 0 || hasUnreasonableSum;
+    const showLegend = state.isSolvedView || state.isPlayMode || hasNeedsCheck;
+    solutionLegendEl.classList.toggle('hidden', !showLegend);
+    legendSolvedEl.classList.toggle('hidden', !(state.isSolvedView || hasPlayerEntries || state.isPlayMode));
+    legendSolvedTextEl.textContent = state.isSolvedView ? 'Solved' : 'Player';
+    legendWrongEl.classList.toggle('hidden', !hasWrong);
+    legendNeedsCheckEl.classList.toggle('hidden', !hasNeedsCheck);
+    solveMetaBadgeEl.classList.toggle('hidden', !solveMetaBadgeEl.textContent);
+
+    if (isClassic) {
+        toolSubtitleEl.textContent = state.isPlayMode
+            ? 'Playing Classic Sudoku: enter digits or toggle Note (N) to add candidates. Wrong digits turn red.'
+            : 'Enter given digits or upload a Classic Sudoku image, then click Play Puzzle or Solve Puzzle.';
+        uploadTitleEl.textContent = 'Upload a Classic Sudoku Screenshot';
+        uploadSubtitleEl.innerHTML = 'Drop a screenshot anywhere, paste (<kbd class="px-1.5 py-0.5 text-[11px] bg-slate-100 border border-slate-300 rounded">Ctrl+V</kbd>), or capture &middot; JPG, PNG, WEBP';
+        boardHintEl.textContent = state.isPlayMode
+            ? 'Play mode: original black digits are locked. Use Note (N) for pencil marks or Undo / Reset anytime.'
+            : (state.isSolvedView
+                ? 'Full solution displayed. Click "Solve New" to enter or upload another puzzle.'
+                : 'Select a cell to enter given digits, then click Play Puzzle or Solve Puzzle.');
+    } else {
+        toolSubtitleEl.textContent = state.isPlayMode
+            ? 'Playing Killer Sudoku: enter digits or toggle Note (N) for candidates. Wrong digits turn red.'
+            : 'Enter digits, draw/select cages and sums, then click Play Puzzle or Solve Puzzle.';
+        uploadTitleEl.textContent = 'Upload a Killer Sudoku Screenshot';
+        uploadSubtitleEl.innerHTML = 'Drop a screenshot anywhere, paste (<kbd class="px-1.5 py-0.5 text-[11px] bg-slate-100 border border-slate-300 rounded">Ctrl+V</kbd>), or capture &middot; JPG, PNG, WEBP';
+        boardHintEl.textContent = state.isPlayMode
+            ? 'Play mode: original digits and cages are locked. Use Note (N) for candidates or Undo / Reset anytime.'
+            : (state.isDrawingMode
+                ? 'Draw Cage mode: Tap or swipe adjacent cells to add, tap a selected cell to remove, then press ✓.'
+                : (state.isSolvedView
+                    ? 'Full solution displayed. Click "Solve New" to enter or upload another puzzle.'
+                    : 'Click once to select a cell; click twice on a caged cell to select its cage and set sum.'));
+    }
+}
+
+// ======================== TƯƠNG TÁC BẢNG & TÔ VÙNG ========================
+let suppressDrawClickUntil = 0;
+let drawSwipe = {
+    active: false,
+    pointerId: null,
+    startR: -1,
+    startC: -1,
+    lastKey: '',
+    didDrag: false,
+    startedInDrawing: false,
+};
+
+function getBoardCellFromClientPoint(clientX, clientY) {
+    const rect = boardEl.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    if (clientX < rect.left || clientX >= rect.right || clientY < rect.top || clientY >= rect.bottom) {
+        return null;
+    }
+    const c = Math.min(8, Math.max(0, Math.floor(((clientX - rect.left) / rect.width) * 9)));
+    const r = Math.min(8, Math.max(0, Math.floor(((clientY - rect.top) / rect.height) * 9)));
+    return { r, c };
+}
+
+function handleCellClick(r, c) {
+    if (state.isLoading) return;
+
+    if (state.isDrawingMode) {
+        if (Date.now() < suppressDrawClickUntil) return;
+        handleDrawModeCellClick(r, c);
+        return;
+    }
+
+    if (state.isSolvedView) {
+        return;
+    }
+
+    if (state.gameMode === 'classic' || state.isPlayMode) {
+        state.selectedCell = { r, c };
+        state.selectedCageId = null;
+        renderAll();
+        return;
+    }
+
+    const cage = findCageByCell(r, c);
+    const clickedSameSingleCell =
+        state.selectedCell &&
+        state.selectedCell.r === r &&
+        state.selectedCell.c === c &&
+        state.selectedCageId === null;
+
+    if (clickedSameSingleCell && cage) {
+        // Nhấn lần 2 vào chính ô đó khi đang thuộc 1 vùng -> Chọn cả vùng
+        state.selectedCageId = cage.id;
+        cageSumInputEl.value = cage.sum !== null && cage.sum > 0 ? String(cage.sum) : '';
+        renderAll();
+        cageSumInputEl.focus();
+        cageSumInputEl.select();
+    } else {
+        // Nhấn lần 1 -> Chọn 1 ô đơn lẻ (nút Gán tổng tự động bị khóa)
+        state.selectedCell = { r, c };
+        state.selectedCageId = null;
+        cageSumInputEl.value = '';
+        renderAll();
+    }
+}
+
+function isCellsConnected(cells) {
+    if (!cells || cells.length <= 1) return true;
+    const cellMap = new Map(cells.map(([r, c]) => [`${r},${c}`, [r, c]]));
+    const visited = new Set();
+    const queue = [cells[0]];
+    visited.add(`${cells[0][0]},${cells[0][1]}`);
+
+    while (queue.length > 0) {
+        const [cr, cc] = queue.shift();
+        const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+        for (const [dr, dc] of dirs) {
+            const nKey = `${cr + dr},${cc + dc}`;
+            if (cellMap.has(nKey) && !visited.has(nKey)) {
+                visited.add(nKey);
+                queue.push(cellMap.get(nKey));
+            }
+        }
+    }
+    return visited.size === cells.length;
+}
+
+function handleDrawModeCellClick(r, c) {
+    // 1. First cell in this drawing session
+    if (state.drawingCells.length === 0) {
+        const existingCage = findCageByCell(r, c);
+        if (existingCage) {
+            // Start from an existing cage -> edit/expand it
+            state.expandingCageId = existingCage.id;
+            state.drawingCells = existingCage.cells.map(([cr, cc]) => [cr, cc]);
+            state.drawingSum = (existingCage.sum !== null && existingCage.sum > 0) ? existingCage.sum : null;
+            cageSumInputEl.value = state.drawingSum !== null ? String(state.drawingSum) : '';
+            showBanner('info', `Editing existing cage (${state.drawingCells.length} ${state.drawingCells.length === 1 ? 'cell' : 'cells'}). Click adjacent cells to add, click a highlighted cell to remove, or enter Cage Sum.`);
+        } else {
+            state.expandingCageId = null;
+            state.drawingCells = [[r, c]];
+            state.drawingSum = null;
+            cageSumInputEl.value = '';
+            showBanner('info', 'Drawing a new cage. Click adjacent cells to add, enter Cage Sum anytime, then press ✓.');
+        }
+        renderAll();
+        return;
+    }
+
+    // Clicking an already-selected cell removes it from the cage
+    const alreadyInDrawing = state.drawingCells.some(([dr, dc]) => dr === r && dc === c);
+    if (alreadyInDrawing) {
+        const remaining = state.drawingCells.filter(([dr, dc]) => !(dr === r && dc === c));
+        if (remaining.length === 0) {
+            state.drawingCells = [];
+            state.expandingCageId = null;
+            state.drawingSum = null;
+            cageSumInputEl.value = '';
+            showBanner('info', 'Removed the last cell. Click any cell to start drawing a cage.');
+            renderAll();
+            return;
+        }
+        if (!isCellsConnected(remaining)) {
+            const badEl = cellElements[r][c];
+            badEl.classList.remove('cell-invalid-flash');
+            void badEl.offsetWidth;
+            badEl.classList.add('cell-invalid-flash');
+            setTimeout(() => badEl.classList.remove('cell-invalid-flash'), 420);
+            showBanner('warning', 'Cannot remove a bridge cell as it would split the cage! Remove from the outer ends instead.');
+            return;
+        }
+        state.drawingCells = remaining;
+        showBanner('info', `Removed cell (${r + 1}, ${c + 1}) from the cage (${remaining.length} ${remaining.length === 1 ? 'cell' : 'cells'} left).`);
+        renderAll();
+        return;
+    }
+
+    // 2. Check 4-way adjacency with the current cage cells
+    const isAdjacent = state.drawingCells.some(
+        ([dr, dc]) => Math.abs(dr - r) + Math.abs(dc - c) === 1
+    );
+    if (!isAdjacent) {
+        const badEl = cellElements[r][c];
+        badEl.classList.remove('cell-invalid-flash');
+        void badEl.offsetWidth;
+        badEl.classList.add('cell-invalid-flash');
+        setTimeout(() => badEl.classList.remove('cell-invalid-flash'), 420);
+        showBanner('warning', `Cell (${r + 1}, ${c + 1}) is not adjacent to the current cage. It has been deselected — keep drawing.`);
+        return;
+    }
+
+    // 3. Check overlap with any other existing cage (sharing a border is allowed)
+    const overlappingCage = findCageByCell(r, c);
+    if (overlappingCage && overlappingCage.id !== state.expandingCageId) {
+        abortInvalidDraw('Invalid: The cage being drawn overlaps an existing cage. Reverted to previous state.');
+        return;
+    }
+
+    // 4. Valid -> add cell and update dashed border
+    state.drawingCells.push([r, c]);
+    renderAll();
+}
+
+function handleDrawSwipeEnterCell(r, c) {
+    if (!state.isDrawingMode) return;
+    if (state.drawingCells.length === 0) {
+        handleDrawModeCellClick(r, c);
+        return;
+    }
+
+    // Swipe back over the previous cell undoes the last drawn cell cleanly
+    const len = state.drawingCells.length;
+    if (len >= 2 && state.drawingCells[len - 2][0] === r && state.drawingCells[len - 2][1] === c) {
+        const candidate = state.drawingCells.slice(0, len - 1);
+        if (isCellsConnected(candidate)) {
+            state.drawingCells = candidate;
+            renderAll();
+        }
+        return;
+    }
+
+    if (state.drawingCells.some(([dr, dc]) => dr === r && dc === c)) {
+        return;
+    }
+
+    const isAdjacent = state.drawingCells.some(
+        ([dr, dc]) => Math.abs(dr - r) + Math.abs(dc - c) === 1
+    );
+    if (!isAdjacent) return;
+
+    const overlappingCage = findCageByCell(r, c);
+    if (overlappingCage && overlappingCage.id !== state.expandingCageId) {
+        return;
+    }
+
+    state.drawingCells.push([r, c]);
+    renderAll();
+}
+
+boardEl.addEventListener('pointerdown', (e) => {
+    if (state.gameMode !== 'killer' || !state.isDrawingMode || state.isLoading || e.button === 2) return;
+    const cell = getBoardCellFromClientPoint(e.clientX, e.clientY);
+    if (!cell) return;
+
+    e.preventDefault();
+    try {
+        if (boardEl.setPointerCapture) boardEl.setPointerCapture(e.pointerId);
+    } catch (_) {}
+
+    const alreadyInDrawing = state.drawingCells.some(([dr, dc]) => dr === cell.r && dc === cell.c);
+    drawSwipe = {
+        active: true,
+        pointerId: e.pointerId,
+        startR: cell.r,
+        startC: cell.c,
+        lastKey: `${cell.r},${cell.c}`,
+        didDrag: false,
+        startedInDrawing: alreadyInDrawing,
+    };
+
+    if (!alreadyInDrawing) {
+        handleDrawModeCellClick(cell.r, cell.c);
+    }
+});
+
+boardEl.addEventListener('pointermove', (e) => {
+    if (!drawSwipe.active || e.pointerId !== drawSwipe.pointerId || !state.isDrawingMode) return;
+    e.preventDefault();
+    const cell = getBoardCellFromClientPoint(e.clientX, e.clientY);
+    if (!cell) return;
+
+    const key = `${cell.r},${cell.c}`;
+    if (key === drawSwipe.lastKey) return;
+    drawSwipe.didDrag = true;
+    drawSwipe.lastKey = key;
+    handleDrawSwipeEnterCell(cell.r, cell.c);
+});
+
+function finishDrawSwipe(e) {
+    if (!drawSwipe.active || e.pointerId !== drawSwipe.pointerId) return;
+    const { didDrag, startedInDrawing, startR, startC } = drawSwipe;
+    drawSwipe.active = false;
+    drawSwipe.pointerId = null;
+    try {
+        if (boardEl.hasPointerCapture && boardEl.hasPointerCapture(e.pointerId)) {
+            boardEl.releasePointerCapture(e.pointerId);
+        }
+    } catch (_) {}
+
+    if (e.type === 'pointerup' && !didDrag && startedInDrawing && state.isDrawingMode) {
+        handleDrawModeCellClick(startR, startC);
+    }
+    suppressDrawClickUntil = Date.now() + 400;
+}
+
+boardEl.addEventListener('pointerup', finishDrawSwipe);
+boardEl.addEventListener('pointercancel', finishDrawSwipe);
+
+function startDrawMode() {
+    if (state.isLoading || state.isSolvedView) return;
+    state.cagesSnapshot = cloneCages(state.cages);
+    state.isDrawingMode = true;
+    state.drawingCells = [];
+    state.drawingSum = null;
+    state.expandingCageId = null;
+    state.selectedCell = null;
+    state.selectedCageId = null;
+    cageSumInputEl.value = '';
+    showBanner('info', 'Draw Cage mode: Tap or swipe adjacent cells to form a cage, optionally enter Cage Sum, press ✓ to save, or Stop when done.');
+    renderAll();
+}
+
+function confirmDrawMode() {
+    if (!state.isDrawingMode) return;
+
+    if (state.drawingCells.length === 0) {
+        showBanner('info', 'Click cells on the board to draw a cage, or press Stop to exit.');
+        return;
+    }
+
+    // Read & validate optional sum entered while drawing
+    const rawSum = cageSumInputEl.value.trim();
+    let finalSum = null;
+    if (rawSum !== '') {
+        const parsed = Number(rawSum);
+        if (!Number.isInteger(parsed) || parsed < 1 || parsed > 45) {
+            showBanner('warning', 'Cage sum must be an integer between 1 and 45.');
+            cageSumInputEl.focus();
+            return;
+        }
+        finalSum = parsed;
+    }
+
+    // Final overlap safety check
+    for (const [r, c] of state.drawingCells) {
+        const existing = findCageByCell(r, c, state.cagesSnapshot || state.cages);
+        if (existing && existing.id !== state.expandingCageId) {
+            abortInvalidDraw('Invalid: The drawn cage overlaps an existing cage. Reverted to previous state.');
+            return;
+        }
+    }
+
+    let savedCount = state.drawingCells.length;
+    pushSudokuUndo();
+    if (state.expandingCageId !== null) {
+        const target = findCageById(state.expandingCageId);
+        if (target) {
+            target.cells = state.drawingCells.map(([r, c]) => [r, c]);
+            target.sum = finalSum;
+            savedCount = target.cells.length;
+        }
+    } else {
+        const newCage = {
+            id: state.nextCageId++,
+            sum: finalSum,
+            cells: state.drawingCells.map(([r, c]) => [r, c]),
+        };
+        state.cages.push(newCage);
+        savedCount = newCage.cells.length;
+    }
+
+    // Stay in Draw Cage mode so user can immediately draw the next cage
+    state.cagesSnapshot = cloneCages(state.cages);
+    state.drawingCells = [];
+    state.drawingSum = null;
+    state.expandingCageId = null;
+    state.solutionGrid = null;
+    cageSumInputEl.value = '';
+    const sumInfo = finalSum !== null ? ` (sum = ${finalSum})` : '';
+    showBanner('success', `Saved ${savedCount}-cell cage${sumInfo}. Click cells to draw the next cage, or press Stop.`);
+    saveDraftToStorage();
+    renderAll();
+}
+
+function abortInvalidDraw(message) {
+    if (state.cagesSnapshot) {
+        state.cages = cloneCages(state.cagesSnapshot);
+    }
+    state.drawingCells = [];
+    state.drawingSum = null;
+    state.expandingCageId = null;
+    state.selectedCell = null;
+    state.selectedCageId = null;
+    cageSumInputEl.value = '';
+    showBanner('error', message);
+    renderAll();
+}
+
+function cancelDrawMode() {
+    if (!state.isDrawingMode) return;
+    if (state.cagesSnapshot) {
+        state.cages = cloneCages(state.cagesSnapshot);
+    }
+    state.drawingCells = [];
+    state.drawingSum = null;
+    state.expandingCageId = null;
+    cageSumInputEl.value = '';
+    showBanner('info', 'Discarded current cage draft. Click cells to draw again, or press Stop to exit.');
+    renderAll();
+}
+
+function stopDrawMode() {
+    if (!state.isDrawingMode) return;
+    if (state.cagesSnapshot) {
+        state.cages = cloneCages(state.cagesSnapshot);
+    }
+    state.isDrawingMode = false;
+    state.drawingCells = [];
+    state.drawingSum = null;
+    state.expandingCageId = null;
+    state.cagesSnapshot = null;
+    cageSumInputEl.value = '';
+    hideBanner();
+    renderAll();
+}
+
+function assignCageSum() {
+    if (state.isSolvedView) return;
+
+    const raw = cageSumInputEl.value.trim();
+    const val = Number(raw);
+    if (!Number.isInteger(val) || val < 1 || val > 45) {
+        showBanner('warning', 'Cage sum must be an integer between 1 and 45.');
+        cageSumInputEl.focus();
+        return;
+    }
+
+    if (state.isDrawingMode) {
+        if (state.drawingCells.length === 0) return;
+        state.drawingSum = val;
+        showBanner('success', `Set sum = ${val} for current cage. Click more cells or press ✓ to save.`);
+        cageSumInputEl.blur();
+        renderAll();
+        return;
+    }
+
+    if (state.selectedCageId === null) return;
+    const cage = findCageById(state.selectedCageId);
+    if (!cage) return;
+
+    pushSudokuUndo();
+    cage.sum = val;
+    const head = getCageHead(cage.cells);
+    const sumRange = getCageSumRange(cage.cells.length);
+    const isOutRange = !sumRange || val < sumRange.min || val > sumRange.max;
+    if (head) state.uncertainCells.delete(`${head[0]},${head[1]}`);
+    state.solutionGrid = null;
+    if (isOutRange && sumRange) {
+        showBanner(
+            'warning',
+            `Assigned sum = ${val} to the ${cage.cells.length}-cell cage (unreasonable: valid range is ${sumRange.min}–${sumRange.max}).`
+        );
+    } else {
+        showBanner('success', `Assigned sum = ${val} to the ${cage.cells.length}-cell cage.`);
+    }
+    saveDraftToStorage();
+    cageSumInputEl.blur();
+    renderAll();
+}
+
+function deleteSelectedCage() {
+    if (state.isDrawingMode || state.isSolvedView) return;
+    let targetId = state.selectedCageId;
+    if (targetId === null && state.selectedCell) {
+        const c = findCageByCell(state.selectedCell.r, state.selectedCell.c);
+        if (c) targetId = c.id;
+    }
+    if (targetId === null) return;
+
+    pushSudokuUndo();
+    state.cages = state.cages.filter(c => c.id !== targetId);
+    state.selectedCageId = null;
+    state.solutionGrid = null;
+    cageSumInputEl.value = '';
+    showBanner('info', 'Deleted the selected cage.');
+    saveDraftToStorage();
+    renderAll();
+}
+
+function toggleNoteMode() {
+    if (!state.isPlayMode || state.isSolvedView || state.isLoading) return;
+    state.isNoteMode = !state.isNoteMode;
+    saveDraftToStorage();
+    updateControlsUI();
+}
+
+function _clearPeerNotes(r, c, digit) {
+    for (let idx = 0; idx < 9; idx++) {
+        state.notesGrid[r][idx].delete(digit);
+        state.notesGrid[idx][c].delete(digit);
+    }
+    const br = Math.floor(r / 3) * 3;
+    const bc = Math.floor(c / 3) * 3;
+    for (let rr = br; rr < br + 3; rr++) {
+        for (let cc = bc; cc < bc + 3; cc++) {
+            state.notesGrid[rr][cc].delete(digit);
+        }
+    }
+    if (state.gameMode === 'killer') {
+        const cage = findCageByCell(r, c);
+        if (cage) {
+            for (const [cr, cc] of cage.cells) {
+                state.notesGrid[cr][cc].delete(digit);
+            }
+        }
+    }
+}
+
+function setDigitOnSelectedCell(digit) {
+    if (state.isDrawingMode || state.isSolvedView || !state.selectedCell) return;
+    const { r, c } = state.selectedCell;
+
+    if (state.isPlayMode) {
+        state.wrongCell = findWrongCell();
+        if (state.wrongCell && (state.wrongCell.r !== r || state.wrongCell.c !== c)) {
+            const { r: wr, c: wc } = state.wrongCell;
+            triggerBoardErrorFlash();
+            state.selectedCell = { r: wr, c: wc };
+            state.selectedCageId = null;
+            renderAll();
+            showBanner('error', `Please fix or erase the red wrong digit at Row ${wr + 1}, Column ${wc + 1} before editing another cell!`);
+            return;
+        }
+
+        if (state.givenGrid[r][c] > 0) {
+            showBanner('info', 'This cell contains an original puzzle given and cannot be edited in Play mode.');
+            return;
+        }
+
+        if (digit === 0) {
+            if (state.playerGrid[r][c] > 0) {
+                clearActiveHint();
+                pushPlayUndo();
+                state.playerGrid[r][c] = 0;
+                state.wrongCell = findWrongCell();
+                hideBanner();
+                saveDraftToStorage();
+                renderAll();
+            } else if (state.notesGrid[r][c].size > 0) {
+                clearActiveHint();
+                pushPlayUndo();
+                state.notesGrid[r][c].clear();
+                saveDraftToStorage();
+                renderAll();
+            }
+            return;
+        }
+
+        if (state.isNoteMode && state.playerGrid[r][c] === 0) {
+            clearActiveHint();
+            pushPlayUndo();
+            if (state.notesGrid[r][c].has(digit)) {
+                state.notesGrid[r][c].delete(digit);
+            } else {
+                state.notesGrid[r][c].add(digit);
+            }
+            saveDraftToStorage();
+            renderAll();
+            return;
+        }
+
+        if (state.playerGrid[r][c] === digit) return;
+        clearActiveHint();
+        pushPlayUndo();
+        state.playerGrid[r][c] = digit;
+        if (state.solutionGrid && digit !== state.solutionGrid[r][c]) {
+            state.wrongCell = { r, c };
+            triggerBoardErrorFlash();
+            showBanner('error', `Wrong digit ${digit} at Row ${r + 1}, Column ${c + 1}! Fix or erase it to continue.`);
+        } else {
+            state.wrongCell = findWrongCell();
+            state.notesGrid[r][c].clear();
+            _clearPeerNotes(r, c, digit);
+            const solvedAll = isBoardSolvedByPlayer();
+            if (solvedAll) {
+                solveMetaBadgeEl.textContent = 'Solved by Player';
+                showBanner('success', 'Congratulations! You solved the entire puzzle!');
+            } else {
+                hideBanner();
+            }
+        }
+        saveDraftToStorage();
+        renderAll();
+        return;
+    }
+
+    if (state.givenGrid[r][c] === digit) return;
+    clearActiveHint();
+    pushSudokuUndo();
+    state.givenGrid[r][c] = digit;
+    state.uncertainCells.delete(`${r},${c}`);
+    state.solutionGrid = null;
+    saveDraftToStorage();
+    renderAll();
+}
+
+function resetToNewPuzzle(pushHistory = false) {
+    if (pushHistory && (state.cages.length > 0 || state.givenGrid.some(r => r.some(v => v > 0)))) {
+        pushSudokuUndo();
+    }
+    state.givenGrid = createEmptyGrid();
+    state.solutionGrid = null;
+    state.cages = [];
+    state.nextCageId = 1;
+    state.selectedCell = null;
+    state.selectedCageId = null;
+    state.isDrawingMode = false;
+    state.drawingCells = [];
+    state.drawingSum = null;
+    state.expandingCageId = null;
+    state.cagesSnapshot = null;
+    state.isSolvedView = false;
+    state.hideSolvedCells = false;
+    state.isPlayMode = false;
+    state.playerGrid = createEmptyGrid();
+    state.notesGrid = createEmptyNotesGrid();
+    state.isNoteMode = false;
+    state.wrongCell = null;
+    clearActiveHint();
+    state.playUndoStack = [];
+    state.uncertainCells.clear();
+    cageSumInputEl.value = '';
+    uploadInputEl.value = '';
+    cameraInputEl.value = '';
+    solveMetaBadgeEl.textContent = '';
+    hideBanner();
+    hideUploadError();
+    saveDraftToStorage();
+    renderAll();
+}
+
+async function startPlayMode() {
+    if (state.isLoading || state.isDrawingMode || state.isSolvedView || state.isPlayMode) return;
+    hideBanner();
+    hideUploadError();
+    setLoading(true, 'Validating puzzle for Play mode...');
+
+    try {
+        const payload = {
+            given_grid: state.givenGrid,
+            cages: state.gameMode === 'classic'
+                ? []
+                : state.cages.map(c => ({ id: c.id, sum: c.sum, cells: c.cells })),
+        };
+        const res = await fetch(apiUrl('/api/solve-manual'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        const data = await parseJsonSafe(res);
+        if (!res.ok || !data.success || !data.solution_grid) {
+            showBanner('error', data.error || 'Puzzle must be valid and solvable before starting Play mode.');
+            return;
+        }
+
+        state.solutionGrid = data.solution_grid;
+        state.isPlayMode = true;
+        state.isSolvedView = false;
+        state.hideSolvedCells = false;
+        state.playerGrid = createEmptyGrid();
+        state.notesGrid = createEmptyNotesGrid();
+        state.isNoteMode = false;
+        state.wrongCell = null;
+        clearActiveHint();
+        state.playUndoStack = [];
+        state.uncertainCells.clear();
+        state.selectedCageId = null;
+        solveMetaBadgeEl.textContent = '';
+
+        let firstEmpty = null;
+        for (let r = 0; r < 9 && !firstEmpty; r++) {
+            for (let c = 0; c < 9; c++) {
+                if (state.givenGrid[r][c] === 0) {
+                    firstEmpty = { r, c };
+                    break;
+                }
+            }
+        }
+        state.selectedCell = firstEmpty;
+        saveDraftToStorage();
+        renderAll();
+        showBanner('info', 'Play mode started! Fill cells directly or toggle Note (N). Incorrect digits highlight in red.');
+    } catch (err) {
+        showBanner('error', 'Unable to validate the puzzle right now. Please try again.');
+    } finally {
+        setLoading(false);
+    }
+}
+
+function resetPlayBoard() {
+    if (!state.isPlayMode || state.isLoading) return;
+    clearActiveHint();
+    const hasActivity = state.playerGrid.some(row => row.some(v => v > 0)) || state.notesGrid.some(row => row.some(s => s.size > 0));
+    if (hasActivity) {
+        pushPlayUndo();
+    }
+    state.playerGrid = createEmptyGrid();
+    state.notesGrid = createEmptyNotesGrid();
+    state.wrongCell = null;
+    solveMetaBadgeEl.textContent = '';
+    saveDraftToStorage();
+    renderAll();
+    showBanner('info', 'Board reset to original puzzle givens.');
+}
+
+function exitPlayModeToSetup() {
+    if (!state.isPlayMode || state.isLoading) return;
+    clearActiveHint();
+    state.isPlayMode = false;
+    state.playerGrid = createEmptyGrid();
+    state.notesGrid = createEmptyNotesGrid();
+    state.wrongCell = null;
+    state.isNoteMode = false;
+    state.playUndoStack = [];
+    state.solutionGrid = null;
+    solveMetaBadgeEl.textContent = '';
+    saveDraftToStorage();
+    renderAll();
+    showBanner('info', 'Returned to Setup mode. You can now edit puzzle givens or cages.');
+}
+
+// ======================== CLASSIC SUDOKU HINT ENGINE ========================
+const _SUDOKU_UNITS = (() => {
+    const units = [];
+    for (let r = 0; r < 9; r++) {
+        const cells = [];
+        for (let c = 0; c < 9; c++) cells.push([r, c]);
+        units.push({ type: 'row', idx: r, name: `Row ${r + 1}`, cells, cellKeySet: new Set(cells.map(([ur, uc]) => `${ur},${uc}`)) });
+    }
+    for (let c = 0; c < 9; c++) {
+        const cells = [];
+        for (let r = 0; r < 9; r++) cells.push([r, c]);
+        units.push({ type: 'col', idx: c, name: `Column ${c + 1}`, cells, cellKeySet: new Set(cells.map(([ur, uc]) => `${ur},${uc}`)) });
+    }
+    for (let b = 0; b < 9; b++) {
+        const br = Math.floor(b / 3) * 3;
+        const bc = (b % 3) * 3;
+        const cells = [];
+        for (let dr = 0; dr < 3; dr++) {
+            for (let dc = 0; dc < 3; dc++) {
+                cells.push([br + dr, bc + dc]);
+            }
+        }
+        units.push({ type: 'box', idx: b, name: `Box ${b + 1}`, cells, cellKeySet: new Set(cells.map(([ur, uc]) => `${ur},${uc}`)) });
+    }
+    return units;
+})();
+
+const _RULE45_REGIONS = (() => {
+    const regions = [];
+    const addRegion = (k, name, cells) => {
+        regions.push({
+            k,
+            name,
+            cells,
+            cellKeySet: new Set(cells.map(([r, c]) => `${r},${c}`)),
+        });
+    };
+    // k = 1: Single rows, cols, boxes
+    for (const u of _SUDOKU_UNITS) {
+        addRegion(1, u.name, u.cells);
+    }
+    // k = 2: Adjacent row pairs, col pairs, horizontal/vertical box pairs
+    for (let r = 0; r < 8; r++) {
+        const cells = [];
+        for (let c = 0; c < 9; c++) { cells.push([r, c], [r + 1, c]); }
+        addRegion(2, `Rows ${r + 1}–${r + 2}`, cells);
+    }
+    for (let c = 0; c < 8; c++) {
+        const cells = [];
+        for (let r = 0; r < 9; r++) { cells.push([r, c], [r, c + 1]); }
+        addRegion(2, `Columns ${c + 1}–${c + 2}`, cells);
+    }
+    const boxCells = (b) => {
+        const br = Math.floor(b / 3) * 3;
+        const bc = (b % 3) * 3;
+        const res = [];
+        for (let dr = 0; dr < 3; dr++) for (let dc = 0; dc < 3; dc++) res.push([br + dr, bc + dc]);
+        return res;
+    };
+    for (const [b1, b2] of [[0, 1], [1, 2], [3, 4], [4, 5], [6, 7], [7, 8], [0, 3], [3, 6], [1, 4], [4, 7], [2, 5], [5, 8]]) {
+        addRegion(2, `Boxes ${b1 + 1} & ${b2 + 1}`, [...boxCells(b1), ...boxCells(b2)]);
+    }
+    // k = 3: Adjacent row triples & col triples
+    for (let r = 0; r < 7; r++) {
+        const cells = [];
+        for (let rr = r; rr < r + 3; rr++) for (let c = 0; c < 9; c++) cells.push([rr, c]);
+        addRegion(3, `Rows ${r + 1}–${r + 3}`, cells);
+    }
+    for (let c = 0; c < 7; c++) {
+        const cells = [];
+        for (let cc = c; cc < c + 3; cc++) for (let r = 0; r < 9; r++) cells.push([r, cc]);
+        addRegion(3, `Columns ${c + 1}–${c + 3}`, cells);
+    }
+    return regions;
+})();
+
+function _boxIndex(r, c) {
+    return Math.floor(r / 3) * 3 + Math.floor(c / 3);
+}
+
+function _cellsSeeEachOther(r1, c1, r2, c2) {
+    if (r1 === r2 && c1 === c2) return false;
+    return r1 === r2 || c1 === c2 || _boxIndex(r1, c1) === _boxIndex(r2, c2);
+}
+
+function _formatCellList(cells) {
+    return cells.map(({ r, c }) => `(${r + 1},${c + 1})`).join(', ');
+}
+
+function _getCombinations(items, k) {
+    const out = [];
+    const n = items.length;
+    if (k > n) return out;
+    if (k === 2) {
+        for (let i = 0; i < n; i++) {
+            for (let j = i + 1; j < n; j++) {
+                out.push([items[i], items[j]]);
+            }
+        }
+        return out;
+    }
+    if (k === 3) {
+        for (let i = 0; i < n; i++) {
+            for (let j = i + 1; j < n; j++) {
+                for (let l = j + 1; l < n; l++) {
+                    out.push([items[i], items[j], items[l]]);
+                }
+            }
+        }
+        return out;
+    }
+    function backtrack(start, chosen) {
+        if (chosen.length === k) {
+            out.push(chosen.slice());
+            return;
+        }
+        for (let i = start; i < n; i++) {
+            chosen.push(items[i]);
+            backtrack(i + 1, chosen);
+            chosen.pop();
+        }
+    }
+    backtrack(0, []);
+    return out;
+}
+
+function _finalizeClassicHint(hint) {
+    hint.causeSet = new Set((hint.causeCells || []).map(p => `${p.r},${p.c}`));
+    hint.unitSet = new Set((hint.unitCells || []).map(p => `${p.r},${p.c}`));
+    hint.affectedSet = new Set((hint.eliminations || []).map(e => `${e.r},${e.c}`));
+    if (!hint.errorCellSet) {
+        hint.errorCellSet = new Set((hint.errorCells || []).map(p => `${p.r},${p.c}`));
+    }
+    hint.highlightCageSet = new Set(hint.highlightCageIds || []);
+    hint.errorCageSet = new Set(hint.errorCageIds || []);
+    hint.cellsWithNoteHints = new Set();
+    if (hint.noteStatusMap) {
+        for (const key of Object.keys(hint.noteStatusMap)) {
+            hint.cellsWithNoteHints.add(key.split(':')[0]);
+        }
+    }
+    return hint;
+}
+
+function _buildEliminationHint(title, message, causeCells, eliminations, unitCells = [], causeDigits = null, extra = {}) {
+    const noteStatusMap = {};
+    for (const { r, c, digits } of causeCells) {
+        const ds = digits || causeDigits || [];
+        for (const d of ds) {
+            noteStatusMap[`${r},${c}:${d}`] = 'cause';
+        }
+    }
+    for (const { r, c, digit } of eliminations) {
+        noteStatusMap[`${r},${c}:${digit}`] = 'remove';
+    }
+    return _finalizeClassicHint({
+        type: 'eliminate_notes',
+        title,
+        message,
+        causeCells: causeCells.map(({ r, c }) => ({ r, c })),
+        unitCells,
+        eliminations,
+        noteStatusMap,
+        ...extra,
+    });
+}
+
+function _computeCageDigitUnion(m, targetSum, forbiddenSet) {
+    const union = new Set();
+    if (m <= 0 || targetSum <= 0) return union;
+    const avail = [];
+    for (let d = 1; d <= 9; d++) {
+        if (!forbiddenSet.has(d)) avail.push(d);
+    }
+    if (avail.length < m) return union;
+
+    const chosen = [];
+    function dfs(startIdx, remCount, remSum) {
+        if (remCount === 0) {
+            if (remSum === 0) {
+                for (const d of chosen) union.add(d);
+            }
+            return;
+        }
+        if (startIdx + remCount > avail.length) return;
+        // Min possible sum using smallest remaining `remCount` digits
+        let minSum = 0;
+        let maxSum = 0;
+        for (let k = 0; k < remCount; k++) {
+            minSum += avail[startIdx + k];
+            maxSum += avail[avail.length - 1 - k];
+        }
+        if (remSum < minSum || remSum > maxSum) return;
+
+        for (let i = startIdx; i <= avail.length - remCount; i++) {
+            chosen.push(avail[i]);
+            dfs(i + 1, remCount - 1, remSum - avail[i]);
+            chosen.pop();
+        }
+    }
+    dfs(0, m, targetSum);
+    return union;
+}
+
+function computeBasicCandidates(board) {
+    const cand = Array.from({ length: 9 }, () => Array.from({ length: 9 }, () => new Set()));
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            if (board[r][c] > 0) continue;
+            const used = new Set();
+            for (let idx = 0; idx < 9; idx++) {
+                if (board[r][idx] > 0) used.add(board[r][idx]);
+                if (board[idx][c] > 0) used.add(board[idx][c]);
+            }
+            const br = Math.floor(r / 3) * 3;
+            const bc = Math.floor(c / 3) * 3;
+            for (let dr = 0; dr < 3; dr++) {
+                for (let dc = 0; dc < 3; dc++) {
+                    const v = board[br + dr][bc + dc];
+                    if (v > 0) used.add(v);
+                }
+            }
+            for (let d = 1; d <= 9; d++) {
+                if (!used.has(d)) cand[r][c].add(d);
+            }
+        }
+    }
+    return cand;
+}
+
+function computeKillerBasicCandidates(board) {
+    const cand = computeBasicCandidates(board);
+    for (const cage of state.cages) {
+        if (!cage.cells || cage.cells.length === 0 || cage.sum === null || cage.sum <= 0) continue;
+        const filledSet = new Set();
+        let filledSum = 0;
+        const emptyCells = [];
+        for (const [r, c] of cage.cells) {
+            const v = board[r][c];
+            if (v > 0) {
+                filledSet.add(v);
+                filledSum += v;
+            } else {
+                emptyCells.push({ r, c });
+            }
+        }
+        if (emptyCells.length === 0) continue;
+        const remSum = cage.sum - filledSum;
+        const validCageDigits = _computeCageDigitUnion(emptyCells.length, remSum, filledSet);
+        for (const { r, c } of emptyCells) {
+            for (const d of Array.from(cand[r][c])) {
+                if (!validCageDigits.has(d)) {
+                    cand[r][c].delete(d);
+                }
+            }
+        }
+        if (emptyCells.length >= 2) {
+            const analysis = _solveVirtualCageTuples(emptyCells, remSum, cand, filledSet, true);
+            if (!analysis.aborted && analysis.tupleCount > 0) {
+                for (let i = 0; i < emptyCells.length; i++) {
+                    const { r, c } = emptyCells[i];
+                    cand[r][c] = new Set(analysis.supportedPerCell[i]);
+                }
+            }
+        }
+    }
+    return cand;
+}
+
+function _validateAndNormalizeNotesStep(emptyCells, basicCand, conflictDesc) {
+    let emptyNotesCount = 0;
+    let ruleViolationCount = 0;
+    let missingSolutionCount = 0;
+    const noteStatusMap = {};
+
+    for (const { r, c } of emptyCells) {
+        const U = state.notesGrid[r][c];
+        const C = basicCand[r][c];
+        const sol = state.solutionGrid[r][c];
+
+        if (U.size === 0) {
+            emptyNotesCount++;
+        } else {
+            let hasRuleViol = false;
+            for (const d of U) {
+                if (!C.has(d)) {
+                    hasRuleViol = true;
+                    noteStatusMap[`${r},${c}:${d}`] = 'remove';
+                }
+            }
+            if (hasRuleViol) ruleViolationCount++;
+            if (!U.has(sol)) missingSolutionCount++;
+        }
+
+        for (const d of C) {
+            if (!U.has(d)) {
+                noteStatusMap[`${r},${c}:${d}`] = 'add';
+            }
+        }
+    }
+
+    if (emptyNotesCount > 0 || ruleViolationCount > 0 || missingSolutionCount > 0) {
+        const reasons = [];
+        if (emptyNotesCount > 0) reasons.push(`${emptyNotesCount} empty cell(s) have no notes`);
+        if (ruleViolationCount > 0) reasons.push(`${ruleViolationCount} cell(s) contain ${conflictDesc}`);
+        if (missingSolutionCount > 0) reasons.push(`${missingSolutionCount} cell(s) are missing their true candidate`);
+        return _finalizeClassicHint({
+            type: 'normalize_notes',
+            title: 'Step 1 · Normalize Candidate Notes',
+            message: `${reasons.join('; ')}. Green highlights candidates to add; red strikethrough marks invalid notes to clear. Click Apply Hint to populate C(r,c).`,
+            normalizedNotes: basicCand,
+            causeCells: [],
+            unitCells: [],
+            noteStatusMap,
+        });
+    }
+    return null;
+}
+
+function _findNakedSingleHint(emptyCells, cand) {
+    for (const { r, c } of emptyCells) {
+        if (cand[r][c].size === 1) {
+            const [digit] = Array.from(cand[r][c]);
+            return _finalizeClassicHint({
+                type: 'fill_digit',
+                title: 'Naked Single',
+                message: `Cell (${r + 1}, ${c + 1}) has only one valid candidate left: ${digit}. Click Apply Hint to place ${digit}.`,
+                targetCell: { r, c },
+                digit,
+                causeCells: [{ r, c }],
+                unitCells: [],
+                noteStatusMap: { [`${r},${c}:${digit}`]: 'target' },
+            });
+        }
+    }
+    return null;
+}
+
+function _findHiddenSingleHint(board, cand) {
+    for (const unit of _SUDOKU_UNITS) {
+        for (let d = 1; d <= 9; d++) {
+            const spots = [];
+            for (const [r, c] of unit.cells) {
+                if (board[r][c] === 0 && cand[r][c].has(d)) {
+                    spots.push({ r, c });
+                }
+            }
+            if (spots.length === 1) {
+                const target = spots[0];
+                return _finalizeClassicHint({
+                    type: 'fill_digit',
+                    title: 'Hidden Single',
+                    message: `In ${unit.name}, digit ${d} can only go in cell (${target.r + 1}, ${target.c + 1}). Click Apply Hint to place ${d}.`,
+                    targetCell: target,
+                    digit: d,
+                    causeCells: [target],
+                    unitCells: unit.cells.map(([ur, uc]) => ({ r: ur, c: uc })),
+                    noteStatusMap: { [`${target.r},${target.c}:${d}`]: 'target' },
+                });
+            }
+        }
+    }
+    return null;
+}
+
+function _findLockedCandidatesHint(board, cand) {
+    // Pointing (Box -> Row/Col)
+    for (let b = 0; b < 9; b++) {
+        const br = Math.floor(b / 3) * 3;
+        const bc = (b % 3) * 3;
+        for (let d = 1; d <= 9; d++) {
+            const spots = [];
+            for (let dr = 0; dr < 3; dr++) {
+                for (let dc = 0; dc < 3; dc++) {
+                    const r = br + dr;
+                    const c = bc + dc;
+                    if (board[r][c] === 0 && cand[r][c].has(d)) spots.push({ r, c });
+                }
+            }
+            if (spots.length < 2) continue;
+
+            if (spots.every(p => p.r === spots[0].r)) {
+                const targetRow = spots[0].r;
+                const eliminations = [];
+                for (let cc = 0; cc < 9; cc++) {
+                    if (_boxIndex(targetRow, cc) !== b && board[targetRow][cc] === 0 && cand[targetRow][cc].has(d)) {
+                        eliminations.push({ r: targetRow, c: cc, digit: d });
+                    }
+                }
+                if (eliminations.length > 0) {
+                    return _buildEliminationHint(
+                        'Locked Candidates (Pointing)',
+                        `In Box ${b + 1}, candidate ${d} is confined to Row ${targetRow + 1}, eliminating ${d} from the rest of Row ${targetRow + 1}.`,
+                        spots,
+                        eliminations,
+                        [],
+                        [d]
+                    );
+                }
+            }
+
+            if (spots.every(p => p.c === spots[0].c)) {
+                const targetCol = spots[0].c;
+                const eliminations = [];
+                for (let rr = 0; rr < 9; rr++) {
+                    if (_boxIndex(rr, targetCol) !== b && board[rr][targetCol] === 0 && cand[rr][targetCol].has(d)) {
+                        eliminations.push({ r: rr, c: targetCol, digit: d });
+                    }
+                }
+                if (eliminations.length > 0) {
+                    return _buildEliminationHint(
+                        'Locked Candidates (Pointing)',
+                        `In Box ${b + 1}, candidate ${d} is confined to Column ${targetCol + 1}, eliminating ${d} from the rest of Column ${targetCol + 1}.`,
+                        spots,
+                        eliminations,
+                        [],
+                        [d]
+                    );
+                }
+            }
+        }
+    }
+
+    // Claiming (Row/Col -> Box)
+    for (const unit of _SUDOKU_UNITS) {
+        if (unit.type === 'box') continue;
+        for (let d = 1; d <= 9; d++) {
+            const spots = [];
+            for (const [r, c] of unit.cells) {
+                if (board[r][c] === 0 && cand[r][c].has(d)) spots.push({ r, c });
+            }
+            if (spots.length < 2) continue;
+            const firstBox = _boxIndex(spots[0].r, spots[0].c);
+            if (!spots.every(p => _boxIndex(p.r, p.c) === firstBox)) continue;
+
+            const spotSet = new Set(spots.map(p => `${p.r},${p.c}`));
+            const br = Math.floor(firstBox / 3) * 3;
+            const bc = (firstBox % 3) * 3;
+            const eliminations = [];
+            for (let dr = 0; dr < 3; dr++) {
+                for (let dc = 0; dc < 3; dc++) {
+                    const rr = br + dr;
+                    const cc = bc + dc;
+                    if (!spotSet.has(`${rr},${cc}`) && board[rr][cc] === 0 && cand[rr][cc].has(d)) {
+                        eliminations.push({ r: rr, c: cc, digit: d });
+                    }
+                }
+            }
+            if (eliminations.length > 0) {
+                return _buildEliminationHint(
+                    'Locked Candidates (Claiming)',
+                    `In ${unit.name}, candidate ${d} sits solely inside Box ${firstBox + 1}, eliminating ${d} from other cells in Box ${firstBox + 1}.`,
+                    spots,
+                    eliminations,
+                    [],
+                    [d]
+                );
+            }
+        }
+    }
+    return null;
+}
+
+function _findNakedSubsetHint(board, cand, allUnits) {
+    for (const k of [2, 3]) {
+        const label = k === 2 ? 'Naked Pair' : 'Naked Triple';
+        for (const unit of allUnits) {
+            const eligible = [];
+            for (const [r, c] of unit.cells) {
+                if (board[r][c] === 0 && cand[r][c].size >= 2 && cand[r][c].size <= k) {
+                    eligible.push({ r, c });
+                }
+            }
+            for (const combo of _getCombinations(eligible, k)) {
+                const unionDigits = new Set();
+                for (const { r, c } of combo) {
+                    for (const d of cand[r][c]) unionDigits.add(d);
+                }
+                if (unionDigits.size !== k) continue;
+
+                const comboKeys = combo.map(p => `${p.r},${p.c}`);
+                const comboSet = new Set(comboKeys);
+                const elimMap = new Map();
+                for (const peerUnit of allUnits) {
+                    if (!comboKeys.every(ck => peerUnit.cellKeySet.has(ck))) continue;
+                    for (const [r, c] of peerUnit.cells) {
+                        const cKey = `${r},${c}`;
+                        if (board[r][c] !== 0 || comboSet.has(cKey)) continue;
+                        for (const d of unionDigits) {
+                            if (cand[r][c].has(d)) {
+                                elimMap.set(`${cKey}:${d}`, { r, c, digit: d });
+                            }
+                        }
+                    }
+                }
+                if (elimMap.size > 0) {
+                    const sorted = Array.from(unionDigits).sort((a, b) => a - b);
+                    const causeWithDigits = combo.map(({ r, c }) => ({ r, c, digits: Array.from(cand[r][c]) }));
+                    return _buildEliminationHint(
+                        label,
+                        `Cells ${_formatCellList(combo)} in ${unit.name} form a ${label} {${sorted.join(', ')}}, eliminating those candidates from other cells in ${unit.name}.`,
+                        causeWithDigits,
+                        Array.from(elimMap.values()),
+                        [],
+                        null,
+                        unit.type === 'cage' ? { highlightCageIds: [unit.cageId] } : {}
+                    );
+                }
+            }
+        }
+    }
+    return null;
+}
+
+function _findHiddenSubsetHint(board, cand, allUnits, cageMandatoryMap = null) {
+    for (const k of [2, 3]) {
+        const label = k === 2 ? 'Hidden Pair' : 'Hidden Triple';
+        for (const unit of allUnits) {
+            const mandatorySet = (unit.type === 'cage' && cageMandatoryMap) ? cageMandatoryMap.get(unit.cageId) : null;
+            const digitSpots = new Map();
+            for (let d = 1; d <= 9; d++) {
+                if (unit.type === 'cage' && (!mandatorySet || !mandatorySet.has(d))) continue;
+                const cells = [];
+                for (const [r, c] of unit.cells) {
+                    if (board[r][c] === 0 && cand[r][c].has(d)) cells.push({ r, c });
+                }
+                if (cells.length >= 2 && cells.length <= k) {
+                    digitSpots.set(d, cells);
+                }
+            }
+            const digits = Array.from(digitSpots.keys());
+            for (const dCombo of _getCombinations(digits, k)) {
+                const unionMap = new Map();
+                for (const d of dCombo) {
+                    for (const p of digitSpots.get(d)) {
+                        unionMap.set(`${p.r},${p.c}`, p);
+                    }
+                }
+                if (unionMap.size !== k) continue;
+
+                const dSet = new Set(dCombo);
+                const unionCells = Array.from(unionMap.values());
+                const eliminations = [];
+                const causeWithDigits = [];
+                for (const { r, c } of unionCells) {
+                    const kept = [];
+                    for (const d of cand[r][c]) {
+                        if (dSet.has(d)) {
+                            kept.push(d);
+                        } else {
+                            eliminations.push({ r, c, digit: d });
+                        }
+                    }
+                    causeWithDigits.push({ r, c, digits: kept });
+                }
+                if (eliminations.length > 0) {
+                    return _buildEliminationHint(
+                        label,
+                        `In ${unit.name}, digits {${dCombo.join(', ')}} appear only in cells ${_formatCellList(unionCells)}, removing other candidates from those cells.`,
+                        causeWithDigits,
+                        eliminations,
+                        [],
+                        null,
+                        unit.type === 'cage' ? { highlightCageIds: [unit.cageId] } : {}
+                    );
+                }
+            }
+        }
+    }
+    return null;
+}
+
+function _findFishHint(board, cand) {
+    for (const k of [2, 3]) {
+        const label = k === 2 ? 'X-Wing' : 'Swordfish';
+        for (let d = 1; d <= 9; d++) {
+            // Row-based fish
+            const rowEntries = [];
+            for (let r = 0; r < 9; r++) {
+                const cols = [];
+                for (let c = 0; c < 9; c++) {
+                    if (board[r][c] === 0 && cand[r][c].has(d)) cols.push(c);
+                }
+                if (cols.length >= 2 && cols.length <= k) rowEntries.push({ r, cols });
+            }
+            for (const rCombo of _getCombinations(rowEntries, k)) {
+                const colSet = new Set();
+                for (const entry of rCombo) {
+                    for (const cc of entry.cols) colSet.add(cc);
+                }
+                if (colSet.size !== k) continue;
+
+                const baseRows = new Set(rCombo.map(e => e.r));
+                const eliminations = [];
+                for (let rr = 0; rr < 9; rr++) {
+                    if (baseRows.has(rr)) continue;
+                    for (const cc of colSet) {
+                        if (board[rr][cc] === 0 && cand[rr][cc].has(d)) {
+                            eliminations.push({ r: rr, c: cc, digit: d });
+                        }
+                    }
+                }
+                if (eliminations.length > 0) {
+                    const causeCells = [];
+                    for (const entry of rCombo) {
+                        for (const cc of entry.cols) causeCells.push({ r: entry.r, c: cc });
+                    }
+                    const rowsStr = rCombo.map(e => e.r + 1).join(', ');
+                    const colsStr = Array.from(colSet).sort((a, b) => a - b).map(c => c + 1).join(', ');
+                    return _buildEliminationHint(
+                        label,
+                        `${label} on digit ${d} across Rows ${rowsStr} and Columns ${colsStr} eliminates ${d} from other cells in Columns ${colsStr}.`,
+                        causeCells,
+                        eliminations,
+                        [],
+                        [d]
+                    );
+                }
+            }
+
+            // Column-based fish
+            const colEntries = [];
+            for (let c = 0; c < 9; c++) {
+                const rows = [];
+                for (let r = 0; r < 9; r++) {
+                    if (board[r][c] === 0 && cand[r][c].has(d)) rows.push(r);
+                }
+                if (rows.length >= 2 && rows.length <= k) colEntries.push({ c, rows });
+            }
+            for (const cCombo of _getCombinations(colEntries, k)) {
+                const rowSet = new Set();
+                for (const entry of cCombo) {
+                    for (const rr of entry.rows) rowSet.add(rr);
+                }
+                if (rowSet.size !== k) continue;
+
+                const baseCols = new Set(cCombo.map(e => e.c));
+                const eliminations = [];
+                for (let cc = 0; cc < 9; cc++) {
+                    if (baseCols.has(cc)) continue;
+                    for (const rr of rowSet) {
+                        if (board[rr][cc] === 0 && cand[rr][cc].has(d)) {
+                            eliminations.push({ r: rr, c: cc, digit: d });
+                        }
+                    }
+                }
+                if (eliminations.length > 0) {
+                    const causeCells = [];
+                    for (const entry of cCombo) {
+                        for (const rr of entry.rows) causeCells.push({ r: rr, c: entry.c });
+                    }
+                    const colsStr = cCombo.map(e => e.c + 1).join(', ');
+                    const rowsStr = Array.from(rowSet).sort((a, b) => a - b).map(r => r + 1).join(', ');
+                    return _buildEliminationHint(
+                        label,
+                        `${label} on digit ${d} across Columns ${colsStr} and Rows ${rowsStr} eliminates ${d} from other cells in Rows ${rowsStr}.`,
+                        causeCells,
+                        eliminations,
+                        [],
+                        [d]
+                    );
+                }
+            }
+        }
+    }
+    return null;
+}
+
+function _findWingsAndChainsHint(board, emptyCells, cand) {
+    const bivalues = [];
+    for (const { r, c } of emptyCells) {
+        if (cand[r][c].size === 2) {
+            bivalues.push({ r, c, pair: Array.from(cand[r][c]).sort((a, b) => a - b) });
+        }
+    }
+
+    // XY-Wing
+    for (const pivot of bivalues) {
+        const [X, Y] = pivot.pair;
+        const wXZ = [];
+        const wYZ = [];
+        for (const wing of bivalues) {
+            if (!_cellsSeeEachOther(pivot.r, pivot.c, wing.r, wing.c)) continue;
+            const [a, b] = wing.pair;
+            const hasX = a === X || b === X;
+            const hasY = a === Y || b === Y;
+            if (hasX && !hasY) {
+                wXZ.push({ r: wing.r, c: wing.c, pair: wing.pair, z: a === X ? b : a });
+            } else if (hasY && !hasX) {
+                wYZ.push({ r: wing.r, c: wing.c, pair: wing.pair, z: a === Y ? b : a });
+            }
+        }
+        for (const w1 of wXZ) {
+            for (const w2 of wYZ) {
+                if (w1.z !== w2.z) continue;
+                const Z = w1.z;
+                const eliminations = [];
+                for (const { r, c } of emptyCells) {
+                    if ((r === pivot.r && c === pivot.c) || (r === w1.r && c === w1.c) || (r === w2.r && c === w2.c)) continue;
+                    if (_cellsSeeEachOther(r, c, w1.r, w1.c) && _cellsSeeEachOther(r, c, w2.r, w2.c) && cand[r][c].has(Z)) {
+                        eliminations.push({ r, c, digit: Z });
+                    }
+                }
+                if (eliminations.length > 0) {
+                    return _buildEliminationHint(
+                        'XY-Wing',
+                        `XY-Wing: pivot (${pivot.r + 1},${pivot.c + 1}) {${X},${Y}} with wings (${w1.r + 1},${w1.c + 1}) {${w1.pair.join(',')}} & (${w2.r + 1},${w2.c + 1}) {${w2.pair.join(',')}} eliminates ${Z} from common peers.`,
+                        [
+                            { r: pivot.r, c: pivot.c, digits: pivot.pair },
+                            { r: w1.r, c: w1.c, digits: w1.pair },
+                            { r: w2.r, c: w2.c, digits: w2.pair },
+                        ],
+                        eliminations
+                    );
+                }
+            }
+        }
+    }
+
+    // Skyscraper
+    for (let d = 1; d <= 9; d++) {
+        // Row conjugate pairs
+        const rowPairs = [];
+        for (let r = 0; r < 9; r++) {
+            const cols = [];
+            for (let c = 0; c < 9; c++) {
+                if (board[r][c] === 0 && cand[r][c].has(d)) cols.push(c);
+            }
+            if (cols.length === 2) rowPairs.push({ r, cols });
+        }
+        for (const [p1, p2] of _getCombinations(rowPairs, 2)) {
+            let sharedCol = -1;
+            let roof1 = null;
+            let roof2 = null;
+            for (const c1 of p1.cols) {
+                for (const c2 of p2.cols) {
+                    if (c1 === c2) {
+                        sharedCol = c1;
+                        roof1 = { r: p1.r, c: p1.cols[0] === c1 ? p1.cols[1] : p1.cols[0] };
+                        roof2 = { r: p2.r, c: p2.cols[0] === c2 ? p2.cols[1] : p2.cols[0] };
+                    }
+                }
+            }
+            if (sharedCol === -1 || roof1.c === roof2.c) continue;
+            const causeCells = [{ r: p1.r, c: sharedCol }, roof1, { r: p2.r, c: sharedCol }, roof2];
+            const causeKeys = new Set(causeCells.map(p => `${p.r},${p.c}`));
+            const eliminations = [];
+            for (const { r, c } of emptyCells) {
+                if (causeKeys.has(`${r},${c}`)) continue;
+                if (_cellsSeeEachOther(r, c, roof1.r, roof1.c) && _cellsSeeEachOther(r, c, roof2.r, roof2.c) && cand[r][c].has(d)) {
+                    eliminations.push({ r, c, digit: d });
+                }
+            }
+            if (eliminations.length > 0) {
+                return _buildEliminationHint(
+                    'Skyscraper',
+                    `Skyscraper on digit ${d} in Rows ${p1.r + 1} & ${p2.r + 1} (linked at Column ${sharedCol + 1}) eliminates ${d} from cells seeing roofs (${roof1.r + 1},${roof1.c + 1}) and (${roof2.r + 1},${roof2.c + 1}).`,
+                    causeCells,
+                    eliminations,
+                    [],
+                    [d]
+                );
+            }
+        }
+
+        // Col conjugate pairs
+        const colPairs = [];
+        for (let c = 0; c < 9; c++) {
+            const rows = [];
+            for (let r = 0; r < 9; r++) {
+                if (board[r][c] === 0 && cand[r][c].has(d)) rows.push(r);
+            }
+            if (rows.length === 2) colPairs.push({ c, rows });
+        }
+        for (const [p1, p2] of _getCombinations(colPairs, 2)) {
+            let sharedRow = -1;
+            let roof1 = null;
+            let roof2 = null;
+            for (const r1 of p1.rows) {
+                for (const r2 of p2.rows) {
+                    if (r1 === r2) {
+                        sharedRow = r1;
+                        roof1 = { r: p1.rows[0] === r1 ? p1.rows[1] : p1.rows[0], c: p1.c };
+                        roof2 = { r: p2.rows[0] === r2 ? p2.rows[1] : p2.rows[0], c: p2.c };
+                    }
+                }
+            }
+            if (sharedRow === -1 || roof1.r === roof2.r) continue;
+            const causeCells = [{ r: sharedRow, c: p1.c }, roof1, { r: sharedRow, c: p2.c }, roof2];
+            const causeKeys = new Set(causeCells.map(p => `${p.r},${p.c}`));
+            const eliminations = [];
+            for (const { r, c } of emptyCells) {
+                if (causeKeys.has(`${r},${c}`)) continue;
+                if (_cellsSeeEachOther(r, c, roof1.r, roof1.c) && _cellsSeeEachOther(r, c, roof2.r, roof2.c) && cand[r][c].has(d)) {
+                    eliminations.push({ r, c, digit: d });
+                }
+            }
+            if (eliminations.length > 0) {
+                return _buildEliminationHint(
+                    'Skyscraper',
+                    `Skyscraper on digit ${d} in Columns ${p1.c + 1} & ${p2.c + 1} (linked at Row ${sharedRow + 1}) eliminates ${d} from cells seeing roofs (${roof1.r + 1},${roof1.c + 1}) and (${roof2.r + 1},${roof2.c + 1}).`,
+                    causeCells,
+                    eliminations,
+                    [],
+                    [d]
+                );
+            }
+        }
+    }
+    return null;
+}
+
+function computeClassicSudokuHint() {
+    if (state.gameMode !== 'classic' || !state.isPlayMode || !state.solutionGrid) return null;
+
+    // Step 0: Sanity check against solution
+    const wrongCells = [];
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            const v = state.playerGrid[r][c];
+            if (v > 0 && v !== state.solutionGrid[r][c]) {
+                wrongCells.push({ r, c, entered: v });
+            }
+        }
+    }
+    if (wrongCells.length > 0) {
+        const first = wrongCells[0];
+        return _finalizeClassicHint({
+            type: 'fix_wrong',
+            title: 'Step 0 · Wrong Digit Detected',
+            message: `Cell (${first.r + 1}, ${first.c + 1}) has incorrect digit ${first.entered}. Notes cannot be trusted while errors remain. Click Apply Hint to erase it.`,
+            targetCell: { r: first.r, c: first.c },
+            wrongCells,
+            errorCells: wrongCells,
+            causeCells: [],
+            unitCells: [],
+            noteStatusMap: {},
+        });
+    }
+
+    // Build current board & empty cell list
+    const board = Array.from({ length: 9 }, (_, r) =>
+        Array.from({ length: 9 }, (__, c) => state.givenGrid[r][c] || state.playerGrid[r][c])
+    );
+    const emptyCells = [];
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            if (board[r][c] === 0) emptyCells.push({ r, c });
+        }
+    }
+    if (emptyCells.length === 0) return null;
+
+    // Step 1: Validate & normalize notes (candidates)
+    const basicCand = computeBasicCandidates(board);
+    const normalizeHint = _validateAndNormalizeNotesStep(emptyCells, basicCand, 'row/col/box conflicts');
+    if (normalizeHint) return normalizeHint;
+
+    // Step 2: Human-like Solver using valid narrowed player notes U(r,c)
+    const cand = state.notesGrid.map(row => row.map(s => new Set(s)));
+
+    let hint = _findNakedSingleHint(emptyCells, cand)
+        || _findHiddenSingleHint(board, cand)
+        || _findLockedCandidatesHint(board, cand)
+        || _findNakedSubsetHint(board, cand, _SUDOKU_UNITS)
+        || _findHiddenSubsetHint(board, cand, _SUDOKU_UNITS)
+        || _findFishHint(board, cand)
+        || _findWingsAndChainsHint(board, emptyCells, cand);
+    if (hint) return hint;
+
+    // 2C. Fallback: Direct reveal on minimum-candidate empty cell
+    let bestCell = emptyCells[0];
+    for (const cell of emptyCells) {
+        if (cand[cell.r][cell.c].size < cand[bestCell.r][bestCell.c].size) {
+            bestCell = cell;
+        }
+    }
+    const solDigit = state.solutionGrid[bestCell.r][bestCell.c];
+    return _finalizeClassicHint({
+        type: 'fill_digit',
+        title: 'Direct Hint (Fallback)',
+        message: `No basic/intermediate logic pattern matched. Direct hint: cell (${bestCell.r + 1}, ${bestCell.c + 1}) is ${solDigit}. Click Apply Hint to fill it.`,
+        targetCell: bestCell,
+        digit: solDigit,
+        causeCells: [bestCell],
+        unitCells: [],
+        noteStatusMap: cand[bestCell.r][bestCell.c].has(solDigit)
+            ? { [`${bestCell.r},${bestCell.c}:${solDigit}`]: 'target' }
+            : {},
+    });
+}
+
+// ======================== KILLER SUDOKU HINT ENGINE ========================
+function _solveVirtualCageTuples(cells, targetSum, cand, forbiddenDigitsSet, allDistinct = true, cellCageMap = null) {
+    const m = cells.length;
+    const supportedPerCell = Array.from({ length: m }, () => new Set());
+    if (m === 0) {
+        return { aborted: false, tupleCount: targetSum === 0 ? 1 : 0, supportedPerCell, mandatoryDigits: new Set() };
+    }
+
+    // Order cells by ascending candidate count (MRV) for speed
+    const order = Array.from({ length: m }, (_, i) => i).sort((a, b) => cand[cells[a].r][cells[a].c].size - cand[cells[b].r][cells[b].c].size);
+    const orderedCells = order.map(idx => cells[idx]);
+    const availOpts = orderedCells.map(({ r, c }) =>
+        Array.from(cand[r][c]).filter(d => !forbiddenDigitsSet.has(d)).sort((a, b) => a - b)
+    );
+    for (let i = 0; i < m; i++) {
+        if (availOpts[i].length === 0) {
+            return { aborted: false, tupleCount: 0, supportedPerCell, mandatoryDigits: new Set() };
+        }
+    }
+
+    const suffixMin = new Array(m + 1).fill(0);
+    const suffixMax = new Array(m + 1).fill(0);
+    for (let i = m - 1; i >= 0; i--) {
+        suffixMin[i] = suffixMin[i + 1] + availOpts[i][0];
+        suffixMax[i] = suffixMax[i + 1] + availOpts[i][availOpts[i].length - 1];
+    }
+
+    const mustDiffer = Array.from({ length: m }, () => []);
+    for (let i = 0; i < m; i++) {
+        const ci = orderedCells[i];
+        const cageI = cellCageMap ? cellCageMap.get(`${ci.r},${ci.c}`) : null;
+        for (let j = 0; j < i; j++) {
+            const cj = orderedCells[j];
+            const cageJ = cellCageMap ? cellCageMap.get(`${cj.r},${cj.c}`) : null;
+            if (allDistinct || _cellsSeeEachOther(ci.r, ci.c, cj.r, cj.c) || (cageI && cageJ && cageI === cageJ)) {
+                mustDiffer[i].push(j);
+            }
+        }
+    }
+
+    const assigned = new Array(m).fill(0);
+    const orderedSupported = Array.from({ length: m }, () => new Set());
+    let mandatoryIntersection = null;
+    let tupleCount = 0;
+    let nodeCount = 0;
+    const NODE_LIMIT = 30000;
+    let aborted = false;
+
+    function dfs(depth, runningSum) {
+        if (aborted) return;
+        if (++nodeCount > NODE_LIMIT) {
+            aborted = true;
+            return;
+        }
+        if (depth === m) {
+            if (runningSum === targetSum) {
+                tupleCount++;
+                for (let i = 0; i < m; i++) orderedSupported[i].add(assigned[i]);
+                if (mandatoryIntersection === null) {
+                    mandatoryIntersection = new Set(assigned);
+                } else {
+                    for (const d of Array.from(mandatoryIntersection)) {
+                        if (!assigned.includes(d)) mandatoryIntersection.delete(d);
+                    }
+                }
+            }
+            return;
+        }
+        const remNeeded = targetSum - runningSum;
+        if (remNeeded < suffixMin[depth] || remNeeded > suffixMax[depth]) return;
+
+        const opts = availOpts[depth];
+        const conflicts = mustDiffer[depth];
+        for (let k = 0; k < opts.length; k++) {
+            const val = opts[k];
+            let ok = true;
+            for (let p = 0; p < conflicts.length; p++) {
+                if (assigned[conflicts[p]] === val) {
+                    ok = false;
+                    break;
+                }
+            }
+            if (!ok) continue;
+            assigned[depth] = val;
+            dfs(depth + 1, runningSum + val);
+            if (aborted) return;
+        }
+    }
+
+    dfs(0, 0);
+    if (aborted) {
+        return { aborted: true, tupleCount: 0, supportedPerCell, mandatoryDigits: new Set() };
+    }
+    for (let i = 0; i < m; i++) {
+        supportedPerCell[order[i]] = orderedSupported[i];
+    }
+    return {
+        aborted: false,
+        tupleCount,
+        supportedPerCell,
+        mandatoryDigits: mandatoryIntersection || new Set(),
+    };
+}
+
+function _findRule45Deductions(board, cand, cellCageMap) {
+    const realCageSignatures = new Set(
+        state.cages
+            .filter(c => c.cells && c.cells.length > 0 && c.sum > 0)
+            .map(c => c.cells.map(([r, c]) => `${r},${c}`).sort().join('|'))
+    );
+
+    const singleHints = [];
+    const virtualCages = [];
+    const seenVirtualSigs = new Set();
+
+    for (const region of _RULE45_REGIONS) {
+        const regionSum = 45 * region.k;
+
+        // 1) Innie analysis: cages wholly contained inside region
+        const insideCages = [];
+        const coveredByInside = new Set();
+        let insideCageSum = 0;
+        for (const cage of state.cages) {
+            if (!cage.cells || cage.cells.length === 0 || cage.sum === null || cage.sum <= 0) continue;
+            if (cage.cells.every(([r, c]) => region.cellKeySet.has(`${r},${c}`))) {
+                insideCages.push(cage);
+                insideCageSum += cage.sum;
+                for (const [r, c] of cage.cells) coveredByInside.add(`${r},${c}`);
+            }
+        }
+        if (insideCages.length > 0 && coveredByInside.size < region.cells.length) {
+            const unfilledInnie = [];
+            const filledInnie = [];
+            let filledInnieSum = 0;
+            for (const [r, c] of region.cells) {
+                if (coveredByInside.has(`${r},${c}`)) continue;
+                if (board[r][c] > 0) {
+                    filledInnie.push({ r, c, val: board[r][c] });
+                    filledInnieSum += board[r][c];
+                } else {
+                    unfilledInnie.push({ r, c });
+                }
+            }
+            if (unfilledInnie.length === 1) {
+                const target = unfilledInnie[0];
+                const digit = regionSum - insideCageSum - filledInnieSum;
+                if (digit >= 1 && digit <= 9 && cand[target.r][target.c].has(digit)) {
+                    const sumTerms = insideCages.map(c => c.sum).concat(filledInnie.map(p => p.val));
+                    singleHints.push({
+                        pureCount: filledInnie.length === 0 ? 0 : 1,
+                        k: region.k,
+                        hint: _finalizeClassicHint({
+                            type: 'fill_digit',
+                            isRule45: true,
+                            title: 'Rule of 45 (Single Innie)',
+                            formula: `${regionSum} - (${sumTerms.join(' + ')}) = ${digit}`,
+                            message: `In ${region.name} (total ${regionSum}), the enclosed cages${filledInnie.length > 0 ? ' and filled cells' : ''} sum to ${insideCageSum + filledInnieSum}, leaving (${target.r + 1}, ${target.c + 1}) = ${digit}. Click Apply Hint to fill it.`,
+                            targetCell: target,
+                            digit,
+                            causeCells: [target],
+                            unitCells: region.cells.map(([ur, uc]) => ({ r: ur, c: uc })),
+                            highlightCageIds: insideCages.map(c => c.id),
+                            noteStatusMap: { [`${target.r},${target.c}:${digit}`]: 'target' },
+                        }),
+                    });
+                }
+            } else if (unfilledInnie.length >= 2 && unfilledInnie.length <= 3) {
+                const vSum = regionSum - insideCageSum - filledInnieSum;
+                const sig = unfilledInnie.map(p => `${p.r},${p.c}`).sort().join('|');
+                if (vSum >= 3 && !realCageSignatures.has(sig) && !seenVirtualSigs.has(sig)) {
+                    seenVirtualSigs.add(sig);
+                    const sumTerms = insideCages.map(c => c.sum).concat(filledInnie.map(p => p.val));
+                    virtualCages.push({
+                        kind: 'Innie',
+                        region,
+                        regionSum,
+                        cells: unfilledInnie,
+                        sum: vSum,
+                        cageIds: insideCages.map(c => c.id),
+                        formula: `${regionSum} - (${sumTerms.join(' + ')}) = ${vSum}`,
+                    });
+                }
+            }
+        }
+
+        // 2) Outie analysis: cages intersecting region
+        const overlappingCages = [];
+        const coveredByOverlap = new Set();
+        let overlapCageSum = 0;
+        for (const cage of state.cages) {
+            if (!cage.cells || cage.cells.length === 0 || cage.sum === null || cage.sum <= 0) continue;
+            if (cage.cells.some(([r, c]) => region.cellKeySet.has(`${r},${c}`))) {
+                overlappingCages.push(cage);
+                overlapCageSum += cage.sum;
+                for (const [r, c] of cage.cells) coveredByOverlap.add(`${r},${c}`);
+            }
+        }
+        if (overlappingCages.length > 0) {
+            let hasEmptyUncovered = false;
+            let uncoveredFilledSum = 0;
+            for (const [r, c] of region.cells) {
+                if (!coveredByOverlap.has(`${r},${c}`)) {
+                    if (board[r][c] === 0) {
+                        hasEmptyUncovered = true;
+                        break;
+                    }
+                    uncoveredFilledSum += board[r][c];
+                }
+            }
+            if (!hasEmptyUncovered) {
+                const unfilledOutie = [];
+                const filledOutie = [];
+                let filledOutieSum = 0;
+                for (const cage of overlappingCages) {
+                    for (const [r, c] of cage.cells) {
+                        if (region.cellKeySet.has(`${r},${c}`)) continue;
+                        if (board[r][c] > 0) {
+                            filledOutie.push({ r, c, val: board[r][c] });
+                            filledOutieSum += board[r][c];
+                        } else {
+                            unfilledOutie.push({ r, c });
+                        }
+                    }
+                }
+                if (unfilledOutie.length === 1) {
+                    const target = unfilledOutie[0];
+                    const effectiveRegionSum = regionSum - uncoveredFilledSum;
+                    const digit = overlapCageSum - effectiveRegionSum - filledOutieSum;
+                    if (digit >= 1 && digit <= 9 && cand[target.r][target.c].has(digit)) {
+                        const cageTerms = overlappingCages.map(c => c.sum).join(' + ');
+                        const extraSub = effectiveRegionSum + filledOutieSum;
+                        singleHints.push({
+                            pureCount: (filledOutie.length === 0 && uncoveredFilledSum === 0) ? 0 : 1,
+                            k: region.k,
+                            hint: _finalizeClassicHint({
+                                type: 'fill_digit',
+                                isRule45: true,
+                                title: 'Rule of 45 (Single Outie)',
+                                formula: `(${cageTerms}) - ${extraSub} = ${digit}`,
+                                message: `Cages covering ${region.name} sum to ${overlapCageSum}; subtracting ${extraSub} leaves outie (${target.r + 1}, ${target.c + 1}) = ${digit}. Click Apply Hint to fill it.`,
+                                targetCell: target,
+                                digit,
+                                causeCells: [target],
+                                unitCells: region.cells.map(([ur, uc]) => ({ r: ur, c: uc })),
+                                highlightCageIds: overlappingCages.map(c => c.id),
+                                noteStatusMap: { [`${target.r},${target.c}:${digit}`]: 'target' },
+                            }),
+                        });
+                    }
+                } else if (unfilledOutie.length >= 2 && unfilledOutie.length <= 3) {
+                    const effectiveRegionSum = regionSum - uncoveredFilledSum;
+                    const vSum = overlapCageSum - effectiveRegionSum - filledOutieSum;
+                    const sig = unfilledOutie.map(p => `${p.r},${p.c}`).sort().join('|');
+                    if (vSum >= 3 && !realCageSignatures.has(sig) && !seenVirtualSigs.has(sig)) {
+                        seenVirtualSigs.add(sig);
+                        const cageTerms = overlappingCages.map(c => c.sum).join(' + ');
+                        const extraSub = effectiveRegionSum + filledOutieSum;
+                        virtualCages.push({
+                            kind: 'Outie',
+                            region,
+                            regionSum,
+                            cells: unfilledOutie,
+                            sum: vSum,
+                            cageIds: overlappingCages.map(c => c.id),
+                            formula: `(${cageTerms}) - ${extraSub} = ${vSum}`,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    singleHints.sort((a, b) => (a.pureCount - b.pureCount) || (a.k - b.k));
+    return {
+        singleHint: singleHints.length > 0 ? singleHints[0].hint : null,
+        virtualCages,
+    };
+}
+
+function computeKillerSudokuHint() {
+    if (state.gameMode !== 'killer' || !state.isPlayMode || !state.solutionGrid) return null;
+
+    const cellCageMap = new Map();
+    for (const cage of state.cages) {
+        if (!cage.cells) continue;
+        for (const [r, c] of cage.cells) {
+            cellCageMap.set(`${r},${c}`, cage);
+        }
+    }
+
+    // Build current board state
+    const board = Array.from({ length: 9 }, (_, r) =>
+        Array.from({ length: 9 }, (__, c) => state.givenGrid[r][c] || state.playerGrid[r][c])
+    );
+
+    // Step 0a: Duplicate digits inside any cage
+    for (const cage of state.cages) {
+        if (!cage.cells || cage.cells.length === 0) continue;
+        const digitLocs = new Map();
+        for (const [r, c] of cage.cells) {
+            const v = board[r][c];
+            if (v > 0) {
+                if (!digitLocs.has(v)) digitLocs.set(v, []);
+                digitLocs.get(v).push({ r, c });
+            }
+        }
+        for (const [dupDigit, locs] of digitLocs.entries()) {
+            if (locs.length < 2) continue;
+            let wrongCells = locs
+                .filter(({ r, c }) => state.playerGrid[r][c] > 0 && state.playerGrid[r][c] !== state.solutionGrid[r][c])
+                .map(({ r, c }) => ({ r, c, entered: dupDigit }));
+            if (wrongCells.length === 0) {
+                wrongCells = locs
+                    .filter(({ r, c }) => state.playerGrid[r][c] > 0)
+                    .map(({ r, c }) => ({ r, c, entered: dupDigit }));
+            }
+            if (wrongCells.length === 0) continue;
+            const first = wrongCells[0];
+            return _finalizeClassicHint({
+                type: 'fix_wrong',
+                title: 'Step 0 · Duplicate Digit in Cage',
+                formula: `Cage ${cage.sum || '?'}: duplicate digit ${dupDigit}`,
+                message: `Cage ${cage.sum || '?'} contains duplicate digit ${dupDigit} at ${_formatCellList(locs)}. Digits cannot repeat within a cage. Click Apply Hint to erase the wrong entry.`,
+                targetCell: { r: first.r, c: first.c },
+                wrongCells,
+                errorCells: locs,
+                errorCageIds: [cage.id],
+                causeCells: [],
+                unitCells: [],
+                noteStatusMap: {},
+            });
+        }
+    }
+
+    // Step 0b: Cage sum violations (exceeds T_K, filled sum != T_K, or impossible remaining sum)
+    for (const cage of state.cages) {
+        if (!cage.cells || cage.cells.length === 0 || cage.sum === null || cage.sum <= 0) continue;
+        const filledDigits = [];
+        const playerCellsInCage = [];
+        let filledSum = 0;
+        let emptyCount = 0;
+        for (const [r, c] of cage.cells) {
+            const v = board[r][c];
+            if (v > 0) {
+                filledDigits.push(v);
+                filledSum += v;
+                if (state.playerGrid[r][c] > 0) {
+                    playerCellsInCage.push({ r, c, entered: state.playerGrid[r][c] });
+                }
+            } else {
+                emptyCount++;
+            }
+        }
+        if (playerCellsInCage.length === 0) continue;
+
+        const remSum = cage.sum - filledSum;
+        const impossibleRemaining = emptyCount > 0 && (
+            remSum <= 0 || _computeCageDigitUnion(emptyCount, remSum, new Set(filledDigits)).size === 0
+        );
+        const isSumInvalid = (filledSum > cage.sum)
+            || (emptyCount === 0 && filledSum !== cage.sum)
+            || impossibleRemaining;
+
+        if (isSumInvalid) {
+            let wrongCells = playerCellsInCage.filter(({ r, c, entered }) => entered !== state.solutionGrid[r][c]);
+            if (wrongCells.length === 0) wrongCells = playerCellsInCage;
+            const first = wrongCells[0];
+            const formulaStr = emptyCount === 0
+                ? `Cage ${cage.sum}: filled sum ${filledSum} ≠ ${cage.sum}`
+                : (remSum <= 0
+                    ? `Cage ${cage.sum}: filled sum ${filledSum} leaves ${remSum} for ${emptyCount} cell(s)`
+                    : `Cage ${cage.sum}: remaining ${remSum} impossible in ${emptyCount} cell(s)`);
+            return _finalizeClassicHint({
+                type: 'fix_wrong',
+                title: 'Step 0 · Cage Sum Violation',
+                formula: formulaStr,
+                message: `Cage ${cage.sum} violates its target sum (${formulaStr}). Notes cannot be trusted until fixed. Click Apply Hint to erase wrong digit(s).`,
+                targetCell: { r: first.r, c: first.c },
+                wrongCells,
+                errorCells: cage.cells.map(([r, c]) => ({ r, c })),
+                errorCageIds: [cage.id],
+                causeCells: [],
+                unitCells: [],
+                noteStatusMap: {},
+            });
+        }
+    }
+
+    // Step 0c: General solution / Sudoku conflict check
+    const wrongCells = [];
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            const v = state.playerGrid[r][c];
+            if (v > 0 && v !== state.solutionGrid[r][c]) {
+                wrongCells.push({ r, c, entered: v });
+            }
+        }
+    }
+    if (wrongCells.length > 0) {
+        const first = wrongCells[0];
+        const badCage = cellCageMap.get(`${first.r},${first.c}`);
+        return _finalizeClassicHint({
+            type: 'fix_wrong',
+            title: 'Step 0 · Wrong Digit Detected',
+            formula: `Cell (${first.r + 1}, ${first.c + 1}) = ${first.entered} conflicts with solution`,
+            message: `Cell (${first.r + 1}, ${first.c + 1}) has incorrect digit ${first.entered}. Notes cannot be trusted while errors remain. Click Apply Hint to erase it.`,
+            targetCell: { r: first.r, c: first.c },
+            wrongCells,
+            errorCells: wrongCells,
+            errorCageIds: badCage ? [badCage.id] : [],
+            causeCells: [],
+            unitCells: [],
+            noteStatusMap: {},
+        });
+    }
+
+    const emptyCells = [];
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            if (board[r][c] === 0) emptyCells.push({ r, c });
+        }
+    }
+    if (emptyCells.length === 0) return null;
+
+    // Step 1: Killer Candidates Validation & Normalization
+    const killerBasicCand = computeKillerBasicCandidates(board);
+    const normalizeHint = _validateAndNormalizeNotesStep(emptyCells, killerBasicCand, 'Sudoku or cage sum conflicts');
+    if (normalizeHint) return normalizeHint;
+
+    // Step 2: Killer Human-like Solver using valid player notes U(r,c)
+    const cand = state.notesGrid.map(row => row.map(s => new Set(s)));
+
+    // 2A.1 Last Cell in Cage (m = 1)
+    for (const cage of state.cages) {
+        if (!cage.cells || cage.cells.length === 0 || cage.sum === null || cage.sum <= 0) continue;
+        let filledSum = 0;
+        const filledVals = [];
+        const cageEmpties = [];
+        for (const [r, c] of cage.cells) {
+            const v = board[r][c];
+            if (v > 0) {
+                filledSum += v;
+                filledVals.push(v);
+            } else {
+                cageEmpties.push({ r, c });
+            }
+        }
+        if (cageEmpties.length === 1) {
+            const target = cageEmpties[0];
+            const digit = cage.sum - filledSum;
+            if (digit >= 1 && digit <= 9) {
+                const formula = filledVals.length > 0
+                    ? `${cage.sum} - (${filledVals.join(' + ')}) = ${digit}`
+                    : `${cage.sum} = ${digit}`;
+                return _finalizeClassicHint({
+                    type: 'fill_digit',
+                    title: 'Last Cell in Cage',
+                    formula,
+                    message: `Cage sum is ${cage.sum}${filledVals.length > 0 ? ` and filled cells sum to ${filledSum}` : ''}, so the last cell (${target.r + 1}, ${target.c + 1}) must be ${digit}. Click Apply Hint to place ${digit}.`,
+                    targetCell: target,
+                    digit,
+                    causeCells: [target],
+                    unitCells: cage.cells.map(([ur, uc]) => ({ r: ur, c: uc })),
+                    highlightCageIds: [cage.id],
+                    noteStatusMap: cand[target.r][target.c].has(digit) ? { [`${target.r},${target.c}:${digit}`]: 'target' } : {},
+                });
+            }
+        }
+    }
+
+    // 2A.2 Naked Single & 2A.3 Hidden Single
+    const singleHint = _findNakedSingleHint(emptyCells, cand) || _findHiddenSingleHint(board, cand);
+    if (singleHint) return singleHint;
+
+    // Compute Rule of 45 (both Single Innie/Outie for 2A.4 AND Virtual Cages for 2B.5 / 2B.6)
+    const rule45Data = _findRule45Deductions(board, cand, cellCageMap);
+    if (rule45Data.singleHint) return rule45Data.singleHint;
+
+    // Precompute valid tuple analyses for active multi-cell cages (used in 2B.1, 2B.2, 2B.4 Hidden, 2B.6)
+    const cageAnalyses = new Map();
+    const cageMandatoryMap = new Map();
+    const allUnitsForSubsets = [..._SUDOKU_UNITS];
+    for (const cage of state.cages) {
+        if (!cage.cells || cage.cells.length < 2 || cage.sum === null || cage.sum <= 0) continue;
+        const filledSet = new Set();
+        let filledSum = 0;
+        const cageEmpties = [];
+        for (const [r, c] of cage.cells) {
+            const v = board[r][c];
+            if (v > 0) {
+                filledSet.add(v);
+                filledSum += v;
+            } else {
+                cageEmpties.push({ r, c });
+            }
+        }
+        if (cageEmpties.length < 2) continue;
+        const remSum = cage.sum - filledSum;
+        const analysis = _solveVirtualCageTuples(cageEmpties, remSum, cand, filledSet, true, cellCageMap);
+        cageAnalyses.set(cage.id, { cage, filledSet, filledSum, remSum, emptyCells: cageEmpties, analysis });
+        if (!analysis.aborted) {
+            cageMandatoryMap.set(cage.id, analysis.mandatoryDigits);
+        }
+        if (cageEmpties.length >= 3) {
+            allUnitsForSubsets.push({
+                type: 'cage',
+                cageId: cage.id,
+                name: `Cage ${cage.sum}`,
+                cells: cage.cells,
+                cellKeySet: new Set(cage.cells.map(([ur, uc]) => `${ur},${uc}`)),
+            });
+        }
+    }
+
+    // 2B.1 Cage Combination Filtering (orphan note pruning inside cage)
+    for (const info of cageAnalyses.values()) {
+        const { cage, remSum, emptyCells: cageEmpties, analysis } = info;
+        if (analysis.aborted || analysis.tupleCount === 0) continue;
+        const eliminations = [];
+        const causeCells = [];
+        for (let i = 0; i < cageEmpties.length; i++) {
+            const { r, c } = cageEmpties[i];
+            const kept = [];
+            let removedAny = false;
+            for (const d of cand[r][c]) {
+                if (analysis.supportedPerCell[i].has(d)) {
+                    kept.push(d);
+                } else {
+                    eliminations.push({ r, c, digit: d });
+                    removedAny = true;
+                }
+            }
+            if (!removedAny || kept.length > 0) {
+                causeCells.push({ r, c, digits: kept });
+            }
+        }
+        if (eliminations.length > 0) {
+            const elimDesc = eliminations.slice(0, 6).map(e => `${e.digit} at (${e.r + 1},${e.c + 1})`).join(', ');
+            return _buildEliminationHint(
+                'Cage Combination Filtering',
+                `In Cage ${cage.sum} (${cageEmpties.length} empty cell(s) remaining sum = ${remSum}), no valid combination supports ${elimDesc}${eliminations.length > 6 ? ', ...' : ''}.`,
+                causeCells,
+                eliminations,
+                [],
+                null,
+                {
+                    highlightCageIds: [cage.id],
+                    formula: `Cage ${cage.sum}: ${cageEmpties.length} cells need sum ${remSum}`,
+                }
+            );
+        }
+    }
+
+    // 2B.2 Mandatory Digits in Cage
+    for (const info of cageAnalyses.values()) {
+        const { cage, remSum, emptyCells: cageEmpties, analysis } = info;
+        if (analysis.aborted || analysis.mandatoryDigits.size === 0) continue;
+        const cageKeySet = new Set(cage.cells.map(([ur, uc]) => `${ur},${uc}`));
+        for (const X of Array.from(analysis.mandatoryDigits).sort((a, b) => a - b)) {
+            const xCells = [];
+            for (let i = 0; i < cageEmpties.length; i++) {
+                if (analysis.supportedPerCell[i].has(X)) xCells.push(cageEmpties[i]);
+            }
+            if (xCells.length === 0) continue;
+            for (const unit of _SUDOKU_UNITS) {
+                if (!xCells.every(({ r, c }) => unit.cellKeySet.has(`${r},${c}`))) continue;
+                const eliminations = [];
+                for (const [ur, uc] of unit.cells) {
+                    if (!cageKeySet.has(`${ur},${uc}`) && board[ur][uc] === 0 && cand[ur][uc].has(X)) {
+                        eliminations.push({ r: ur, c: uc, digit: X });
+                    }
+                }
+                if (eliminations.length > 0) {
+                    return _buildEliminationHint(
+                        'Mandatory Digit in Cage',
+                        `Every valid combination for Cage ${cage.sum} must include ${X}, and those cells lie entirely in ${unit.name}, eliminating ${X} from the rest of ${unit.name}.`,
+                        xCells.map(({ r, c }) => ({ r, c, digits: [X] })),
+                        eliminations,
+                        unit.cells.map(([ur, uc]) => ({ r: ur, c: uc })),
+                        [X],
+                        {
+                            highlightCageIds: [cage.id],
+                            formula: `Cage ${cage.sum} (rem ${remSum}) ⇒ ${X} locked in ${unit.name}`,
+                        }
+                    );
+                }
+            }
+        }
+    }
+
+    // 2B.3 Locked Candidates (Pointing / Claiming) & 2B.4 Naked / Hidden Pair & Triple
+    const midSudokuHint = _findLockedCandidatesHint(board, cand)
+        || _findNakedSubsetHint(board, cand, allUnitsForSubsets)
+        || _findHiddenSubsetHint(board, cand, allUnitsForSubsets, cageMandatoryMap);
+    if (midSudokuHint) return midSudokuHint;
+
+    // 2B.5 Virtual Cage — Multi-cell Innie / Outie
+    for (const vc of rule45Data.virtualCages) {
+        const vcAnalysis = _solveVirtualCageTuples(vc.cells, vc.sum, cand, new Set(), false, cellCageMap);
+        if (vcAnalysis.aborted || vcAnalysis.tupleCount === 0) continue;
+
+        // 2B.5a Direct candidate elimination inside the virtual cage
+        const eliminations = [];
+        const causeCells = [];
+        for (let i = 0; i < vc.cells.length; i++) {
+            const { r, c } = vc.cells[i];
+            const kept = [];
+            for (const d of cand[r][c]) {
+                if (vcAnalysis.supportedPerCell[i].has(d)) kept.push(d);
+                else eliminations.push({ r, c, digit: d });
+            }
+            causeCells.push({ r, c, digits: kept });
+        }
+        if (eliminations.length > 0) {
+            return _buildEliminationHint(
+                `Virtual Cage (${vc.kind} Rule of 45)`,
+                `Cells ${_formatCellList(vc.cells)} form a virtual ${vc.kind.toLowerCase()} cage with sum ${vc.sum} from ${vc.region.name}, eliminating impossible candidates.`,
+                causeCells,
+                eliminations,
+                vc.region.cells.map(([ur, uc]) => ({ r: ur, c: uc })),
+                null,
+                {
+                    isRule45: true,
+                    highlightCageIds: vc.cageIds,
+                    formula: vc.formula,
+                }
+            );
+        }
+
+        // 2B.5b Mandatory digits in virtual cage pointing into a shared unit or cage
+        const vcKeySet = new Set(vc.cells.map(p => `${p.r},${p.c}`));
+        for (const X of Array.from(vcAnalysis.mandatoryDigits).sort((a, b) => a - b)) {
+            const xCells = [];
+            for (let i = 0; i < vc.cells.length; i++) {
+                if (vcAnalysis.supportedPerCell[i].has(X)) xCells.push(vc.cells[i]);
+            }
+            if (xCells.length === 0) continue;
+            for (const unit of allUnitsForSubsets) {
+                if (!xCells.every(({ r, c }) => unit.cellKeySet.has(`${r},${c}`))) continue;
+                const mandatoryElims = [];
+                for (const [ur, uc] of unit.cells) {
+                    if (!vcKeySet.has(`${ur},${uc}`) && board[ur][uc] === 0 && cand[ur][uc].has(X)) {
+                        mandatoryElims.push({ r: ur, c: uc, digit: X });
+                    }
+                }
+                if (mandatoryElims.length > 0) {
+                    return _buildEliminationHint(
+                        `Virtual Cage Mandatory Digit`,
+                        `Virtual cage ${_formatCellList(vc.cells)} (sum ${vc.sum}) requires digit ${X} inside ${unit.name}, eliminating ${X} from other cells in ${unit.name}.`,
+                        xCells.map(({ r, c }) => ({ r, c, digits: [X] })),
+                        mandatoryElims,
+                        vc.region.cells.map(([ur, uc]) => ({ r: ur, c: uc })),
+                        [X],
+                        {
+                            isRule45: true,
+                            highlightCageIds: vc.cageIds,
+                            formula: `${vc.formula} ⇒ ${X} locked in ${unit.name}`,
+                        }
+                    );
+                }
+            }
+        }
+    }
+
+    // 2B.6 Cage Splitting (subtract known Naked Pair/Triple or Virtual Cage subset inside a cage)
+    for (const info of cageAnalyses.values()) {
+        const { cage, filledSet, remSum, emptyCells: cageEmpties } = info;
+        if (cageEmpties.length < 3) continue;
+        const cageEmptyKeySet = new Set(cageEmpties.map(p => `${p.r},${p.c}`));
+
+        const subCandidates = [];
+        // Source A: Naked Pair/Triple subsets inside this cage
+        for (const k of [2, 3]) {
+            if (k >= cageEmpties.length) break;
+            const eligible = cageEmpties.filter(({ r, c }) => cand[r][c].size >= 2 && cand[r][c].size <= k);
+            for (const combo of _getCombinations(eligible, k)) {
+                const unionDigits = new Set();
+                for (const { r, c } of combo) {
+                    for (const d of cand[r][c]) unionDigits.add(d);
+                }
+                if (unionDigits.size === k) {
+                    let subSum = 0;
+                    for (const d of unionDigits) subSum += d;
+                    const labelList = Array.from(unionDigits).sort((a, b) => a - b).join(',');
+                    subCandidates.push({
+                        subCells: combo,
+                        subSum,
+                        extraForbidden: unionDigits,
+                        sourceDesc: `subset {${labelList}} at ${_formatCellList(combo)} (sum ${subSum})`,
+                    });
+                }
+            }
+        }
+        // Source B: 2- or 3-cell Virtual Cages strictly contained in cageEmpties
+        for (const vc of rule45Data.virtualCages) {
+            if (vc.cells.length < cageEmpties.length && vc.cells.every(p => cageEmptyKeySet.has(`${p.r},${p.c}`))) {
+                subCandidates.push({
+                    subCells: vc.cells,
+                    subSum: vc.sum,
+                    extraForbidden: new Set(),
+                    sourceDesc: `virtual cage ${_formatCellList(vc.cells)} (sum ${vc.sum})`,
+                });
+            }
+        }
+
+        for (const sub of subCandidates) {
+            const subKeySet = new Set(sub.subCells.map(p => `${p.r},${p.c}`));
+            const remCells = cageEmpties.filter(p => !subKeySet.has(`${p.r},${p.c}`));
+            if (remCells.length === 0 || remCells.length > 4) continue;
+            const remTarget = remSum - sub.subSum;
+            if (remTarget <= 0) continue;
+
+            if (remCells.length === 1) {
+                const tCell = remCells[0];
+                if (remTarget >= 1 && remTarget <= 9 && cand[tCell.r][tCell.c].has(remTarget) && cand[tCell.r][tCell.c].size > 1) {
+                    return _finalizeClassicHint({
+                        type: 'fill_digit',
+                        title: 'Cage Splitting',
+                        formula: `Cage ${cage.sum}: ${remSum} - ${sub.subSum} = ${remTarget}`,
+                        message: `Inside Cage ${cage.sum}, ${sub.sourceDesc} leaves (${tCell.r + 1}, ${tCell.c + 1}) = ${remSum} - ${sub.subSum} = ${remTarget}. Click Apply Hint to place ${remTarget}.`,
+                        targetCell: tCell,
+                        digit: remTarget,
+                        causeCells: sub.subCells,
+                        unitCells: cage.cells.map(([ur, uc]) => ({ r: ur, c: uc })),
+                        highlightCageIds: [cage.id],
+                        noteStatusMap: { [`${tCell.r},${tCell.c}:${remTarget}`]: 'target' },
+                    });
+                }
+            } else {
+                const combinedForbidden = new Set([...filledSet, ...sub.extraForbidden]);
+                const splitAnalysis = _solveVirtualCageTuples(remCells, remTarget, cand, combinedForbidden, true, cellCageMap);
+                if (splitAnalysis.aborted || splitAnalysis.tupleCount === 0) continue;
+                const eliminations = [];
+                for (let i = 0; i < remCells.length; i++) {
+                    const { r, c } = remCells[i];
+                    for (const d of cand[r][c]) {
+                        if (!splitAnalysis.supportedPerCell[i].has(d)) {
+                            eliminations.push({ r, c, digit: d });
+                        }
+                    }
+                }
+                if (eliminations.length > 0) {
+                    const causeWithDigits = sub.subCells.map(({ r, c }) => ({ r, c, digits: Array.from(cand[r][c]) }));
+                    return _buildEliminationHint(
+                        'Cage Splitting',
+                        `In Cage ${cage.sum}, ${sub.sourceDesc} leaves remaining cells ${_formatCellList(remCells)} with sum ${remTarget}, eliminating impossible candidates.`,
+                        causeWithDigits,
+                        eliminations,
+                        [],
+                        null,
+                        {
+                            highlightCageIds: [cage.id],
+                            formula: `Cage ${cage.sum}: ${remSum} - ${sub.subSum} = ${remTarget}`,
+                        }
+                    );
+                }
+            }
+        }
+    }
+
+    // 2B.7 Advanced Sudoku (X-Wing, Swordfish, XY-Wing, Skyscraper)
+    const advHint = _findFishHint(board, cand) || _findWingsAndChainsHint(board, emptyCells, cand);
+    if (advHint) return advHint;
+
+    // 2C. Fallback: prefer empty cell in smallest incomplete cage, then fewest candidates
+    let bestCell = emptyCells[0];
+    let bestCageLen = Infinity;
+    for (const cell of emptyCells) {
+        const cObj = cellCageMap.get(`${cell.r},${cell.c}`);
+        const cEmpty = cObj ? cObj.cells.filter(([cr, cc]) => board[cr][cc] === 0).length : 9;
+        const candCount = cand[cell.r][cell.c].size;
+        const curCand = cand[bestCell.r][bestCell.c].size;
+        if (cEmpty < bestCageLen || (cEmpty === bestCageLen && candCount < curCand)) {
+            bestCell = cell;
+            bestCageLen = cEmpty;
+        }
+    }
+    const bestCage = cellCageMap.get(`${bestCell.r},${bestCell.c}`);
+    const solDigit = state.solutionGrid[bestCell.r][bestCell.c];
+    return _finalizeClassicHint({
+        type: 'fill_digit',
+        title: 'Direct Hint (Fallback)',
+        formula: bestCage ? `Cage ${bestCage.sum} · Cell (${bestCell.r + 1}, ${bestCell.c + 1}) = ${solDigit}` : `Cell (${bestCell.r + 1}, ${bestCell.c + 1}) = ${solDigit}`,
+        message: `No sum or Sudoku pattern matched. Direct hint: cell (${bestCell.r + 1}, ${bestCell.c + 1}) is ${solDigit}. Click Apply Hint to place it.`,
+        targetCell: bestCell,
+        digit: solDigit,
+        causeCells: [bestCell],
+        unitCells: [],
+        highlightCageIds: bestCage ? [bestCage.id] : [],
+        noteStatusMap: cand[bestCell.r][bestCell.c].has(solDigit)
+            ? { [`${bestCell.r},${bestCell.c}:${solDigit}`]: 'target' }
+            : {},
+    });
+}
+
+function applyClassicSudokuHint(hint) {
+    if (!hint) return;
+    pushPlayUndo();
+    let bannerMsg = '';
+    let bannerType = 'info';
+
+    if (hint.type === 'fix_wrong') {
+        for (const { r, c } of hint.wrongCells) {
+            state.playerGrid[r][c] = 0;
+        }
+        state.wrongCell = findWrongCell();
+        if (hint.targetCell) {
+            state.selectedCell = { r: hint.targetCell.r, c: hint.targetCell.c };
+        }
+        bannerMsg = hint.wrongCells.length > 1
+            ? `Removed ${hint.wrongCells.length} wrong digit(s) from the board.`
+            : `Removed wrong digit at Row ${hint.targetCell.r + 1}, Column ${hint.targetCell.c + 1}.`;
+    } else if (hint.type === 'normalize_notes') {
+        for (let r = 0; r < 9; r++) {
+            for (let c = 0; c < 9; c++) {
+                if (state.givenGrid[r][c] === 0 && state.playerGrid[r][c] === 0) {
+                    state.notesGrid[r][c] = new Set(hint.normalizedNotes[r][c]);
+                }
+            }
+        }
+        bannerMsg = 'Filled valid candidate notes C(r,c) for all empty cells.';
+    } else if (hint.type === 'fill_digit') {
+        const { r, c } = hint.targetCell;
+        state.playerGrid[r][c] = hint.digit;
+        state.notesGrid[r][c].clear();
+        _clearPeerNotes(r, c, hint.digit);
+        state.wrongCell = findWrongCell();
+        state.selectedCell = { r, c };
+        if (isBoardSolvedByPlayer()) {
+            solveMetaBadgeEl.textContent = 'Solved by Player';
+            bannerType = 'success';
+            bannerMsg = 'Congratulations! You solved the entire puzzle!';
+        } else {
+            bannerMsg = `${hint.title}: placed ${hint.digit} at Row ${r + 1}, Column ${c + 1}.`;
+        }
+    } else if (hint.type === 'eliminate_notes') {
+        for (const { r, c, digit } of hint.eliminations) {
+            state.notesGrid[r][c].delete(digit);
+        }
+        bannerMsg = `${hint.title}: eliminated ${hint.eliminations.length} candidate note(s).`;
+    }
+
+    clearActiveHint();
+    saveDraftToStorage();
+    renderAll();
+    if (bannerMsg) {
+        showBanner(bannerType, bannerMsg);
+    }
+}
+
+function handleClassicHintClick() {
+    if (state.isLoading || (state.gameMode !== 'classic' && state.gameMode !== 'killer') || !state.isPlayMode || state.isSolvedView) return;
+    if (state.activeHint) {
+        applyClassicSudokuHint(state.activeHint);
+        return;
+    }
+    const hint = state.gameMode === 'killer' ? computeKillerSudokuHint() : computeClassicSudokuHint();
+    if (!hint) {
+        showBanner('info', 'Puzzle is already solved!');
+        return;
+    }
+    state.activeHint = hint;
+    if (hint.targetCell) {
+        state.selectedCell = { r: hint.targetCell.r, c: hint.targetCell.c };
+    }
+    renderAll();
+}
+
+function toggleSudokuSolutionVisibility() {
+    if (!state.isSolvedView) return;
+    state.hideSolvedCells = !state.hideSolvedCells;
+    saveDraftToStorage();
+    renderAll();
+}
+
+function downloadSudokuPNG() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 900;
+    canvas.height = 900;
+    const ctx = canvas.getContext('2d');
+    const S = 100;
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 900, 900);
+
+    // Thin & bold grid lines
+    for (let i = 0; i <= 9; i++) {
+        ctx.beginPath();
+        ctx.lineWidth = (i % 3 === 0) ? 4 : 1.5;
+        ctx.strokeStyle = (i % 3 === 0) ? '#1e293b' : '#cbd5e1';
+        ctx.moveTo(i * S, 0);
+        ctx.lineTo(i * S, 900);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0, i * S);
+        ctx.lineTo(900, i * S);
+        ctx.stroke();
+    }
+
+    // Killer Sudoku dashed cages & corner sums
+    if (state.gameMode === 'killer') {
+        const d = 7.5;
+        ctx.save();
+        for (const cage of state.cages) {
+            const cellSet = new Set(cage.cells.map(([r, c]) => `${r},${c}`));
+            const has = (r, c) => cellSet.has(`${r},${c}`);
+            ctx.beginPath();
+            ctx.setLineDash([8, 5]);
+            ctx.lineWidth = 2.4;
+            ctx.strokeStyle = '#475569';
+            for (const [r, c] of cage.cells) {
+                const x0 = c * S, x1 = (c + 1) * S, y0 = r * S, y1 = (r + 1) * S;
+                if (!has(r - 1, c)) { ctx.moveTo(has(r, c - 1) ? (has(r - 1, c - 1) ? x0 - d : x0) : x0 + d, y0 + d); ctx.lineTo(has(r, c + 1) ? (has(r - 1, c + 1) ? x1 + d : x1) : x1 - d, y0 + d); }
+                if (!has(r + 1, c)) { ctx.moveTo(has(r, c - 1) ? (has(r + 1, c - 1) ? x0 - d : x0) : x0 + d, y1 - d); ctx.lineTo(has(r, c + 1) ? (has(r + 1, c + 1) ? x1 + d : x1) : x1 - d, y1 - d); }
+                if (!has(r, c - 1)) { ctx.moveTo(x0 + d, has(r - 1, c) ? (has(r - 1, c - 1) ? y0 - d : y0) : y0 + d); ctx.lineTo(x0 + d, has(r + 1, c) ? (has(r + 1, c - 1) ? y1 + d : y1) : y1 - d); }
+                if (!has(r, c + 1)) { ctx.moveTo(x1 - d, has(r - 1, c) ? (has(r - 1, c + 1) ? y0 - d : y0) : y0 + d); ctx.lineTo(x1 - d, has(r + 1, c) ? (has(r + 1, c + 1) ? y1 + d : y1) : y1 - d); }
+            }
+            ctx.stroke();
+            const head = getCageHead(cage.cells);
+            if (head && cage.sum > 0) {
+                const [hr, hc] = head;
+                const label = String(cage.sum);
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(hc * S + 3, hr * S + 3, label.length >= 2 ? 32 : 20, 22);
+                ctx.setLineDash([]);
+                ctx.fillStyle = '#1e293b';
+                ctx.font = 'bold 20px Inter, sans-serif';
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'top';
+                ctx.fillText(label, hc * S + 6, hr * S + 5);
+            }
+        }
+        ctx.restore();
+    }
+
+    // Digits
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            const g = state.givenGrid[r][c];
+            const p = state.isPlayMode ? state.playerGrid[r][c] : 0;
+            const s = (state.solutionGrid && state.isSolvedView && !state.hideSolvedCells) ? state.solutionGrid[r][c] : 0;
+            const val = g > 0 ? g : (p > 0 ? p : s);
+            if (!val) continue;
+            const isWrong = state.isPlayMode && p > 0 && state.solutionGrid && p !== state.solutionGrid[r][c];
+            ctx.fillStyle = isWrong ? '#e11d48' : (g > 0 ? '#0f172a' : '#4f46e5');
+            ctx.font = (g > 0 || isWrong) ? 'bold 46px Inter, sans-serif' : '600 44px Inter, sans-serif';
+            ctx.fillText(String(val), c * S + 50, r * S + 54);
+        }
+    }
+
+    const a = document.createElement('a');
+    a.download = `${state.gameMode}-sudoku.png`;
+    a.href = canvas.toDataURL('image/png');
+    a.click();
+}
+
+async function copySudokuText() {
+    const lines = [];
+    for (let r = 0; r < 9; r++) {
+        const row = [];
+        for (let c = 0; c < 9; c++) {
+            const g = state.givenGrid[r][c];
+            const p = state.isPlayMode ? state.playerGrid[r][c] : 0;
+            const s = (state.solutionGrid && state.isSolvedView && !state.hideSolvedCells) ? state.solutionGrid[r][c] : 0;
+            const val = g > 0 ? g : (p > 0 ? p : s);
+            row.push(String(val > 0 ? val : '.'));
+        }
+        lines.push(row.join(' '));
+    }
+    const text = lines.join('\n');
+    try {
+        await navigator.clipboard.writeText(text);
+        showBanner('success', 'Copied 9\u00d79 grid to clipboard!');
+    } catch (e) {
+        showBanner('warning', 'Clipboard copy was blocked by the browser.');
+    }
+}
+
+// ======================== NONOGRAM LOGIC & UI ========================
+function parseNonogramLineText(rawText) {
+    const tokens = String(rawText || '').trim().split(/[\s,]+/).filter(Boolean);
+    if (tokens.length === 0) {
+        return { validFormat: true, clues: [] };
+    }
+    for (const tok of tokens) {
+        if (!/^\d+$/.test(tok)) {
+            return { validFormat: false, clues: [] };
+        }
+    }
+    const clues = tokens.map(Number).filter(n => n > 0);
+    return { validFormat: true, clues };
+}
+
+function getNonogramViewportMode() {
+    if (window.innerHeight <= 540 && window.innerWidth > window.innerHeight) {
+        return 'mobile-landscape';
+    }
+    if (window.innerWidth < 640) {
+        return 'mobile-portrait';
+    }
+    return 'desktop';
+}
+
+function getNonogramCellSizePx(rows, cols) {
+    const maxDim = Math.max(rows, cols);
+    const vpMode = getNonogramViewportMode();
+    if (vpMode === 'mobile-portrait') {
+        if (maxDim <= 5) return { cell: 38, rowHdr: 92, colHdr: 90, fontCls: 'text-sm' };
+        if (maxDim <= 10) return { cell: 24, rowHdr: 92, colHdr: 90, fontCls: 'text-[11px]' };
+        if (maxDim <= 15) return { cell: 21, rowHdr: 110, colHdr: 98, fontCls: 'text-[10px]' };
+        if (maxDim <= 25) return { cell: 18, rowHdr: 124, colHdr: 106, fontCls: 'text-[9px]' };
+        return { cell: 16, rowHdr: 132, colHdr: 112, fontCls: 'text-[9px]' };
+    }
+    if (vpMode === 'mobile-landscape') {
+        if (maxDim <= 5) return { cell: 34, rowHdr: 86, colHdr: 82, fontCls: 'text-xs' };
+        if (maxDim <= 10) return { cell: 22, rowHdr: 92, colHdr: 84, fontCls: 'text-[10px]' };
+        if (maxDim <= 15) return { cell: 20, rowHdr: 106, colHdr: 92, fontCls: 'text-[10px]' };
+        if (maxDim <= 25) return { cell: 17, rowHdr: 118, colHdr: 100, fontCls: 'text-[9px]' };
+        return { cell: 15, rowHdr: 126, colHdr: 106, fontCls: 'text-[9px]' };
+    }
+    if (maxDim <= 5) return { cell: 46, rowHdr: 120, colHdr: 112, fontCls: 'text-sm' };
+    if (maxDim <= 10) return { cell: 34, rowHdr: 132, colHdr: 118, fontCls: 'text-xs' };
+    if (maxDim <= 15) return { cell: 26, rowHdr: 146, colHdr: 126, fontCls: 'text-[11px]' };
+    if (maxDim <= 25) return { cell: 20, rowHdr: 158, colHdr: 132, fontCls: 'text-[10px]' };
+    return { cell: 17, rowHdr: 164, colHdr: 136, fontCls: 'text-[9px]' };
+}
+
+function autoSizeColTextarea(ta, maxH) {
+    if (!ta) return;
+    ta.style.height = 'auto';
+    const h = Math.max(18, Math.min(maxH, ta.scrollHeight));
+    ta.style.height = h + 'px';
+}
+
+function applyNonogramClueStyle(el, isInvalid, isUncertain, isDimmed = false, hintTone = null, isCrosshair = false) {
+    const isTokenBox = Boolean(el && el.dataset && el.dataset.clueBox);
+    el.classList.remove(
+        'border-slate-300', 'bg-white', 'text-slate-800', 'text-slate-400', 'line-through', 'bg-slate-100/70', 'bg-indigo-50/70',
+        'border-rose-500', 'bg-rose-50', 'bg-rose-100', 'text-rose-900', 'ring-1', 'ring-2', 'ring-rose-300', 'ring-rose-500',
+        'border-amber-400', 'bg-amber-50', 'bg-amber-100', 'text-amber-900', 'ring-amber-300', 'ring-amber-500',
+        'border-violet-400', 'bg-violet-50', 'bg-violet-100', 'text-violet-900', 'ring-violet-500'
+    );
+    if (isInvalid || hintTone === 'rose') {
+        el.classList.add('border-rose-500', hintTone ? 'bg-rose-100' : 'bg-rose-50', 'text-rose-900', hintTone ? 'ring-2' : 'ring-1', hintTone ? 'ring-rose-500' : 'ring-rose-300');
+    } else if (hintTone === 'amber') {
+        el.classList.add('border-amber-400', 'bg-amber-100', 'text-amber-900', 'ring-2', 'ring-amber-500');
+    } else if (hintTone === 'violet') {
+        el.classList.add('border-violet-400', 'bg-violet-100', 'text-violet-900', 'ring-2', 'ring-violet-500');
+    } else if (isUncertain) {
+        el.classList.add('border-amber-400', 'bg-amber-50', 'text-amber-900', 'ring-1', 'ring-amber-300');
+    } else if (isDimmed) {
+        el.classList.add('border-slate-300', 'bg-slate-100/70', 'text-slate-400');
+        if (!isTokenBox) el.classList.add('line-through');
+    } else if (isCrosshair) {
+        el.classList.add('border-slate-300', 'bg-indigo-50/70', 'text-slate-800');
+    } else {
+        el.classList.add('border-slate-300', 'bg-white', 'text-slate-800');
+    }
+}
+
+function updateNonogramHeaderCrosshair() {
+    const ng = state.nonogram;
+    const isPlay = Boolean(ng.isPlayMode && !ng.isSolved);
+    const selR = (isPlay && ng.selectedPlayCell) ? ng.selectedPlayCell.r : -1;
+    const selC = (isPlay && ng.selectedPlayCell) ? ng.selectedPlayCell.c : -1;
+    const activeTarget = (isPlay && ng.hintState && ng.hintState.hint) ? ng.hintState.hint.targetLine : null;
+
+    for (let r = 0; r < ng.rows; r++) {
+        const el = nonogramRowInputs[r];
+        if (!el) continue;
+        const lockedStyle = (
+            el.classList.contains('bg-slate-100/70') ||
+            el.classList.contains('bg-rose-50') || el.classList.contains('bg-rose-100') ||
+            el.classList.contains('bg-amber-50') || el.classList.contains('bg-amber-100') ||
+            el.classList.contains('bg-violet-100') ||
+            (activeTarget && activeTarget.axis === 'row' && activeTarget.index === r)
+        );
+        if (lockedStyle) continue;
+        el.classList.remove('bg-white', 'bg-indigo-50/70');
+        el.classList.add(r === selR ? 'bg-indigo-50/70' : 'bg-white');
+    }
+    for (let c = 0; c < ng.cols; c++) {
+        const wrap = nonogramColInputs[c] && nonogramColInputs[c].parentElement;
+        if (!wrap) continue;
+        const lockedStyle = (
+            wrap.classList.contains('bg-slate-100/70') ||
+            wrap.classList.contains('bg-rose-50') || wrap.classList.contains('bg-rose-100') ||
+            wrap.classList.contains('bg-amber-50') || wrap.classList.contains('bg-amber-100') ||
+            wrap.classList.contains('bg-violet-100') ||
+            (activeTarget && activeTarget.axis === 'col' && activeTarget.index === c)
+        );
+        if (lockedStyle) continue;
+        wrap.classList.remove('bg-white', 'bg-indigo-50/70');
+        wrap.classList.add(c === selC ? 'bg-indigo-50/70' : 'bg-white');
+    }
+}
+
+function getNonogramLineClueDoneMask(line, clues) {
+    const L = line.length;
+    const K = clues.length;
+    if (K === 0) {
+        let hasOne = false;
+        let hasBlank = false;
+        for (let i = 0; i < L; i++) {
+            if (line[i] === 1) { hasOne = true; break; }
+            if (line[i] === -1) hasBlank = true;
+        }
+        return [!hasOne && !hasBlank];
+    }
+
+    const mask = new Array(K).fill(false);
+    let hasOne = false;
+    for (let i = 0; i < L; i++) {
+        if (line[i] === 1) { hasOne = true; break; }
+    }
+    if (!hasOne) return mask;
+
+    const runs = getNonogramRuns(line);
+    if (runs.length === K && runs.every((v, i) => v === clues[i])) {
+        return new Array(K).fill(true);
+    }
+
+    const dp = solveNonogramLineDP(line, clues);
+    if (!dp.possible || !dp.valid) return mask;
+
+    const oneCnt = new Int32Array(L + 1);
+    for (let i = 0; i < L; i++) {
+        oneCnt[i + 1] = oneCnt[i] + (line[i] === 1 ? 1 : 0);
+    }
+
+    for (let j = 0; j < K; j++) {
+        const cj = clues[j];
+        let hasValid = false;
+        let allClosed = true;
+        for (let s = 0; s <= L - cj; s++) {
+            if (dp.valid[j][s]) {
+                hasValid = true;
+                const filled = (oneCnt[s + cj] - oneCnt[s]) === cj;
+                const leftClosed = (s === 0 || line[s - 1] === 0);
+                const rightClosed = (s + cj === L || line[s + cj] === 0);
+                if (!filled || !leftClosed || !rightClosed) {
+                    allClosed = false;
+                    break;
+                }
+            }
+        }
+        mask[j] = hasValid && allClosed;
+    }
+    return mask;
+}
+
+function _styleNonogramClueTokens(tokenEls, doneMask, axis, lineIdx) {
+    if (!Array.isArray(tokenEls) || tokenEls.length === 0) return;
+    const ng = state.nonogram;
+    for (let j = 0; j < tokenEls.length; j++) {
+        const sp = tokenEls[j];
+        if (!sp) continue;
+        const isAuto = Boolean(doneMask[j]);
+        const isManual = !isAuto && ng.manualClueCross.has(`${axis}:${lineIdx}:${j}`);
+        sp.classList.remove('line-through', 'text-slate-400', 'text-indigo-400', 'opacity-75');
+        if (isAuto) {
+            sp.classList.add('line-through', 'text-slate-400');
+        } else if (isManual) {
+            sp.classList.add('line-through', 'text-indigo-400', 'opacity-75');
+        }
+    }
+}
+
+function toggleNonogramManualClue(axis, lineIdx, clueIdx) {
+    const ng = state.nonogram;
+    if (!ng.isPlayMode || ng.isSolved || state.isLoading) return;
+    const rawText = axis === 'row' ? ng.rowTexts[lineIdx] : ng.colTexts[lineIdx];
+    const clues = parseNonogramLineText(rawText).clues;
+    const line = axis === 'row'
+        ? (ng.playerGrid[lineIdx] || [])
+        : Array.from({ length: ng.rows }, (_, r) => (ng.playerGrid[r] ? ng.playerGrid[r][lineIdx] : -1));
+    const doneMask = getNonogramLineClueDoneMask(line, clues);
+    if (doneMask[clueIdx]) return; // Already auto-crossed from completed X-wrapped block
+
+    const key = `${axis}:${lineIdx}:${clueIdx}`;
+    if (ng.manualClueCross.has(key)) {
+        ng.manualClueCross.delete(key);
+    } else {
+        ng.manualClueCross.add(key);
+    }
+    const els = axis === 'row' ? nonogramRowClueEls[lineIdx] : nonogramColClueEls[lineIdx];
+    _styleNonogramClueTokens(els, doneMask, axis, lineIdx);
+    saveDraftToStorage();
+}
+
+function validateNonogramState(updateStatusMessage = true) {
+    const ng = state.nonogram;
+    const invalidRows = new Set(ng.serverInvalidRows);
+    const invalidCols = new Set(ng.serverInvalidCols);
+    const parsedRows = [];
+    const parsedCols = [];
+    let rowTotal = 0;
+    let colTotal = 0;
+
+    for (let r = 0; r < ng.rows; r++) {
+        const parsed = parseNonogramLineText(ng.rowTexts[r]);
+        parsedRows.push(parsed.clues);
+        if (!parsed.validFormat) {
+            invalidRows.add(r);
+        } else {
+            const sum = parsed.clues.reduce((a, b) => a + b, 0);
+            rowTotal += sum;
+            const minSpan = parsed.clues.length > 0 ? sum + parsed.clues.length - 1 : 0;
+            if (minSpan > ng.cols) {
+                invalidRows.add(r);
+            }
+        }
+    }
+
+    for (let c = 0; c < ng.cols; c++) {
+        const parsed = parseNonogramLineText(ng.colTexts[c]);
+        parsedCols.push(parsed.clues);
+        if (!parsed.validFormat) {
+            invalidCols.add(c);
+        } else {
+            const sum = parsed.clues.reduce((a, b) => a + b, 0);
+            colTotal += sum;
+            const minSpan = parsed.clues.length > 0 ? sum + parsed.clues.length - 1 : 0;
+            if (minSpan > ng.rows) {
+                invalidCols.add(c);
+            }
+        }
+    }
+
+    // Apply real-time visual borders (errors, hints, or auto-dimmed completed clues in Play Mode)
+    const isPlay = Boolean(ng.isPlayMode && !ng.isSolved);
+    const activeTarget = (isPlay && ng.hintState && ng.hintState.hint) ? ng.hintState.hint.targetLine : null;
+    const activeHintTone = (isPlay && ng.hintState && ng.hintState.hint)
+        ? (ng.hintState.hint.isError ? 'rose' : (ng.hintState.hint.isTrial ? 'violet' : 'amber'))
+        : null;
+
+    const selR = (isPlay && ng.selectedPlayCell) ? ng.selectedPlayCell.r : -1;
+    const selC = (isPlay && ng.selectedPlayCell) ? ng.selectedPlayCell.c : -1;
+
+    for (let r = 0; r < ng.rows; r++) {
+        const inp = nonogramRowInputs[r];
+        if (!inp) continue;
+        const isDimmed = isPlay && isNonogramLineCompleted(r, true, parsedRows[r]);
+        const hTone = (activeTarget && activeTarget.axis === 'row' && activeTarget.index === r) ? activeHintTone : null;
+        applyNonogramClueStyle(inp, invalidRows.has(r), ng.uncertainRows.has(r), isDimmed, hTone, r === selR);
+        if (isPlay && Array.isArray(ng.playerGrid) && ng.playerGrid[r]) {
+            const doneMask = getNonogramLineClueDoneMask(ng.playerGrid[r], parsedRows[r]);
+            _styleNonogramClueTokens(nonogramRowClueEls[r], doneMask, 'row', r);
+        }
+    }
+    for (let c = 0; c < ng.cols; c++) {
+        const wrap = nonogramColInputs[c] && nonogramColInputs[c].parentElement;
+        if (!wrap) continue;
+        const isDimmed = isPlay && isNonogramLineCompleted(c, false, parsedCols[c]);
+        const hTone = (activeTarget && activeTarget.axis === 'col' && activeTarget.index === c) ? activeHintTone : null;
+        applyNonogramClueStyle(wrap, invalidCols.has(c), ng.uncertainCols.has(c), isDimmed, hTone, c === selC);
+        if (isPlay && Array.isArray(ng.playerGrid) && ng.playerGrid.length === ng.rows) {
+            const colArr = Array.from({ length: ng.rows }, (_, r) => ng.playerGrid[r][c]);
+            const doneMask = getNonogramLineClueDoneMask(colArr, parsedCols[c]);
+            _styleNonogramClueTokens(nonogramColClueEls[c], doneMask, 'col', c);
+        }
+    }
+
+    // Update sum comparison UI
+    nonogramSumTextEl.textContent = `${rowTotal} / ${colTotal}`;
+    const sumsMatch = rowTotal === colTotal;
+    nonogramSumBadgeEl.textContent = sumsMatch ? 'Matched' : 'Mismatch';
+    nonogramSumBadgeEl.className = sumsMatch
+        ? 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200'
+        : 'px-2.5 py-1 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200';
+
+    if (updateStatusMessage && !ng.isSolved && !ng.isPlayMode) {
+        if (invalidRows.size > 0 || invalidCols.size > 0) {
+            ng.statusText = 'Invalid Clues';
+            ng.statusKind = 'error';
+            ng.resultMessage = 'One or more rows/columns have clues whose sum + minimum gaps exceed the board size (highlighted in red).';
+        } else if (ng.uncertainRows.size > 0 || ng.uncertainCols.size > 0) {
+            ng.statusText = 'Needs Review';
+            ng.statusKind = 'warning';
+            ng.resultMessage = 'Some clues had low OCR confidence (highlighted in yellow). Please verify and correct them before playing or solving.';
+        } else if (!sumsMatch) {
+            ng.statusText = 'Sum Mismatch';
+            ng.statusKind = 'warning';
+            ng.resultMessage = `Total black cells in rows (${rowTotal}) must equal total in columns (${colTotal}).`;
+        } else {
+            ng.statusText = 'Input Ready';
+            ng.statusKind = 'neutral';
+            ng.resultMessage = rowTotal > 0
+                ? 'Clues look valid and sums match. Click Play Puzzle to solve step-by-step or Solve Puzzle.'
+                : 'Enter clues for each row and column, then click Play Puzzle or Solve Puzzle.';
+        }
+        renderNonogramResultPanel();
+    }
+
+    return {
+        isValid: invalidRows.size === 0 && invalidCols.size === 0 && sumsMatch,
+        parsedRows,
+        parsedCols,
+        invalidRows,
+        invalidCols,
+        rowTotal,
+        colTotal,
+    };
+}
+
+function getNonogramRuns(arr) {
+    const runs = [];
+    let cur = 0;
+    for (let i = 0; i < arr.length; i++) {
+        if (arr[i] === 1) {
+            cur++;
+        } else if (cur > 0) {
+            runs.push(cur);
+            cur = 0;
+        }
+    }
+    if (cur > 0) runs.push(cur);
+    return runs;
+}
+
+function isNonogramLineCompleted(index, isRow, clues) {
+    const ng = state.nonogram;
+    if (!Array.isArray(ng.playerGrid) || ng.playerGrid.length !== ng.rows) return false;
+    const len = isRow ? ng.cols : ng.rows;
+    const arr = new Array(len);
+    let hasBlank = false;
+    for (let i = 0; i < len; i++) {
+        const v = isRow ? ng.playerGrid[index][i] : ng.playerGrid[i][index];
+        arr[i] = v;
+        if (v === -1) hasBlank = true;
+    }
+    const runs = getNonogramRuns(arr);
+    if (clues.length === 0) {
+        return runs.length === 0 && !hasBlank;
+    }
+    if (runs.length !== clues.length) return false;
+    for (let i = 0; i < runs.length; i++) {
+        if (runs[i] !== clues[i]) return false;
+    }
+    return true;
+}
+
+function isNonogramSolvedByPlayer() {
+    const ng = state.nonogram;
+    if (!ng.isPlayMode || !Array.isArray(ng.playerGrid) || ng.playerGrid.length !== ng.rows) return false;
+    for (let r = 0; r < ng.rows; r++) {
+        const clues = parseNonogramLineText(ng.rowTexts[r]).clues;
+        const runs = getNonogramRuns(ng.playerGrid[r]);
+        if (runs.length !== clues.length) return false;
+        for (let i = 0; i < runs.length; i++) {
+            if (runs[i] !== clues[i]) return false;
+        }
+    }
+    for (let c = 0; c < ng.cols; c++) {
+        const clues = parseNonogramLineText(ng.colTexts[c]).clues;
+        const colArr = Array.from({ length: ng.rows }, (_, r) => ng.playerGrid[r][c]);
+        const runs = getNonogramRuns(colArr);
+        if (runs.length !== clues.length) return false;
+        for (let i = 0; i < runs.length; i++) {
+            if (runs[i] !== clues[i]) return false;
+        }
+    }
+    return true;
+}
+
+function renderNonogramResultPanel() {
+    const ng = state.nonogram;
+    nonogramSolveTimeEl.textContent = ng.solveMs !== null ? `${ng.solveMs} ms` : '\u2014';
+    nonogramSolveStepsEl.textContent = ng.steps !== null ? `${ng.steps} steps` : '\u2014';
+    nonogramResultMsgEl.textContent = ng.resultMessage;
+
+    const badgeStyles = {
+        neutral: 'bg-slate-200 text-slate-700',
+        success: 'bg-emerald-100 text-emerald-800',
+        warning: 'bg-amber-100 text-amber-800',
+        error: 'bg-rose-100 text-rose-800',
+    };
+    nonogramStatusBadgeEl.className = `px-2.5 py-0.5 rounded-full text-xs font-semibold ${badgeStyles[ng.statusKind] || badgeStyles.neutral}`;
+    nonogramStatusBadgeEl.textContent = ng.statusText;
+}
+
+function renderNonogramPlayGrid() {
+    const ng = state.nonogram;
+    const isPlay = Boolean(ng.isPlayMode && !ng.isSolved);
+    const hs = (isPlay && ng.hintState && ng.hintState.hint) ? ng.hintState : null;
+    const hObj = hs ? hs.hint : null;
+    const targetCellMap = new Map();
+    if (hs && hs.level >= 3 && hObj && Array.isArray(hObj.cells)) {
+        for (const item of hObj.cells) {
+            targetCellMap.set(`${item.r},${item.c}`, item);
+        }
+    }
+    const clearAllCellCls = [
+        'bg-white', 'bg-slate-800', 'bg-emerald-700', 'bg-indigo-50/45',
+        'bg-amber-50/85', 'bg-rose-50/85', 'bg-violet-50/85',
+        'bg-rose-100', 'bg-emerald-200/80', 'bg-amber-100/90', 'bg-violet-100/90',
+        'text-slate-300', 'text-slate-400', 'text-emerald-600', 'text-emerald-800', 'text-amber-700', 'text-rose-700', 'text-violet-700',
+        'ring-2', 'ring-inset', 'ring-indigo-500', 'ring-emerald-600', 'ring-amber-600', 'ring-rose-600', 'ring-violet-600'
+    ];
+
+    for (let r = 0; r < ng.rows; r++) {
+        for (let c = 0; c < ng.cols; c++) {
+            const cell = nonogramPlayCells[r] && nonogramPlayCells[r][c];
+            if (!cell) continue;
+            const key = `${r},${c}`;
+            let val = null;
+            if (ng.isSolved && !ng.hideSolution) {
+                val = ng.solutionGrid && ng.solutionGrid[r] ? ng.solutionGrid[r][c] : null;
+            } else if (isPlay && Array.isArray(ng.playerGrid) && ng.playerGrid[r]) {
+                val = ng.playerGrid[r][c];
+            } else if (ng.revealedCells.has(key) && ng.solutionGrid && ng.solutionGrid[r]) {
+                val = ng.solutionGrid[r][c];
+            }
+
+            const isSel = ng.selectedPlayCell && ng.selectedPlayCell.r === r && ng.selectedPlayCell.c === c;
+            const isCrosshair = !isSel && isPlay && ng.selectedPlayCell && (ng.selectedPlayCell.r === r || ng.selectedPlayCell.c === c);
+            const inHintLine = Boolean(
+                hObj && hObj.targetLine && (
+                    (hObj.targetLine.axis === 'row' && hObj.targetLine.index === r) ||
+                    (hObj.targetLine.axis === 'col' && hObj.targetLine.index === c)
+                )
+            );
+            const targetInfo = targetCellMap.get(key) || null;
+
+            cell.classList.remove(...clearAllCellCls);
+
+            if (targetInfo) {
+                if (targetInfo.action === 'clear' || hObj.isError) {
+                    cell.classList.add('ring-2', 'ring-inset', 'ring-rose-600', 'bg-rose-100');
+                } else if (hObj.isTrial) {
+                    cell.classList.add('ring-2', 'ring-inset', 'ring-violet-600', 'bg-violet-100/90');
+                } else if (targetInfo.val === 1) {
+                    cell.classList.add('ring-2', 'ring-inset', 'ring-emerald-600', 'bg-emerald-200/80');
+                } else {
+                    cell.classList.add('ring-2', 'ring-inset', 'ring-amber-600', 'bg-amber-100/90');
+                }
+            } else if (isSel) {
+                cell.classList.add('ring-2', 'ring-inset', 'ring-indigo-500');
+            }
+
+            if (val === 1) {
+                cell.classList.add(ng.revealedCells.has(key) && !ng.isSolved && !isPlay ? 'bg-emerald-700' : 'bg-slate-800');
+                cell.textContent = '';
+            } else if (val === 0) {
+                if (!targetInfo) {
+                    if (inHintLine) {
+                        cell.classList.add(hObj.isError ? 'bg-rose-50/85' : (hObj.isTrial ? 'bg-violet-50/85' : 'bg-amber-50/85'));
+                    } else if (isCrosshair) {
+                        cell.classList.add('bg-indigo-50/45');
+                    } else {
+                        cell.classList.add('bg-white');
+                    }
+                }
+                cell.classList.add(isPlay ? 'text-slate-400' : 'text-slate-300');
+                cell.textContent = isPlay ? '\u00d7' : '\u00b7';
+            } else {
+                if (!targetInfo) {
+                    if (inHintLine) {
+                        cell.classList.add(hObj.isError ? 'bg-rose-50/85' : (hObj.isTrial ? 'bg-violet-50/85' : 'bg-amber-50/85'));
+                    } else if (isCrosshair) {
+                        cell.classList.add('bg-indigo-50/45');
+                    } else {
+                        cell.classList.add('bg-white');
+                    }
+                }
+                if (targetInfo && targetInfo.val === 0) {
+                    cell.classList.add(hObj.isTrial ? 'text-violet-700' : 'text-amber-700');
+                    cell.textContent = '\u00d7';
+                } else if (targetInfo && targetInfo.val === 1 && hObj.isTrial) {
+                    cell.classList.add('text-violet-700');
+                    cell.textContent = '\u25a0';
+                } else if (targetInfo && targetInfo.val === 1) {
+                    cell.classList.add('text-emerald-800');
+                    cell.textContent = '\u25a0';
+                } else {
+                    cell.textContent = '';
+                }
+            }
+        }
+    }
+    updateNonogramHeaderCrosshair();
+}
+
+function handleNonogramClueKeydown(e, axis, index) {
+    const ng = state.nonogram;
+    if (ng.isPlayMode && !ng.isSolved) return;
+    const el = e.currentTarget;
+
+    if (axis === 'col' && e.key === ' ') {
+        e.preventDefault();
+        const start = el.selectionStart || 0;
+        const end = el.selectionEnd || 0;
+        const before = el.value.slice(0, start);
+        const after = el.value.slice(end);
+        if (before.length > 0 && !before.endsWith('\n')) {
+            el.value = before + '\n' + after;
+            el.selectionStart = el.selectionEnd = start + 1;
+            el.dispatchEvent(new Event('input'));
+        }
+        return;
+    }
+
+    if (e.key === 'Enter') {
+        e.preventDefault();
+        if (axis === 'col') {
+            if (index + 1 < ng.cols && nonogramColInputs[index + 1]) {
+                nonogramColInputs[index + 1].focus();
+            } else if (nonogramRowInputs[0]) {
+                nonogramRowInputs[0].focus();
+            }
+        } else {
+            if (index + 1 < ng.rows && nonogramRowInputs[index + 1]) {
+                nonogramRowInputs[index + 1].focus();
+            } else if (nonogramColInputs[0]) {
+                nonogramColInputs[0].focus();
+            }
+        }
+        return;
+    }
+
+    if (axis === 'row') {
+        if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (index > 0 && nonogramRowInputs[index - 1]) {
+                nonogramRowInputs[index - 1].focus();
+            } else if (nonogramColInputs[0]) {
+                nonogramColInputs[0].focus();
+            }
+        } else if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            if (index + 1 < ng.rows && nonogramRowInputs[index + 1]) {
+                nonogramRowInputs[index + 1].focus();
+            }
+        } else if (e.key === 'ArrowRight') {
+            if (el.selectionStart === el.value.length && el.selectionEnd === el.value.length && nonogramColInputs[0]) {
+                e.preventDefault();
+                nonogramColInputs[0].focus();
+            }
+        }
+    } else {
+        const pos = el.selectionStart || 0;
+        const endPos = el.selectionEnd || 0;
+        if (e.key === 'ArrowLeft' && pos === 0 && endPos === 0) {
+            e.preventDefault();
+            if (index > 0 && nonogramColInputs[index - 1]) {
+                nonogramColInputs[index - 1].focus();
+            } else if (nonogramRowInputs[0]) {
+                nonogramRowInputs[0].focus();
+            }
+        } else if (e.key === 'ArrowRight' && pos === el.value.length && endPos === el.value.length) {
+            e.preventDefault();
+            if (index + 1 < ng.cols && nonogramColInputs[index + 1]) {
+                nonogramColInputs[index + 1].focus();
+            }
+        } else if (e.key === 'ArrowDown' && el.value.indexOf('\n', pos) === -1) {
+            e.preventDefault();
+            if (nonogramRowInputs[0]) {
+                nonogramRowInputs[0].focus();
+            }
+        } else if (e.key === 'ArrowUp' && el.value.lastIndexOf('\n', Math.max(0, pos - 1)) === -1) {
+            e.preventDefault();
+            if (nonogramRowInputs[ng.rows - 1]) {
+                nonogramRowInputs[ng.rows - 1].focus();
+            }
+        }
+    }
+}
+
+let _nonoDrag = null;
+
+function _syncNonogramHintAfterMoves(touchedCoords) {
+    const ng = state.nonogram;
+    if (!ng.hintState || !ng.hintState.hint || !Array.isArray(touchedCoords) || touchedCoords.length === 0) {
+        return;
+    }
+    const h = ng.hintState.hint;
+    if (!Array.isArray(h.cells) || h.cells.length === 0) {
+        ng.hintState = null;
+        return;
+    }
+    const targetMap = new Map();
+    for (const item of h.cells) {
+        targetMap.set(`${item.r},${item.c}`, item);
+    }
+    // Keep active hint if every touched cell accurately fulfilled a target cell of the current hint;
+    // reset if the user touched any cell outside the hint or marked a different value.
+    for (const [tr, tc] of touchedCoords) {
+        const item = targetMap.get(`${tr},${tc}`);
+        if (!item) {
+            ng.hintState = null;
+            return;
+        }
+        const expectedVal = item.action === 'clear' ? -1 : item.val;
+        if (ng.playerGrid[tr][tc] !== expectedVal) {
+            ng.hintState = null;
+            return;
+        }
+    }
+    const remaining = h.cells.filter(item => {
+        const expectedVal = item.action === 'clear' ? -1 : item.val;
+        return ng.playerGrid[item.r][item.c] !== expectedVal;
+    });
+    if (remaining.length === 0) {
+        ng.hintState = null;
+        return;
+    }
+    h.cells = remaining;
+    if (typeof refreshNonogramHintCopy === 'function') {
+        refreshNonogramHintCopy(h, true);
+    }
+    ng.hintState.boardHash = computeNonogramBoardHash();
+}
+
+function setNonogramCellValue(r, c, val, pushUndo = true) {
+    const ng = state.nonogram;
+    if (!ng.isPlayMode || ng.isSolved) return false;
+    if (r < 0 || r >= ng.rows || c < 0 || c >= ng.cols) return false;
+    if (!Array.isArray(ng.playerGrid) || ng.playerGrid.length !== ng.rows) {
+        ng.playerGrid = createEmptyNonogramPlayerGrid(ng.rows, ng.cols);
+    }
+    if (ng.playerGrid[r][c] === val) return false;
+    if (pushUndo) {
+        pushNonogramPlayUndo();
+    }
+    ng.playerGrid[r][c] = val;
+    ng.selectedPlayCell = { r, c };
+    ng.lastPlayCell = { r, c };
+    _syncNonogramHintAfterMoves([[r, c]]);
+    return true;
+}
+
+function applyNonogramAutoCrossOnLines(rowSet, colSet, allowZeroClue = false) {
+    const ng = state.nonogram;
+    if (!ng.autoCross || !ng.isPlayMode || ng.isSolved || !Array.isArray(ng.playerGrid)) return false;
+    const autoCoords = [];
+
+    if (rowSet) {
+        for (const r of rowSet) {
+            if (r < 0 || r >= ng.rows || !ng.playerGrid[r]) continue;
+            const clues = parseNonogramLineText(ng.rowTexts[r]).clues;
+            if (clues.length === 0) {
+                if (!allowZeroClue || ng.playerGrid[r].some(v => v === 1)) continue;
+            } else {
+                const runs = getNonogramRuns(ng.playerGrid[r]);
+                if (runs.length !== clues.length || !runs.every((v, i) => v === clues[i])) continue;
+            }
+            for (let c = 0; c < ng.cols; c++) {
+                if (ng.playerGrid[r][c] === -1) {
+                    ng.playerGrid[r][c] = 0;
+                    autoCoords.push([r, c]);
+                }
+            }
+        }
+    }
+
+    if (colSet) {
+        for (const c of colSet) {
+            if (c < 0 || c >= ng.cols) continue;
+            const clues = parseNonogramLineText(ng.colTexts[c]).clues;
+            const colArr = Array.from({ length: ng.rows }, (_, r) => ng.playerGrid[r][c]);
+            if (clues.length === 0) {
+                if (!allowZeroClue || colArr.some(v => v === 1)) continue;
+            } else {
+                const runs = getNonogramRuns(colArr);
+                if (runs.length !== clues.length || !runs.every((v, i) => v === clues[i])) continue;
+            }
+            for (let r = 0; r < ng.rows; r++) {
+                if (ng.playerGrid[r][c] === -1) {
+                    ng.playerGrid[r][c] = 0;
+                    autoCoords.push([r, c]);
+                }
+            }
+        }
+    }
+
+    if (autoCoords.length > 0) {
+        _syncNonogramHintAfterMoves(autoCoords);
+        return true;
+    }
+    return false;
+}
+
+function toggleNonogramAutoCross() {
+    const ng = state.nonogram;
+    ng.autoCross = !(ng.autoCross !== false);
+    if (ng.autoCross && ng.isPlayMode && !ng.isSolved && Array.isArray(ng.playerGrid)) {
+        // Sweep all satisfied non-zero lines if enabled mid-game (with undo)
+        const allRows = new Set(Array.from({ length: ng.rows }, (_, i) => i));
+        const allCols = new Set(Array.from({ length: ng.cols }, (_, i) => i));
+        const prevSnap = ng.playerGrid.map(row => row.slice());
+        const changed = applyNonogramAutoCrossOnLines(allRows, allCols, false);
+        if (changed) {
+            const nextGrid = ng.playerGrid;
+            ng.playerGrid = prevSnap;
+            pushNonogramPlayUndo();
+            ng.playerGrid = nextGrid;
+            _finishNonogramStrokeCheck();
+            return;
+        }
+    }
+    saveDraftToStorage();
+    updateControlsUI();
+}
+
+function _finishNonogramStrokeCheck() {
+    const ng = state.nonogram;
+    if (isNonogramSolvedByPlayer()) {
+        ng.solutionGrid = ng.playerGrid.map(row => row.map(v => (v === 1 ? 1 : 0)));
+        ng.isSolved = true;
+        ng.isPlayMode = false;
+        ng.hideSolution = false;
+        ng.manualClueCross.clear();
+        ng.hintState = null;
+        ng.statusText = 'Solved by Player';
+        ng.statusKind = 'success';
+        ng.resultMessage = `Congratulations! You completed the ${ng.rows}\u00d7${ng.cols} Nonogram puzzle!`;
+        saveDraftToStorage();
+        buildNonogramBoardDOM();
+        renderNonogramPlayGrid();
+        validateNonogramState(false);
+        renderNonogramResultPanel();
+        updateControlsUI();
+        showBanner('success', 'Congratulations! You solved the Nonogram puzzle!');
+        return true;
+    }
+    saveDraftToStorage();
+    renderNonogramPlayGrid();
+    validateNonogramState(false);
+    updateControlsUI();
+    return false;
+}
+
+function _applyDragToCell(r, c) {
+    if (!_nonoDrag) return;
+    const ng = state.nonogram;
+    if (!ng.isPlayMode || ng.isSolved) return;
+
+    let tr = r;
+    let tc = c;
+    if (_nonoDrag.axisLock === 'row') {
+        tr = _nonoDrag.startR;
+    } else if (_nonoDrag.axisLock === 'col') {
+        tc = _nonoDrag.startC;
+    }
+    if (tr < 0 || tr >= ng.rows || tc < 0 || tc >= ng.cols) return;
+
+    // Interpolate skipped intermediate cells along locked axis for fast swipes
+    const targets = [];
+    if (_nonoDrag.axisLock === 'row') {
+        const step = tc >= _nonoDrag.lastC ? 1 : -1;
+        for (let cc = _nonoDrag.lastC; cc !== tc + step; cc += step) {
+            targets.push([tr, cc]);
+        }
+    } else if (_nonoDrag.axisLock === 'col') {
+        const step = tr >= _nonoDrag.lastR ? 1 : -1;
+        for (let rr = _nonoDrag.lastR; rr !== tr + step; rr += step) {
+            targets.push([rr, tc]);
+        }
+    } else {
+        targets.push([tr, tc]);
+    }
+
+    const touchedCoords = [];
+    for (const [rr, cc] of targets) {
+        if (ng.playerGrid[rr] && ng.playerGrid[rr][cc] !== _nonoDrag.paintVal) {
+            if (!_nonoDrag.didPushUndo) {
+                pushNonogramPlayUndo();
+                _nonoDrag.didPushUndo = true;
+            }
+            ng.playerGrid[rr][cc] = _nonoDrag.paintVal;
+            ng.lastPlayCell = { r: rr, c: cc };
+            _nonoDrag.touchedRows.add(rr);
+            _nonoDrag.touchedCols.add(cc);
+            touchedCoords.push([rr, cc]);
+        }
+    }
+    ng.selectedPlayCell = { r: tr, c: tc };
+    _nonoDrag.lastR = tr;
+    _nonoDrag.lastC = tc;
+
+    if (touchedCoords.length > 0) {
+        _syncNonogramHintAfterMoves(touchedCoords);
+        if (!_finishNonogramStrokeCheck()) return;
+        _nonoDrag = null;
+    } else {
+        renderNonogramPlayGrid();
+    }
+}
+
+function _endNonogramDrag() {
+    if (!_nonoDrag) return;
+    const drag = _nonoDrag;
+    _nonoDrag = null;
+    const ng = state.nonogram;
+    if (!ng.isPlayMode || ng.isSolved) return;
+    if (drag.didPushUndo && drag.paintVal !== -1 && ng.autoCross) {
+        const autoChanged = applyNonogramAutoCrossOnLines(
+            drag.touchedRows,
+            drag.touchedCols,
+            drag.paintVal === 0
+        );
+        if (autoChanged) {
+            _finishNonogramStrokeCheck();
+        }
+    }
+}
+
+window.addEventListener('pointermove', (e) => {
+    if (!_nonoDrag) return;
+    const target = document.elementFromPoint(e.clientX, e.clientY);
+    const cellEl = target && target.closest ? target.closest('[data-nono-r][data-nono-c]') : null;
+    if (!cellEl) return;
+    const r = Number(cellEl.dataset.nonoR);
+    const c = Number(cellEl.dataset.nonoC);
+    if (!Number.isInteger(r) || !Number.isInteger(c)) return;
+    if (!_nonoDrag.axisLock && (r !== _nonoDrag.startR || c !== _nonoDrag.startC)) {
+        const dx = Math.abs(e.clientX - _nonoDrag.startX);
+        const dy = Math.abs(e.clientY - _nonoDrag.startY);
+        _nonoDrag.axisLock = dx >= dy ? 'row' : 'col';
+    }
+    _applyDragToCell(r, c);
+});
+
+window.addEventListener('pointerup', _endNonogramDrag);
+window.addEventListener('pointercancel', _endNonogramDrag);
+window.addEventListener('blur', _endNonogramDrag);
+
+function buildNonogramBoardDOM() {
+    const ng = state.nonogram;
+    const { cell, rowHdr, colHdr, fontCls } = getNonogramCellSizePx(ng.rows, ng.cols);
+    const isPlay = Boolean(ng.isPlayMode && !ng.isSolved);
+
+    nonogramBoardTitleEl.textContent = `Nonogram Board (${ng.rows}\u00d7${ng.cols})`;
+    nonogramRowsInputEl.value = String(ng.rows);
+    nonogramColsInputEl.value = String(ng.cols);
+
+    document.querySelectorAll('.nono-preset-btn').forEach(btn => {
+        const isCur = btn.dataset.size === `${ng.rows}x${ng.cols}`;
+        btn.className = isCur
+            ? 'nono-preset-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-indigo-600 bg-indigo-50 text-indigo-700 transition-colors'
+            : 'nono-preset-btn px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:border-indigo-500 hover:text-indigo-700 transition-colors';
+    });
+
+    nonogramBoardGridEl.innerHTML = '';
+    nonogramRowInputs = [];
+    nonogramColInputs = [];
+    nonogramRowClueEls = Array.from({ length: ng.rows }, () => []);
+    nonogramColClueEls = Array.from({ length: ng.cols }, () => []);
+    nonogramPlayCells = Array.from({ length: ng.rows }, () => Array(ng.cols).fill(null));
+
+    const outerGrid = document.createElement('div');
+    outerGrid.style.display = 'grid';
+    outerGrid.style.gridTemplateColumns = `${rowHdr}px ${ng.cols * cell + 4}px`;
+    outerGrid.style.gridTemplateRows = `${colHdr}px ${ng.rows * cell + 4}px`;
+    outerGrid.style.gap = '4px';
+
+    // 1) Top-left corner info box
+    const corner = document.createElement('div');
+    corner.className = 'flex items-end justify-end p-2 text-xs font-bold text-slate-400 bg-slate-100/70 rounded-lg border border-slate-200';
+    corner.textContent = `${ng.rows}\u00d7${ng.cols}`;
+    outerGrid.appendChild(corner);
+
+    // 2) Column clue headers row (aligned at bottom)
+    const colHdrRow = document.createElement('div');
+    colHdrRow.style.display = 'grid';
+    colHdrRow.style.gridTemplateColumns = `repeat(${ng.cols}, ${cell}px)`;
+    colHdrRow.style.paddingLeft = '2px';
+    colHdrRow.style.paddingRight = '2px';
+    const maxDim = Math.max(ng.rows, ng.cols);
+
+    for (let c = 0; c < ng.cols; c++) {
+        const wrap = document.createElement('div');
+        const borderRightCls = ((c + 1) % 5 === 0 && c < ng.cols - 1) ? 'border-r-2 border-r-slate-400' : '';
+        wrap.className = `h-full flex flex-col justify-end border border-slate-300 bg-white rounded-t-sm overflow-hidden transition-colors ${borderRightCls}`;
+
+        if (isPlay) {
+            wrap.dataset.clueBox = 'col';
+            const parsed = parseNonogramLineText(ng.colTexts[c]);
+            const clues = parsed.clues.length > 0 ? parsed.clues : [0];
+            const box = document.createElement('div');
+            box.className = `w-full flex flex-col items-center justify-end px-0.5 py-0.5 mt-auto font-bold select-none ${maxDim >= 15 ? 'leading-[1.12] gap-[1px]' : 'leading-tight gap-0.5'} ${fontCls}`;
+            clues.forEach((val, j) => {
+                const sp = document.createElement('span');
+                sp.textContent = String(val);
+                sp.className = 'inline-block w-full text-center rounded-[2px] cursor-pointer transition-colors hover:bg-indigo-100/70';
+                sp.title = 'Click to cross/uncross clue';
+                sp.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    toggleNonogramManualClue('col', c, j);
+                });
+                box.appendChild(sp);
+                nonogramColClueEls[c].push(sp);
+            });
+            wrap.appendChild(box);
+            colHdrRow.appendChild(wrap);
+            nonogramColInputs.push(box);
+        } else {
+            const ta = document.createElement('textarea');
+            ta.rows = 1;
+            ta.enterKeyHint = 'next';
+            ta.value = ng.colTexts[c] || '';
+            ta.tabIndex = 0;
+            ta.dataset.clueAxis = 'col';
+            ta.dataset.clueIndex = String(c);
+            ta.placeholder = '';
+            ta.className = `w-full bg-transparent text-center font-bold leading-tight resize-none overflow-hidden outline-none px-0.5 py-0.5 mt-auto ${fontCls}`;
+            ta.addEventListener('focus', () => {
+                ta.dataset.prevVal = ta.value;
+            });
+            ta.addEventListener('input', () => {
+                if (ng.isPlayMode && !ng.isSolved) return;
+                if (ta.dataset.prevVal !== undefined && ta.dataset.prevVal !== ta.value) {
+                    pushNonogramUndo();
+                    ta.dataset.prevVal = ta.value;
+                }
+                ng.colTexts[c] = ta.value;
+                ng.uncertainCols.delete(c);
+                ng.serverInvalidCols.delete(c);
+                ng.revealedCells.clear();
+                ng.hintState = null;
+                ng.solutionGrid = null;
+                if (ng.isSolved) {
+                    ng.isSolved = false;
+                    ng.hideSolution = false;
+                    renderNonogramPlayGrid();
+                }
+                autoSizeColTextarea(ta, colHdr - 4);
+                validateNonogramState(true);
+                updateControlsUI();
+                saveDraftToStorage();
+            });
+            ta.addEventListener('paste', (e) => {
+                if (ng.isPlayMode && !ng.isSolved) return;
+                e.preventDefault();
+                const text = (e.clipboardData || window.clipboardData).getData('text') || '';
+                ta.value = text.trim().split(/[\s,]+/).filter(Boolean).join('\n');
+                ta.dispatchEvent(new Event('input'));
+            });
+            ta.addEventListener('keydown', (e) => handleNonogramClueKeydown(e, 'col', c));
+
+            wrap.appendChild(ta);
+            colHdrRow.appendChild(wrap);
+            nonogramColInputs.push(ta);
+        }
+    }
+    outerGrid.appendChild(colHdrRow);
+
+    // 3) Row clue headers column (horizontal, right-aligned)
+    const rowHdrCol = document.createElement('div');
+    rowHdrCol.style.display = 'grid';
+    rowHdrCol.style.gridTemplateRows = `repeat(${ng.rows}, ${cell}px)`;
+    rowHdrCol.style.paddingTop = '2px';
+    rowHdrCol.style.paddingBottom = '2px';
+
+    for (let r = 0; r < ng.rows; r++) {
+        const borderBotCls = ((r + 1) % 5 === 0 && r < ng.rows - 1) ? 'border-b-2 border-b-slate-400' : '';
+        if (isPlay) {
+            const parsed = parseNonogramLineText(ng.rowTexts[r]);
+            const clues = parsed.clues.length > 0 ? parsed.clues : [0];
+            const box = document.createElement('div');
+            box.dataset.clueBox = 'row';
+            const gapCls = maxDim >= 20 ? 'gap-[3px]' : 'gap-1';
+            box.className = `w-full h-full border border-slate-300 bg-white rounded-l-sm flex items-center justify-end flex-nowrap overflow-hidden px-1.5 font-bold select-none transition-colors ${gapCls} ${fontCls} ${borderBotCls}`;
+            clues.forEach((val, j) => {
+                const sp = document.createElement('span');
+                sp.textContent = String(val);
+                sp.className = 'inline-block px-[1px] rounded-[2px] cursor-pointer transition-colors hover:bg-indigo-100/70 whitespace-nowrap';
+                sp.title = 'Click to cross/uncross clue';
+                sp.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    toggleNonogramManualClue('row', r, j);
+                });
+                box.appendChild(sp);
+                nonogramRowClueEls[r].push(sp);
+            });
+            rowHdrCol.appendChild(box);
+            nonogramRowInputs.push(box);
+        } else {
+            const inp = document.createElement('input');
+            inp.type = 'text';
+            inp.enterKeyHint = 'next';
+            inp.value = ng.rowTexts[r] || '';
+            inp.tabIndex = 0;
+            inp.dataset.clueAxis = 'row';
+            inp.dataset.clueIndex = String(r);
+            inp.className = `w-full h-full border border-slate-300 bg-white rounded-l-sm text-right font-bold px-1.5 outline-none transition-colors focus:ring-2 focus:ring-indigo-400 ${fontCls} ${borderBotCls}`;
+            inp.addEventListener('focus', () => {
+                inp.dataset.prevVal = inp.value;
+            });
+            inp.addEventListener('input', () => {
+                if (ng.isPlayMode && !ng.isSolved) return;
+                if (inp.dataset.prevVal !== undefined && inp.dataset.prevVal !== inp.value) {
+                    pushNonogramUndo();
+                    inp.dataset.prevVal = inp.value;
+                }
+                ng.rowTexts[r] = inp.value;
+                ng.uncertainRows.delete(r);
+                ng.serverInvalidRows.delete(r);
+                ng.revealedCells.clear();
+                ng.hintState = null;
+                ng.solutionGrid = null;
+                if (ng.isSolved) {
+                    ng.isSolved = false;
+                    ng.hideSolution = false;
+                    renderNonogramPlayGrid();
+                }
+                validateNonogramState(true);
+                updateControlsUI();
+                saveDraftToStorage();
+            });
+            inp.addEventListener('keydown', (e) => handleNonogramClueKeydown(e, 'row', r));
+            rowHdrCol.appendChild(inp);
+            nonogramRowInputs.push(inp);
+        }
+    }
+    outerGrid.appendChild(rowHdrCol);
+
+    // 4) Play grid (R x C) with bold 5x5 divider lines
+    const playGrid = document.createElement('div');
+    playGrid.className = 'border-2 border-slate-800 bg-white';
+    playGrid.style.display = 'grid';
+    playGrid.style.gridTemplateColumns = `repeat(${ng.cols}, ${cell}px)`;
+    playGrid.style.gridTemplateRows = `repeat(${ng.rows}, ${cell}px)`;
+    if (isPlay) {
+        playGrid.style.touchAction = 'none';
+    }
+    playGrid.addEventListener('contextmenu', (e) => {
+        if (ng.isPlayMode && !ng.isSolved) e.preventDefault();
+    });
+
+    for (let r = 0; r < ng.rows; r++) {
+        for (let c = 0; c < ng.cols; c++) {
+            const div = document.createElement('div');
+            let cls = `flex items-center justify-center font-bold cursor-pointer transition-colors select-none ${fontCls} `;
+            if (c < ng.cols - 1) {
+                cls += ((c + 1) % 5 === 0) ? 'border-r-2 border-r-slate-800 ' : 'border-r border-r-slate-300 ';
+            }
+            if (r < ng.rows - 1) {
+                cls += ((r + 1) % 5 === 0) ? 'border-b-2 border-b-slate-800 ' : 'border-b border-b-slate-300 ';
+            }
+            div.className = cls;
+            div.dataset.nonoR = String(r);
+            div.dataset.nonoC = String(c);
+            div.addEventListener('pointerdown', (e) => {
+                if (ng.isPlayMode && !ng.isSolved) {
+                    if (e.button !== 0 && e.button !== 2) return;
+                    e.preventDefault();
+                    const baseVal = (e.button === 2) ? 0 : (ng.playTool === 'cross' ? 0 : 1);
+                    const curVal = (ng.playerGrid[r] && ng.playerGrid[r][c] !== undefined) ? ng.playerGrid[r][c] : -1;
+                    const paintVal = (curVal === baseVal) ? -1 : baseVal;
+                    _nonoDrag = {
+                        paintVal,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        startR: r,
+                        startC: c,
+                        lastR: r,
+                        lastC: c,
+                        axisLock: null,
+                        didPushUndo: false,
+                        touchedRows: new Set(),
+                        touchedCols: new Set(),
+                    };
+                    _applyDragToCell(r, c);
+                } else {
+                    ng.selectedPlayCell = { r, c };
+                    renderNonogramPlayGrid();
+                }
+            });
+            playGrid.appendChild(div);
+            nonogramPlayCells[r][c] = div;
+        }
+    }
+    outerGrid.appendChild(playGrid);
+    nonogramBoardGridEl.appendChild(outerGrid);
+
+    if (!isPlay) {
+        requestAnimationFrame(() => {
+            nonogramColInputs.forEach(ta => autoSizeColTextarea(ta, colHdr - 4));
+        });
+    }
+}
+
+function renderNonogramAll() {
+    buildNonogramBoardDOM();
+    renderNonogramPlayGrid();
+    validateNonogramState(!(state.nonogram.isSolved || state.nonogram.isPlayMode));
+    renderNonogramResultPanel();
+    updateControlsUI();
+}
+
+function resizeNonogramGrid(newRows, newCols) {
+    const ng = state.nonogram;
+    if (ng.isPlayMode && !ng.isSolved) return;
+    const r = Number(newRows);
+    const c = Number(newCols);
+    if (!Number.isInteger(r) || !Number.isInteger(c) || r < 1 || r > 50 || c < 1 || c > 50) {
+        showBanner('warning', 'Grid dimensions must be between 1 and 50 for both rows and columns.');
+        return;
+    }
+    pushNonogramUndo();
+    const nextRows = Array.from({ length: r }, (_, i) => ng.rowTexts[i] || '');
+    const nextCols = Array.from({ length: c }, (_, i) => ng.colTexts[i] || '');
+    ng.rows = r;
+    ng.cols = c;
+    ng.rowTexts = nextRows;
+    ng.colTexts = nextCols;
+    ng.uncertainRows.clear();
+    ng.uncertainCols.clear();
+    ng.serverInvalidRows.clear();
+    ng.serverInvalidCols.clear();
+    ng.revealedCells.clear();
+    ng.selectedPlayCell = null;
+    ng.lastPlayCell = null;
+    ng.isPlayMode = false;
+    ng.playerGrid = [];
+    ng.manualClueCross.clear();
+    ng.playUndoStack = [];
+    ng.hintState = null;
+    ng.solutionGrid = null;
+    ng.isSolved = false;
+    ng.hideSolution = false;
+    ng.solveMs = null;
+    ng.steps = null;
+    hideBanner();
+    saveDraftToStorage();
+    renderNonogramAll();
+}
+
+function resetNonogramBoard(pushHistory = false) {
+    const ng = state.nonogram;
+    if (pushHistory && (ng.rowTexts.some(Boolean) || ng.colTexts.some(Boolean))) {
+        pushNonogramUndo();
+    }
+    ng.rowTexts = Array(ng.rows).fill('');
+    ng.colTexts = Array(ng.cols).fill('');
+    ng.uncertainRows.clear();
+    ng.uncertainCols.clear();
+    ng.serverInvalidRows.clear();
+    ng.serverInvalidCols.clear();
+    ng.revealedCells.clear();
+    ng.selectedPlayCell = null;
+    ng.lastPlayCell = null;
+    ng.isPlayMode = false;
+    ng.playerGrid = [];
+    ng.manualClueCross.clear();
+    ng.playUndoStack = [];
+    ng.hintState = null;
+    ng.solutionGrid = null;
+    ng.isSolved = false;
+    ng.hideSolution = false;
+    ng.solveMs = null;
+    ng.steps = null;
+    ng.statusText = 'Input Ready';
+    ng.statusKind = 'neutral';
+    ng.resultMessage = 'Enter clues for each row and column, then click Play Puzzle or Solve Puzzle.';
+    uploadInputEl.value = '';
+    cameraInputEl.value = '';
+    hideBanner();
+    hideUploadError();
+    saveDraftToStorage();
+    renderNonogramAll();
+}
+
+// ======================== NONOGRAM PLAY MODE & HINT ENGINE ========================
+function setNonogramPlayTool(tool) {
+    const ng = state.nonogram;
+    ng.playTool = tool === 'cross' ? 'cross' : 'fill';
+    saveDraftToStorage();
+    updateControlsUI();
+}
+
+async function startNonogramPlayMode() {
+    const ng = state.nonogram;
+    if (state.isLoading || ng.isSolved || ng.isPlayMode) return;
+    const check = validateNonogramState(false);
+    if (!check.isValid) {
+        const msg = check.invalidRows.size > 0 || check.invalidCols.size > 0
+            ? 'Cannot start Play mode: one or more clues exceed their line length (highlighted in red).'
+            : `Cannot start Play mode: row clue total (${check.rowTotal}) does not match column clue total (${check.colTotal}).`;
+        showBanner('error', msg);
+        return;
+    }
+    if (check.rowTotal === 0) {
+        showBanner('warning', 'Please enter Nonogram clues before starting Play mode.');
+        return;
+    }
+
+    hideBanner();
+    hideUploadError();
+    setLoading(true, 'Validating Nonogram puzzle for Play mode...');
+    try {
+        if (!ng.solutionGrid) {
+            const res = await fetch(apiUrl('/api/nonogram/solve-manual'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    rows: ng.rows,
+                    cols: ng.cols,
+                    row_clues: check.parsedRows,
+                    col_clues: check.parsedCols,
+                }),
+            });
+            const data = await parseJsonSafe(res);
+            if (!res.ok || !data.success || !data.solution_grid) {
+                ng.serverInvalidRows = new Set(data.invalid_rows || []);
+                ng.serverInvalidCols = new Set(data.invalid_cols || []);
+                validateNonogramState(false);
+                showBanner('error', data.error || 'Puzzle must be valid and solvable before starting Play mode.');
+                return;
+            }
+            ng.solutionGrid = data.solution_grid;
+            ng.solveMs = data.solve_ms ?? ng.solveMs;
+            ng.steps = data.steps ?? ng.steps;
+        }
+
+        if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) {
+            document.activeElement.blur();
+        }
+        ng.isPlayMode = true;
+        ng.isSolved = false;
+        ng.hideSolution = false;
+        ng.uncertainRows.clear();
+        ng.uncertainCols.clear();
+        ng.serverInvalidRows.clear();
+        ng.serverInvalidCols.clear();
+        ng.revealedCells.clear();
+        ng.playerGrid = createEmptyNonogramPlayerGrid(ng.rows, ng.cols);
+        ng.manualClueCross.clear();
+        ng.playUndoStack = [];
+        ng.hintState = null;
+        ng.selectedPlayCell = { r: 0, c: 0 };
+        ng.lastPlayCell = null;
+        ng.statusText = 'Play Mode';
+        ng.statusKind = 'neutral';
+        ng.resultMessage = `Playing ${ng.rows}\u00d7${ng.cols} puzzle. Left-click/drag to fill, right-click for \u00d7, or click Hint.`;
+        saveDraftToStorage();
+        renderNonogramAll();
+        showBanner('info', 'Play mode started! Click or drag to fill \u25a0, right-click for \u00d7, or use Hint for logical next steps.');
+    } catch (err) {
+        showBanner('error', 'Unable to validate the puzzle right now. Please try again.');
+    } finally {
+        setLoading(false);
+    }
+}
+
+function resetNonogramPlayBoard() {
+    const ng = state.nonogram;
+    if (!ng.isPlayMode || ng.isSolved || state.isLoading) return;
+    const hasMarks = Array.isArray(ng.playerGrid) && ng.playerGrid.some(row => row.some(v => v !== -1));
+    if (hasMarks) {
+        pushNonogramPlayUndo();
+    }
+    ng.playerGrid = createEmptyNonogramPlayerGrid(ng.rows, ng.cols);
+    ng.manualClueCross.clear();
+    ng.hintState = null;
+    ng.lastPlayCell = null;
+    ng.statusText = 'Play Mode';
+    ng.statusKind = 'neutral';
+    ng.resultMessage = 'Board reset to blank. Ready to continue solving!';
+    saveDraftToStorage();
+    renderNonogramPlayGrid();
+    validateNonogramState(false);
+    renderNonogramResultPanel();
+    updateControlsUI();
+    showBanner('info', 'Cleared your marks back to start of puzzle.');
+}
+
+function exitNonogramPlayToSetup() {
+    const ng = state.nonogram;
+    if (!ng.isPlayMode || state.isLoading) return;
+    ng.isPlayMode = false;
+    ng.playerGrid = [];
+    ng.manualClueCross.clear();
+    ng.playUndoStack = [];
+    ng.hintState = null;
+    ng.lastPlayCell = null;
+    ng.solutionGrid = null;
+    ng.solveMs = null;
+    ng.steps = null;
+    saveDraftToStorage();
+    renderNonogramAll();
+    showBanner('info', 'Returned to Setup mode. You can now edit row and column clues.');
+}
+
+function computeNonogramBoardHash() {
+    const ng = state.nonogram;
+    const gridStr = Array.isArray(ng.playerGrid)
+        ? ng.playerGrid.map(row => row.map(v => (v === 1 ? '1' : (v === 0 ? '0' : '.'))).join('')).join('/')
+        : '';
+    return `${ng.rows}x${ng.cols}|${ng.rowTexts.join(',')}|${ng.colTexts.join(',')}|${gridStr}`;
+}
+
+function solveNonogramLineDP(line, clues) {
+    const L = line.length;
+    const K = clues.length;
+    const oneCnt = new Int32Array(L + 1);
+    const zeroCnt = new Int32Array(L + 1);
+    for (let i = 0; i < L; i++) {
+        oneCnt[i + 1] = oneCnt[i] + (line[i] === 1 ? 1 : 0);
+        zeroCnt[i + 1] = zeroCnt[i] + (line[i] === 0 ? 1 : 0);
+    }
+    if (K === 0) {
+        if (oneCnt[L] > 0) return { possible: false, forced: [] };
+        const forced = [];
+        for (let p = 0; p < L; p++) {
+            if (line[p] === -1) forced.push({ pos: p, val: 0 });
+        }
+        return { possible: true, forced, valid: [] };
+    }
+
+    const lastOneBefore = new Int32Array(L + 1);
+    let lastIdx = 0;
+    for (let p = 1; p <= L; p++) {
+        if (line[p - 1] === 1) lastIdx = p;
+        lastOneBefore[p] = lastIdx;
+    }
+    const firstOneAtOrAfter = new Int32Array(L + 1);
+    let nxt = L;
+    for (let p = L - 1; p >= 0; p--) {
+        if (line[p] === 1) nxt = p;
+        firstOneAtOrAfter[p] = nxt;
+    }
+    firstOneAtOrAfter[L] = L;
+
+    const leftOk = Array.from({ length: K }, () => new Uint8Array(L));
+    for (let s = 0; s <= L - clues[0]; s++) {
+        if (zeroCnt[s + clues[0]] - zeroCnt[s] === 0 && oneCnt[s] === 0) {
+            leftOk[0][s] = 1;
+        }
+    }
+    const prefBuf = new Int32Array(L + 1);
+    for (let j = 1; j < K; j++) {
+        const cPrev = clues[j - 1];
+        const cj = clues[j];
+        prefBuf.fill(0);
+        for (let e = 1; e <= L; e++) {
+            const add = (e - cPrev >= 0) ? leftOk[j - 1][e - cPrev] : 0;
+            prefBuf[e] = prefBuf[e - 1] + add;
+        }
+        for (let s = 0; s <= L - cj; s++) {
+            if (zeroCnt[s + cj] - zeroCnt[s] !== 0) continue;
+            const loEnd = lastOneBefore[s];
+            const hiEnd = s - 1;
+            if (hiEnd >= loEnd) {
+                const cnt = prefBuf[hiEnd] - (loEnd > 0 ? prefBuf[loEnd - 1] : 0);
+                if (cnt > 0) leftOk[j][s] = 1;
+            }
+        }
+    }
+
+    const rightOk = Array.from({ length: K }, () => new Uint8Array(L));
+    const cLast = clues[K - 1];
+    for (let s = 0; s <= L - cLast; s++) {
+        if (zeroCnt[s + cLast] - zeroCnt[s] === 0 && (oneCnt[L] - oneCnt[s + cLast]) === 0) {
+            rightOk[K - 1][s] = 1;
+        }
+    }
+    for (let j = K - 2; j >= 0; j--) {
+        const cj = clues[j];
+        const cn = clues[j + 1];
+        prefBuf.fill(0);
+        for (let t = 0; t < L; t++) {
+            prefBuf[t] = (t > 0 ? prefBuf[t - 1] : 0) + rightOk[j + 1][t];
+        }
+        prefBuf[L] = L > 0 ? prefBuf[L - 1] : 0;
+        for (let s = 0; s <= L - cj; s++) {
+            if (zeroCnt[s + cj] - zeroCnt[s] !== 0) continue;
+            const loS = s + cj + 1;
+            const hiS = Math.min(L - cn, firstOneAtOrAfter[s + cj]);
+            if (hiS >= loS && (prefBuf[hiS] - prefBuf[loS - 1]) > 0) {
+                rightOk[j][s] = 1;
+            }
+        }
+    }
+
+    const valid = Array.from({ length: K }, (_, j) => {
+        const arr = new Uint8Array(L);
+        for (let s = 0; s <= L - clues[j]; s++) {
+            arr[s] = leftOk[j][s] & rightOk[j][s];
+        }
+        return arr;
+    });
+
+    let possible = false;
+    for (let s = 0; s < L; s++) {
+        if (valid[0][s]) { possible = true; break; }
+    }
+    if (!possible) return { possible: false, forced: [] };
+
+    const diffOne = new Int32Array(L + 1);
+    const prefValidEnd = Array.from({ length: K }, () => new Int32Array(L + 1));
+    const prefValidStart = Array.from({ length: K }, () => new Int32Array(L + 1));
+    let maxValidS0 = -1;
+    let minValidEndLast = L + 1;
+
+    for (let j = 0; j < K; j++) {
+        const cj = clues[j];
+        for (let s = 0; s <= L - cj; s++) {
+            if (valid[j][s]) {
+                diffOne[s] += 1;
+                diffOne[s + cj] -= 1;
+                if (j === 0 && s > maxValidS0) maxValidS0 = s;
+                if (j === K - 1 && s + cj < minValidEndLast) minValidEndLast = s + cj;
+            }
+        }
+        for (let e = 1; e <= L; e++) {
+            prefValidEnd[j][e] = prefValidEnd[j][e - 1] + (e - cj >= 0 ? valid[j][e - cj] : 0);
+        }
+        for (let t = 0; t < L; t++) {
+            prefValidStart[j][t] = (t > 0 ? prefValidStart[j][t - 1] : 0) + valid[j][t];
+        }
+        prefValidStart[j][L] = L > 0 ? prefValidStart[j][L - 1] : 0;
+    }
+
+    const forced = [];
+    let curOne = 0;
+    for (let p = 0; p < L; p++) {
+        curOne += diffOne[p];
+        if (line[p] !== -1) continue;
+        if (curOne <= 0) {
+            forced.push({ pos: p, val: 0 });
+            continue;
+        }
+        let canZ = false;
+        if (p < maxValidS0 && oneCnt[p + 1] === 0) {
+            canZ = true;
+        } else if (p >= minValidEndLast && (oneCnt[L] - oneCnt[p]) === 0) {
+            canZ = true;
+        } else {
+            const loEnd = lastOneBefore[p + 1];
+            const hiEnd = p;
+            const loNext = p + 1;
+            for (let j = 0; j < K - 1; j++) {
+                const hiNext = Math.min(L - clues[j + 1], firstOneAtOrAfter[p]);
+                if (loEnd <= hiEnd && loNext <= hiNext) {
+                    const leftCount = prefValidEnd[j][hiEnd] - (loEnd > 0 ? prefValidEnd[j][loEnd - 1] : 0);
+                    const rightCount = prefValidStart[j + 1][hiNext] - prefValidStart[j + 1][loNext - 1];
+                    if (leftCount > 0 && rightCount > 0) {
+                        canZ = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if (!canZ) {
+            forced.push({ pos: p, val: 1 });
+        }
+    }
+    return { possible: true, forced, valid };
+}
+
+function _computeBlankLineOverlapPositions(L, clues) {
+    if (!clues.length) return new Set();
+    const K = clues.length;
+    const leftStarts = new Array(K);
+    const rightStarts = new Array(K);
+    let p = 0;
+    for (let j = 0; j < K; j++) {
+        leftStarts[j] = p;
+        p += clues[j] + 1;
+    }
+    p = L;
+    for (let j = K - 1; j >= 0; j--) {
+        p -= clues[j];
+        rightStarts[j] = p;
+        p -= 1;
+    }
+    const overlap = new Set();
+    for (let j = 0; j < K; j++) {
+        if (rightStarts[j] < leftStarts[j] + clues[j]) {
+            for (let x = rightStarts[j]; x < leftStarts[j] + clues[j]; x++) {
+                overlap.add(x);
+            }
+        }
+    }
+    return overlap;
+}
+
+function refreshNonogramHintCopy(h, isPartialUpdate = false) {
+    if (!h || !Array.isArray(h.cells)) return;
+    const coordStr = (r, c) => `R${r + 1}C${c + 1}`;
+    const lineLabel = h.targetLine
+        ? `${h.targetLine.axis === 'row' ? 'Row' : 'Column'} ${h.targetLine.index + 1}`
+        : 'this line';
+    const cells = h.cells;
+
+    if (h.isError) {
+        const preview = cells.slice(0, 6).map(w => coordStr(w.r, w.c)).join(', ');
+        const more = cells.length > 6 ? ` (+${cells.length - 6} more)` : '';
+        if (h.isCrossConflict && cells.length === 1) {
+            const m = cells[0];
+            h.level3Msg = `Remove the conflicting ${m.prevVal === 1 ? 'filled block (\u25a0)' : 'cross (\u00d7)'} at ${coordStr(m.r, m.c)}.`;
+            h.level3Detail = `Clear cell: ${coordStr(m.r, m.c)}`;
+        } else {
+            h.level3Msg = `Clear ${cells.length === 1 ? 'this conflicting cell' : `these ${cells.length} conflicting cells`} in ${lineLabel}.`;
+            h.level3Detail = `Clear: ${preview}${more}`;
+        }
+        return;
+    }
+
+    if (h.isTrial) {
+        const pick = cells[0];
+        const sym = pick.val === 1 ? '\u25a0 (Filled)' : '\u00d7 (Empty)';
+        h.level3Msg = `Lookahead hint (not pure line logic): ${coordStr(pick.r, pick.c)} must be ${sym}.`;
+        h.level3Detail = `Solution cell: ${coordStr(pick.r, pick.c)} = ${sym}`;
+        return;
+    }
+
+    const nOnes = cells.filter(x => x.val === 1).length;
+    const nZeros = cells.filter(x => x.val === 0).length;
+    const previewList = cells.slice(0, 6).map(x => `${coordStr(x.r, x.c)}${x.val === 1 ? '(\u25a0)' : '(\u00d7)'}`).join(', ');
+    const moreSuffix = cells.length > 6 ? ` (+${cells.length - 6} more)` : '';
+    const countPhrase = [
+        nOnes > 0 ? `${nOnes} \u25a0` : '',
+        nZeros > 0 ? `${nZeros} \u00d7` : '',
+    ].filter(Boolean).join(' and ');
+
+    if (isPartialUpdate) {
+        const clueSuffix = h.clueText ? ` (clues: ${h.clueText})` : '';
+        h.level1Msg = `Finish ${lineLabel}${clueSuffix} — ${cells.length} remaining cell${cells.length === 1 ? '' : 's'} still follow from this step.`;
+        h.level3Msg = `Finish the remaining ${countPhrase} on ${lineLabel} (or click Apply Hint).`;
+    } else {
+        h.level3Msg = `Mark ${countPhrase} on ${lineLabel}.`;
+    }
+    h.level3Detail = `${previewList}${moreSuffix}`;
+}
+
+function computeBestNonogramHint() {
+    const ng = state.nonogram;
+    const check = validateNonogramState(false);
+    if (!check.isValid) return null;
+
+    const lastCell = ng.lastPlayCell || ng.selectedPlayCell;
+    const lineDist = (axis, index) => {
+        if (!lastCell) return 0;
+        return axis === 'row' ? Math.abs(index - lastCell.r) : Math.abs(index - lastCell.c);
+    };
+    const axisName = (axis, idx) => `${axis === 'row' ? 'Row' : 'Column'} ${idx + 1}`;
+    const coordStr = (r, c) => `R${r + 1}C${c + 1}`;
+
+    const getLineArr = (axis, idx) => axis === 'row'
+        ? ng.playerGrid[idx].slice()
+        : Array.from({ length: ng.rows }, (_, r) => ng.playerGrid[r][idx]);
+
+    const makeCells = (axis, idx, forcedList) => forcedList.map(f => ({
+        r: axis === 'row' ? idx : f.pos,
+        c: axis === 'row' ? f.pos : idx,
+        val: f.val,
+        action: 'set',
+    }));
+
+    // 1) Priority 0a: Any line with NO valid placements (guaranteed contradiction)
+    const lineErrors = [];
+    for (const [axis, count, parsedList] of [
+        ['row', ng.rows, check.parsedRows],
+        ['col', ng.cols, check.parsedCols],
+    ]) {
+        for (let idx = 0; idx < count; idx++) {
+            const line = getLineArr(axis, idx);
+            const dp = solveNonogramLineDP(line, parsedList[idx]);
+            if (!dp.possible) {
+                const wrongOnLine = [];
+                for (let p = 0; p < line.length; p++) {
+                    if (line[p] === -1) continue;
+                    const rr = axis === 'row' ? idx : p;
+                    const cc = axis === 'row' ? p : idx;
+                    if (!ng.solutionGrid || line[p] !== ng.solutionGrid[rr][cc]) {
+                        wrongOnLine.push({ r: rr, c: cc, val: -1, action: 'clear', prevVal: line[p] });
+                    }
+                }
+                if (wrongOnLine.length === 0) {
+                    for (let p = 0; p < line.length; p++) {
+                        if (line[p] !== -1) {
+                            wrongOnLine.push({ r: axis === 'row' ? idx : p, c: axis === 'row' ? p : idx, val: -1, action: 'clear', prevVal: line[p] });
+                        }
+                    }
+                }
+                const clueStr = parsedList[idx].length ? parsedList[idx].join(' ') : '0';
+                const hintObj = {
+                    tier: 0,
+                    dist: lineDist(axis, idx),
+                    countScore: wrongOnLine.length,
+                    isError: true,
+                    isCrossConflict: false,
+                    isTrial: false,
+                    clueText: clueStr,
+                    targetLine: { axis, index: idx },
+                    cells: wrongOnLine,
+                    title: `Contradiction \u00b7 ${axisName(axis, idx)}`,
+                    level1Msg: `Pause here — ${axisName(axis, idx)} has marks that violate its clues (${clueStr}).`,
+                    level2Msg: `No valid placement of [${clueStr}] fits your current \u25a0 and \u00d7 marks on ${axisName(axis, idx)}.`,
+                    level2Detail: `Fix or undo the error in ${axisName(axis, idx)} before continuing.`,
+                    level3Msg: '',
+                    level3Detail: '',
+                };
+                refreshNonogramHintCopy(hintObj, false);
+                lineErrors.push(hintObj);
+            }
+        }
+    }
+    if (lineErrors.length > 0) {
+        lineErrors.sort((a, b) => a.dist - b.dist || a.countScore - b.countScore);
+        return lineErrors[0];
+    }
+
+    // Priority 0b: Marked cell contradicting the solved grid (even if locally line-consistent)
+    if (ng.solutionGrid) {
+        const mismatches = [];
+        for (let r = 0; r < ng.rows; r++) {
+            for (let c = 0; c < ng.cols; c++) {
+                const v = ng.playerGrid[r][c];
+                if (v !== -1 && v !== ng.solutionGrid[r][c]) {
+                    const dRow = lineDist('row', r);
+                    const dCol = lineDist('col', c);
+                    const useRow = dRow <= dCol;
+                    mismatches.push({
+                        r,
+                        c,
+                        v,
+                        axis: useRow ? 'row' : 'col',
+                        index: useRow ? r : c,
+                        dist: Math.min(dRow, dCol),
+                    });
+                }
+            }
+        }
+        if (mismatches.length > 0) {
+            mismatches.sort((a, b) => a.dist - b.dist);
+            const m = mismatches[0];
+            const hintObj = {
+                isError: true,
+                isCrossConflict: true,
+                isTrial: false,
+                clueText: '',
+                targetLine: { axis: m.axis, index: m.index },
+                cells: [{ r: m.r, c: m.c, val: -1, action: 'clear', prevVal: m.v }],
+                title: `Conflict \u00b7 ${axisName(m.axis, m.index)}`,
+                level1Msg: `Double-check ${axisName(m.axis, m.index)} — one mark clashes with the rest of the board.`,
+                level2Msg: `${axisName(m.axis, m.index)} still matches its own clue, but ${coordStr(m.r, m.c)} conflicts with intersecting lines in our solution.`,
+                level2Detail: `Clear or undo ${coordStr(m.r, m.c)} (unless you are following an alternate valid solution).`,
+                level3Msg: '',
+                level3Detail: '',
+            };
+            refreshNonogramHintCopy(hintObj, false);
+            return hintObj;
+        }
+    }
+
+    // 2) Priority 1: Pure line deductions sorted by simplest technique tier -> closest to last move -> most cells deduced
+    const candidates = [];
+    for (const [axis, count, parsedList] of [
+        ['row', ng.rows, check.parsedRows],
+        ['col', ng.cols, check.parsedCols],
+    ]) {
+        for (let idx = 0; idx < count; idx++) {
+            const line = getLineArr(axis, idx);
+            const clues = parsedList[idx];
+            const L = line.length;
+            const dp = solveNonogramLineDP(line, clues);
+            if (!dp.possible || dp.forced.length === 0) continue;
+
+            const cluesSum = clues.reduce((a, b) => a + b, 0);
+            const clueStr = clues.length ? clues.join(' ') : '0';
+            const forcedOnes = dp.forced.filter(f => f.val === 1);
+            const forcedZeros = dp.forced.filter(f => f.val === 0);
+            const minSpan = clues.length > 0 ? cluesSum + clues.length - 1 : 0;
+            const runsNow = getNonogramRuns(line);
+            const runsComplete = runsNow.length === clues.length && runsNow.every((x, i) => x === clues[i]);
+            const totalNew = dp.forced.length;
+
+            let tier = 4;
+            let techTitle = 'Line Deduction';
+            let level1Msg = `Take a closer look at ${axisName(axis, idx)} (clues: ${clueStr}) — your marks narrow down ${totalNew} cell${totalNew === 1 ? '' : 's'}.`;
+            let level2Msg = `Combining clues [${clueStr}] with your existing \u25a0 and \u00d7 marks leaves only one option for ${totalNew} cell${totalNew === 1 ? '' : 's'} on ${axisName(axis, idx)}.`;
+            let level2Detail = `Clues [${clueStr}] on ${L} cells \u2192 ${totalNew} forced cell(s)`;
+
+            if (clues.length === 0) {
+                tier = 1;
+                techTitle = 'Empty Line';
+                level1Msg = `Check ${axisName(axis, idx)} — its clue is 0, so the entire line is easy to close.`;
+                level2Msg = `${axisName(axis, idx)} has no filled blocks at all (clue 0), so every remaining blank cell must be \u00d7.`;
+                level2Detail = `Empty line \u2192 cross out all ${forcedZeros.length} remaining cell(s)`;
+            } else if (forcedOnes.length === 0 && runsComplete) {
+                tier = 1;
+                techTitle = 'Line Complete';
+                level1Msg = `Check ${axisName(axis, idx)} — all its dark blocks are already complete.`;
+                level2Msg = `Every clue in [${clueStr}] is already placed on ${axisName(axis, idx)}, so all remaining blank squares must be \u00d7.`;
+                level2Detail = `All blocks placed \u2192 close ${forcedZeros.length} remaining blank cell(s) with \u00d7`;
+            } else if (minSpan === L && line.every(v => v === -1)) {
+                tier = 2;
+                techTitle = 'Full Line Fit';
+                level1Msg = `Look at ${axisName(axis, idx)} (clues: ${clueStr}) — it fills the whole line with zero wiggle room.`;
+                level2Msg = `With 1-cell \u00d7 gaps between blocks, [${clueStr}] spans all ${L} cells (${cluesSum} filled + ${clues.length - 1} gaps), locking the entire line.`;
+                level2Detail = `Exact span: ${cluesSum} + ${clues.length - 1} gap(s) = ${L} cells`;
+            } else {
+                const blankOverlap = _computeBlankLineOverlapPositions(L, clues);
+                const hitsBlankOverlap = forcedOnes.some(f => blankOverlap.has(f.pos));
+                const touchesEdgeOne = forcedOnes.some(f => f.pos < (clues[0] || 0) && line[0] === 1) ||
+                    forcedOnes.some(f => f.pos >= L - (clues[clues.length - 1] || 0) && line[L - 1] === 1);
+
+                if (hitsBlankOverlap) {
+                    tier = 3;
+                    const maxClue = Math.max(...clues);
+                    techTitle = 'Overlap';
+                    level1Msg = `Focus on ${axisName(axis, idx)} (clues: ${clueStr}) — a large clue forces guaranteed \u25a0 cells.`;
+                    if (clues.length === 1) {
+                        level2Msg = `Clue ${maxClue} on a ${L}-cell line can only shift by ${L - maxClue} space(s), so the middle ${2 * maxClue - L} cell(s) are always filled (\u25a0).`;
+                        level2Detail = `Overlap = ${maxClue} \u2212 (${L} \u2212 ${maxClue}) = ${2 * maxClue - L} guaranteed \u25a0`;
+                    } else {
+                        level2Msg = `Shifting [${clueStr}] as far left and as far right as possible forces overlapping \u25a0 blocks in ${axisName(axis, idx)}.`;
+                        level2Detail = `Slack = ${L} \u2212 ${minSpan} = ${L - minSpan} cell(s) across ${clues.length} clues`;
+                    }
+                } else if (touchesEdgeOne || line[0] === 1 || line[L - 1] === 1) {
+                    tier = 3;
+                    techTitle = 'Edge Anchor';
+                    level1Msg = `Look near the edge of ${axisName(axis, idx)} (clues: ${clueStr}) — a border mark locks an end block.`;
+                    level2Msg = `A \u25a0 near the border anchors the end clue of [${clueStr}], extending it inward and capping it with \u00d7.`;
+                    level2Detail = `Border clues: start=${clues[0]}, end=${clues[clues.length - 1]}`;
+                } else if (forcedOnes.length === 0) {
+                    tier = 3;
+                    techTitle = 'Reach Elimination';
+                    level1Msg = `Check ${axisName(axis, idx)} (clues: ${clueStr}) — some blank spots can be crossed out (\u00d7).`;
+                    level2Msg = `No block from [${clueStr}] can reach or fit into certain segments of ${axisName(axis, idx)}, so those squares must be \u00d7.`;
+                    level2Detail = `Unreachable or too-narrow gaps \u2192 mark ${forcedZeros.length} \u00d7`;
+                } else if (cluesSum === L) {
+                    tier = 2;
+                    techTitle = 'Full Line Fit';
+                }
+            }
+
+            const cells = makeCells(axis, idx, dp.forced);
+            const hintObj = {
+                tier,
+                dist: lineDist(axis, idx),
+                countScore: cells.length,
+                isError: false,
+                isTrial: false,
+                clueText: clueStr,
+                targetLine: { axis, index: idx },
+                cells,
+                title: `${techTitle} \u00b7 ${axisName(axis, idx)}`,
+                level1Msg,
+                level2Msg,
+                level2Detail,
+                level3Msg: '',
+                level3Detail: '',
+            };
+            refreshNonogramHintCopy(hintObj, false);
+            candidates.push(hintObj);
+        }
+    }
+
+    if (candidates.length > 0) {
+        candidates.sort((a, b) => a.tier - b.tier || a.dist - b.dist || b.countScore - a.countScore);
+        return candidates[0];
+    }
+
+    // 3) Priority 2: Line-solving stuck -> honest Trial / Bifurcation notice (+ optional 1 solved cell)
+    if (ng.solutionGrid) {
+        const rowBlanks = Array.from({ length: ng.rows }, (_, r) => ng.playerGrid[r].filter(v => v === -1).length);
+        const colBlanks = Array.from({ length: ng.cols }, (_, c) => ng.playerGrid.reduce((acc, row) => acc + (row[c] === -1 ? 1 : 0), 0));
+        const unknowns = [];
+        for (let r = 0; r < ng.rows; r++) {
+            for (let c = 0; c < ng.cols; c++) {
+                if (ng.playerGrid[r][c] === -1) {
+                    const d = ng.lastPlayCell
+                        ? (Math.abs(r - ng.lastPlayCell.r) + Math.abs(c - ng.lastPlayCell.c))
+                        : (rowBlanks[r] + colBlanks[c]);
+                    const val = ng.solutionGrid[r][c];
+                    unknowns.push({ r, c, val, d });
+                }
+            }
+        }
+        if (unknowns.length > 0) {
+            unknowns.sort((a, b) => (ng.lastPlayCell ? (a.d - b.d || b.val - a.val) : (b.val - a.val || a.d - b.d)));
+            const pick = unknowns[0];
+            const hintObj = {
+                isError: false,
+                isTrial: true,
+                clueText: '',
+                targetLine: { axis: 'row', index: pick.r },
+                cells: [{ r: pick.r, c: pick.c, val: pick.val, action: 'set' }],
+                title: 'Trial Needed (Beyond Line Logic)',
+                level1Msg: `Single-line logic is stuck — look near ${axisName('row', pick.r)} (requires lookahead).`,
+                level2Msg: `No individual row or column yields any forced cell by pure line logic alone. Breaking this step requires bifurcation (trial & error across lines).`,
+                level2Detail: `Not pure line logic: Step 3 reveals 1 helpful cell from the solved board.`,
+                level3Msg: '',
+                level3Detail: '',
+            };
+            refreshNonogramHintCopy(hintObj, false);
+            return hintObj;
+        }
+    }
+    return null;
+}
+
+function applyNonogramHint(hintObj) {
+    const ng = state.nonogram;
+    if (!ng.isPlayMode || ng.isSolved || !hintObj || !Array.isArray(hintObj.cells) || hintObj.cells.length === 0) return;
+
+    pushNonogramPlayUndo();
+    const touchedRows = new Set();
+    const touchedCols = new Set();
+    let hasZeroSet = false;
+    let hasNonClear = false;
+    for (const item of hintObj.cells) {
+        const val = item.action === 'clear' ? -1 : item.val;
+        ng.playerGrid[item.r][item.c] = val;
+        ng.selectedPlayCell = { r: item.r, c: item.c };
+        ng.lastPlayCell = { r: item.r, c: item.c };
+        if (val !== -1) {
+            hasNonClear = true;
+            touchedRows.add(item.r);
+            touchedCols.add(item.c);
+            if (val === 0) hasZeroSet = true;
+        }
+    }
+    ng.hintState = null;
+    if (hasNonClear && ng.autoCross) {
+        applyNonogramAutoCrossOnLines(touchedRows, touchedCols, hasZeroSet);
+    }
+
+    const bannerMsg = hintObj.isError
+        ? `${hintObj.title}: cleared ${hintObj.cells.length} conflicting cell(s).`
+        : `${hintObj.title}: applied ${hintObj.cells.length} cell(s).`;
+
+    if (!_finishNonogramStrokeCheck()) {
+        showBanner('info', bannerMsg);
+    }
+}
+
+async function handleNonogramHintClick() {
+    const ng = state.nonogram;
+    if (state.isLoading || ng.isSolved || !ng.isPlayMode) return;
+    const check = validateNonogramState(false);
+    if (!check.isValid) {
+        showBanner('error', 'Please fix invalid clues before requesting a hint.');
+        return;
+    }
+    if (isNonogramSolvedByPlayer()) {
+        _finishNonogramStrokeCheck();
+        return;
+    }
+
+    if (!ng.solutionGrid) {
+        setLoading(true, 'Validating puzzle for hint...');
+        try {
+            const res = await fetch(apiUrl('/api/nonogram/solve-manual'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    rows: ng.rows,
+                    cols: ng.cols,
+                    row_clues: check.parsedRows,
+                    col_clues: check.parsedCols,
+                }),
+            });
+            const data = await parseJsonSafe(res);
+            if (res.ok && data.success && data.solution_grid) {
+                ng.solutionGrid = data.solution_grid;
+            }
+        } catch (err) {
+            // Proceed with pure line logic even if server lookup fails
+        } finally {
+            setLoading(false);
+        }
+    }
+
+    const curHash = computeNonogramBoardHash();
+    if (ng.hintState && ng.hintState.boardHash === curHash) {
+        if (ng.hintState.level < 3) {
+            ng.hintState.level += 1;
+            renderNonogramPlayGrid();
+            validateNonogramState(false);
+            updateControlsUI();
+            return;
+        }
+        applyNonogramHint(ng.hintState.hint);
+        return;
+    }
+
+    const hint = computeBestNonogramHint();
+    if (!hint) {
+        showBanner('info', 'No further hints available on the board.');
+        return;
+    }
+
+    ng.hintState = {
+        boardHash: curHash,
+        targetLine: hint.targetLine,
+        level: 1,
+        hint,
+    };
+    renderNonogramPlayGrid();
+    validateNonogramState(false);
+    updateControlsUI();
+}
+
+function toggleNonogramSolutionVisibility() {
+    const ng = state.nonogram;
+    if (!ng.isSolved) return;
+    ng.hideSolution = !ng.hideSolution;
+    saveDraftToStorage();
+    renderNonogramPlayGrid();
+    updateControlsUI();
+}
+
+function downloadNonogramPNG() {
+    const ng = state.nonogram;
+    const cell = Math.max(16, Math.min(34, Math.floor(680 / Math.max(ng.rows, ng.cols))));
+    const padL = 130;
+    const padT = 120;
+    const padR = 20;
+    const padB = 20;
+    const w = padL + ng.cols * cell + padR;
+    const h = padT + ng.rows * cell + padB;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.fillStyle = '#334155';
+    ctx.font = `bold ${Math.max(10, Math.floor(cell * 0.48))}px Inter, sans-serif`;
+
+    // Row clues
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (let r = 0; r < ng.rows; r++) {
+        const txt = (ng.rowTexts[r] || '0').trim() || '0';
+        ctx.fillText(txt, padL - 8, padT + r * cell + cell * 0.5);
+    }
+
+    // Col clues (stacked bottom-up)
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    const lineH = Math.max(12, Math.floor(cell * 0.54));
+    for (let c = 0; c < ng.cols; c++) {
+        const nums = parseNonogramLineText(ng.colTexts[c]).clues;
+        const drawList = nums.length ? nums : [0];
+        for (let idx = 0; idx < drawList.length; idx++) {
+            const y = padT - 6 - (drawList.length - 1 - idx) * lineH;
+            ctx.fillText(String(drawList[idx]), padL + c * cell + cell * 0.5, y);
+        }
+    }
+
+    // Play cells
+    const isPlay = Boolean(ng.isPlayMode && !ng.isSolved);
+    for (let r = 0; r < ng.rows; r++) {
+        for (let c = 0; c < ng.cols; c++) {
+            const key = `${r},${c}`;
+            let val = null;
+            if (ng.isSolved && !ng.hideSolution) {
+                val = ng.solutionGrid && ng.solutionGrid[r] ? ng.solutionGrid[r][c] : null;
+            } else if (isPlay && Array.isArray(ng.playerGrid) && ng.playerGrid[r]) {
+                val = ng.playerGrid[r][c];
+            } else if (ng.revealedCells.has(key) && ng.solutionGrid && ng.solutionGrid[r]) {
+                val = ng.solutionGrid[r][c];
+            }
+            const x = padL + c * cell;
+            const y = padT + r * cell;
+            if (val === 1) {
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(x, y, cell, cell);
+            } else if (val === 0) {
+                ctx.fillStyle = '#cbd5e1';
+                ctx.beginPath();
+                ctx.arc(x + cell * 0.5, y + cell * 0.5, Math.max(1.5, cell * 0.1), 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+    }
+
+    // Grid borders
+    for (let r = 0; r <= ng.rows; r++) {
+        ctx.beginPath();
+        ctx.lineWidth = (r === 0 || r === ng.rows || r % 5 === 0) ? 2 : 0.8;
+        ctx.strokeStyle = (r === 0 || r === ng.rows || r % 5 === 0) ? '#1e293b' : '#cbd5e1';
+        ctx.moveTo(padL, padT + r * cell);
+        ctx.lineTo(padL + ng.cols * cell, padT + r * cell);
+        ctx.stroke();
+    }
+    for (let c = 0; c <= ng.cols; c++) {
+        ctx.beginPath();
+        ctx.lineWidth = (c === 0 || c === ng.cols || c % 5 === 0) ? 2 : 0.8;
+        ctx.strokeStyle = (c === 0 || c === ng.cols || c % 5 === 0) ? '#1e293b' : '#cbd5e1';
+        ctx.moveTo(padL + c * cell, padT);
+        ctx.lineTo(padL + c * cell, padT + ng.rows * cell);
+        ctx.stroke();
+    }
+
+    const a = document.createElement('a');
+    a.download = `nonogram-${ng.rows}x${ng.cols}.png`;
+    a.href = canvas.toDataURL('image/png');
+    a.click();
+}
+
+async function copyNonogramText() {
+    const ng = state.nonogram;
+    const isPlay = Boolean(ng.isPlayMode && !ng.isSolved);
+    const lines = [];
+    for (let r = 0; r < ng.rows; r++) {
+        let rowStr = '';
+        for (let c = 0; c < ng.cols; c++) {
+            const key = `${r},${c}`;
+            let val = null;
+            if (ng.isSolved && !ng.hideSolution) {
+                val = ng.solutionGrid && ng.solutionGrid[r] ? ng.solutionGrid[r][c] : null;
+            } else if (isPlay && Array.isArray(ng.playerGrid) && ng.playerGrid[r]) {
+                val = ng.playerGrid[r][c];
+            } else if (ng.revealedCells.has(key) && ng.solutionGrid && ng.solutionGrid[r]) {
+                val = ng.solutionGrid[r][c];
+            }
+            rowStr += val === 1 ? '\u2588' : (val === 0 ? '\u00d7' : '\u00b7');
+        }
+        lines.push(rowStr);
+    }
+    try {
+        await navigator.clipboard.writeText(lines.join('\n'));
+        showBanner('success', 'Copied Nonogram result to clipboard!');
+    } catch (e) {
+        showBanner('warning', 'Clipboard copy was blocked by the browser.');
+    }
+}
+
+async function handleNonogramImageFile(file) {
+    hideBanner();
+    hideUploadError();
+    setLoading(true, 'Extracting Nonogram clues from image...');
+
+    try {
+        const base64 = await prepareImageDataUrl(file);
+        if (base64.length > 14 * 1024 * 1024) {
+            showUploadError('Compressed image still exceeds upload limit. Please crop the puzzle closer and try again.');
+            return;
+        }
+
+        const res = await fetch(apiUrl('/api/nonogram/solve-image'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image_base64: base64, extract_only: true }),
+        });
+        const data = await parseJsonSafe(res);
+
+        if (!res.ok || !data.success) {
+            showUploadError(data.error || 'Could not detect a Nonogram puzzle in this image.', data.suggested_mode || null);
+            return;
+        }
+
+        const ng = state.nonogram;
+        pushNonogramUndo();
+        ng.rows = data.rows;
+        ng.cols = data.cols;
+        ng.rowTexts = (data.row_clues || []).map(arr => arr.join(' '));
+        ng.colTexts = (data.col_clues || []).map(arr => arr.join('\n'));
+        ng.uncertainRows = new Set(data.uncertain_rows || []);
+        ng.uncertainCols = new Set(data.uncertain_cols || []);
+        ng.serverInvalidRows = new Set(data.invalid_rows || []);
+        ng.serverInvalidCols = new Set(data.invalid_cols || []);
+        ng.revealedCells.clear();
+        ng.isPlayMode = false;
+        ng.playerGrid = [];
+        ng.playUndoStack = [];
+        ng.hintState = null;
+        ng.selectedPlayCell = null;
+        ng.lastPlayCell = null;
+        ng.hideSolution = false;
+
+        if (data.auto_solved && data.solution_grid) {
+            ng.solutionGrid = data.solution_grid;
+            ng.isSolved = true;
+            ng.solveMs = data.solve_ms;
+            ng.steps = data.steps;
+            ng.statusText = 'Solved';
+            ng.statusKind = 'success';
+            ng.resultMessage = `Extracted ${ng.rows}\u00d7${ng.cols} puzzle cleanly and solved in ${data.solve_ms} ms (${data.steps} steps).`;
+            showBanner('success', `Nonogram solved from image in ${data.solve_ms} ms (${data.steps} steps)!`);
+        } else {
+            ng.solutionGrid = null;
+            ng.isSolved = false;
+            ng.solveMs = data.solve_ms ? data.solve_ms : null;
+            ng.steps = data.steps ? data.steps : null;
+            const hasIssues = Boolean(
+                data.warning ||
+                ng.uncertainRows.size ||
+                ng.uncertainCols.size ||
+                ng.serverInvalidRows.size ||
+                ng.serverInvalidCols.size
+            );
+            if (hasIssues) {
+                ng.statusText = (ng.uncertainRows.size || ng.uncertainCols.size) ? 'Needs Review' : 'Check Clues';
+                ng.statusKind = (ng.serverInvalidRows.size || ng.serverInvalidCols.size) ? 'error' : 'warning';
+                ng.resultMessage = data.warning || 'Please inspect the highlighted clues and click Play Puzzle or Solve Puzzle.';
+                showBanner('warning', ng.resultMessage);
+            } else {
+                ng.statusText = 'Clues Ready';
+                ng.statusKind = 'neutral';
+                ng.resultMessage = `Extracted ${ng.rows}\u00d7${ng.cols} clues. Click Play Puzzle to solve yourself with Hints, or click Solve Puzzle.`;
+                showBanner('info', ng.resultMessage);
+            }
+        }
+        saveDraftToStorage();
+        renderNonogramAll();
+    } catch (err) {
+        showUploadError('Unable to process the Nonogram image right now. Please try again.');
+    } finally {
+        uploadInputEl.value = '';
+        cameraInputEl.value = '';
+        setLoading(false);
+    }
+}
+
+async function solveNonogramManual() {
+    if (state.isLoading) return;
+    const ng = state.nonogram;
+    const check = validateNonogramState(false);
+
+    if (!check.isValid) {
+        const msg = check.invalidRows.size > 0 || check.invalidCols.size > 0
+            ? 'Cannot solve: one or more clue inputs exceed their row/column length (highlighted in red).'
+            : `Cannot solve: row clue total (${check.rowTotal}) does not match column clue total (${check.colTotal}).`;
+        ng.statusText = 'Validation Error';
+        ng.statusKind = 'error';
+        ng.resultMessage = msg;
+        renderNonogramResultPanel();
+        showBanner('error', msg);
+        return;
+    }
+
+    hideBanner();
+    hideUploadError();
+    setLoading(true, 'Solving Nonogram puzzle...');
+
+    try {
+        let solutionGrid = ng.solutionGrid;
+        let solveMs = ng.solveMs;
+        let steps = ng.steps;
+        let serverInvalidRows = [];
+        let serverInvalidCols = [];
+
+        if (!solutionGrid) {
+            const res = await fetch(apiUrl('/api/nonogram/solve-manual'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    rows: ng.rows,
+                    cols: ng.cols,
+                    row_clues: check.parsedRows,
+                    col_clues: check.parsedCols,
+                }),
+            });
+            const data = await parseJsonSafe(res);
+
+            if (!res.ok || !data.success || !data.solution_grid) {
+                serverInvalidRows = data.invalid_rows || [];
+                serverInvalidCols = data.invalid_cols || [];
+                ng.serverInvalidRows = new Set(serverInvalidRows);
+                ng.serverInvalidCols = new Set(serverInvalidCols);
+                ng.solutionGrid = null;
+                ng.isSolved = false;
+                ng.solveMs = data.solve_ms ?? null;
+                ng.steps = data.steps ?? null;
+                ng.statusText = 'No Solution';
+                ng.statusKind = 'error';
+                ng.resultMessage = data.error || 'No valid solution exists for the current clues.';
+                validateNonogramState(false);
+                renderNonogramResultPanel();
+                updateControlsUI();
+                showBanner('error', ng.resultMessage);
+                return;
+            }
+            solutionGrid = data.solution_grid;
+            solveMs = data.solve_ms;
+            steps = data.steps;
+        }
+
+        ng.uncertainRows.clear();
+        ng.uncertainCols.clear();
+        ng.serverInvalidRows.clear();
+        ng.serverInvalidCols.clear();
+        ng.revealedCells.clear();
+        ng.isPlayMode = false;
+        ng.hintState = null;
+        ng.solutionGrid = solutionGrid;
+        ng.isSolved = true;
+        ng.hideSolution = false;
+        ng.solveMs = solveMs ?? 0;
+        ng.steps = steps ?? 0;
+        ng.statusText = 'Solved';
+        ng.statusKind = 'success';
+        ng.resultMessage = `Solved ${ng.rows}\u00d7${ng.cols} puzzle in ${ng.solveMs} ms (${ng.steps} steps).`;
+
+        saveDraftToStorage();
+        buildNonogramBoardDOM();
+        renderNonogramPlayGrid();
+        validateNonogramState(false);
+        renderNonogramResultPanel();
+        updateControlsUI();
+        showBanner('success', `Nonogram solved in ${ng.solveMs} ms (${ng.steps} steps)!`);
+    } catch (err) {
+        showBanner('error', 'Unable to solve the Nonogram puzzle right now. Please try again.');
+    } finally {
+        setLoading(false);
+    }
+}
+
+const META_API_BASE = ((document.querySelector('meta[name="api-base"]') || {}).content || '').trim().replace(/\/+$/, '');
+const API_BASE = META_API_BASE || ((location.hostname === 'puzzlesolver.xyz' || location.hostname === 'www.puzzlesolver.xyz') ? 'https://api.puzzlesolver.xyz' : '');
+function apiUrl(path) {
+    return API_BASE ? `${API_BASE}${path}` : path;
+}
+
+async function parseJsonSafe(res) {
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (ct.includes('application/json')) {
+        return await res.json();
+    }
+    const text = await res.text();
+    return { success: false, error: res.status >= 500 ? 'Server error while processing the request.' : (text.slice(0, 140) || `HTTP ${res.status}`) };
+}
+
+async function prepareImageDataUrl(file, maxDim = 2200) {
+    const rawDataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+    });
+    try {
+        const img = await new Promise((resolve, reject) => {
+            const el = new Image();
+            el.onload = () => resolve(el);
+            el.onerror = reject;
+            el.src = rawDataUrl;
+        });
+        const w = img.naturalWidth || img.width || 0;
+        const h = img.naturalHeight || img.height || 0;
+        if (w > 0 && h > 0 && Math.max(w, h) > maxDim) {
+            const scale = maxDim / Math.max(w, h);
+            const nw = Math.max(1, Math.round(w * scale));
+            const nh = Math.max(1, Math.round(h * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = nw;
+            canvas.height = nh;
+            const ctx = canvas.getContext('2d');
+            if (ctx) {
+                ctx.drawImage(img, 0, 0, nw, nh);
+                const resizedUrl = canvas.toDataURL('image/jpeg', 0.91);
+                if (resizedUrl && (resizedUrl.length < rawDataUrl.length || file.size > 9 * 1024 * 1024)) {
+                    return resizedUrl;
+                }
+            }
+        }
+    } catch (e) {
+        // Fall back to original DataURL if canvas resize fails
+    }
+    return rawDataUrl;
+}
+
+// ======================== API CALLS: IMAGE & MANUAL SOLVING ========================
+async function handleImageFile(file) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+        showUploadError('Please select a valid image file (PNG, JPG, or WEBP).');
+        return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+        showUploadError('Image file exceeds the 25 MB limit. Please choose or crop a smaller image.');
+        return;
+    }
+    state.lastUploadedFile = file;
+
+    if (state.gameMode === 'nonogram') {
+        await handleNonogramImageFile(file);
+        return;
+    }
+
+    if (state.isDrawingMode) {
+        stopDrawMode();
+    }
+
+    hideBanner();
+    hideUploadError();
+    setLoading(
+        true,
+        state.gameMode === 'classic'
+            ? 'Extracting Sudoku digits from image...'
+            : 'Extracting cages and clues from image...'
+    );
+
+    try {
+        const base64 = await prepareImageDataUrl(file);
+        if (base64.length > 14 * 1024 * 1024) {
+            showUploadError('Compressed image still exceeds upload limit. Please crop the puzzle closer and try again.');
+            return;
+        }
+
+        const res = await fetch(apiUrl('/api/solve-image'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image_base64: base64, mode: state.gameMode, extract_only: true }),
+        });
+
+        const data = await parseJsonSafe(res);
+
+        if (!res.ok || !data.success) {
+            if (data.given_grid) {
+                pushSudokuUndo();
+                state.givenGrid = data.given_grid;
+                state.cages = Array.isArray(data.cages)
+                    ? data.cages.map((c, idx) => ({
+                        id: c.id ?? idx + 1,
+                        sum: c.sum ?? null,
+                        cells: c.cells,
+                    }))
+                    : [];
+                state.nextCageId = state.cages.reduce((m, c) => Math.max(m, c.id), 0) + 1;
+                state.solutionGrid = null;
+                state.isSolvedView = false;
+                state.hideSolvedCells = false;
+                state.isPlayMode = false;
+                state.playerGrid = createEmptyGrid();
+                state.notesGrid = createEmptyNotesGrid();
+                state.isNoteMode = false;
+                state.wrongCell = null;
+                clearActiveHint();
+                state.playUndoStack = [];
+                state.uncertainCells = new Set((data.uncertain_cells || []).map(([r, c]) => `${r},${c}`));
+                saveDraftToStorage();
+                renderAll();
+            }
+            showUploadError(data.error || 'Could not extract the puzzle from this image.', data.suggested_mode || null);
+            return;
+        }
+
+        pushSudokuUndo();
+        state.givenGrid = data.given_grid;
+        state.cages = Array.isArray(data.cages)
+            ? data.cages.map((c, idx) => ({
+                id: c.id ?? idx + 1,
+                sum: c.sum ?? null,
+                cells: c.cells,
+            }))
+            : [];
+        state.nextCageId = state.cages.reduce((m, c) => Math.max(m, c.id), 0) + 1;
+        state.selectedCell = null;
+        state.selectedCageId = null;
+        state.hideSolvedCells = false;
+        state.isPlayMode = false;
+        state.playerGrid = createEmptyGrid();
+        state.notesGrid = createEmptyNotesGrid();
+        state.isNoteMode = false;
+        state.wrongCell = null;
+        clearActiveHint();
+        state.playUndoStack = [];
+        state.uncertainCells = new Set((data.uncertain_cells || []).map(([r, c]) => `${r},${c}`));
+
+        if (data.extracted_only || !data.solution_grid) {
+            state.solutionGrid = null;
+            state.isSolvedView = false;
+            solveMetaBadgeEl.textContent = '';
+            hideUploadError();
+            const summary = state.gameMode === 'classic'
+                ? `Extracted ${data.num_givens} digits`
+                : `Extracted ${state.cages.length} cages (total ${data.total_cage_sum}/405)`;
+            if (data.warning || state.uncertainCells.size > 0) {
+                showBanner(
+                    'warning',
+                    data.warning || `${summary} with ${state.uncertainCells.size} uncertain cell(s) highlighted in yellow. Edit if needed, then click Play Puzzle or Solve Puzzle.`
+                );
+            } else {
+                showBanner(
+                    'info',
+                    `${summary}. Edit if needed, click Play Puzzle to play yourself, or click Solve Puzzle.`
+                );
+            }
+        } else {
+            state.solutionGrid = data.solution_grid;
+            state.isSolvedView = true;
+            const metaText = state.gameMode === 'classic'
+                ? `Solved in ${data.solve_ms} ms · ${data.num_givens} givens`
+                : `Solved in ${data.solve_ms} ms · Total ${data.total_cage_sum}/405`;
+            solveMetaBadgeEl.textContent = metaText;
+            hideUploadError();
+            showBanner('success', `Puzzle solved from image (${metaText})!`);
+        }
+        saveDraftToStorage();
+        renderAll();
+    } catch (err) {
+        showUploadError('Unable to process the image right now. Please try again.');
+    } finally {
+        uploadInputEl.value = '';
+        cameraInputEl.value = '';
+        setLoading(false);
+    }
+}
+
+async function solveManualPuzzle() {
+    if (state.isLoading || state.isDrawingMode) return;
+
+    hideBanner();
+    hideUploadError();
+    setLoading(true, 'Finding solution...');
+
+    try {
+        const payload = {
+            given_grid: state.givenGrid,
+            cages: state.gameMode === 'classic'
+                ? []
+                : state.cages.map(c => ({
+                    id: c.id,
+                    sum: c.sum,
+                    cells: c.cells,
+                })),
+        };
+
+        const res = await fetch(apiUrl('/api/solve-manual'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+
+        const data = await parseJsonSafe(res);
+        if (!res.ok || !data.success) {
+            showBanner('error', data.error || 'The current puzzle has no valid solution.');
+            return;
+        }
+
+        state.solutionGrid = data.solution_grid;
+        state.selectedCell = null;
+        state.selectedCageId = null;
+        state.uncertainCells.clear();
+        state.isPlayMode = false;
+        state.playerGrid = createEmptyGrid();
+        state.notesGrid = createEmptyNotesGrid();
+        state.isNoteMode = false;
+        state.wrongCell = null;
+        clearActiveHint();
+        state.playUndoStack = [];
+        state.isSolvedView = true;
+        state.hideSolvedCells = false;
+
+        const metaText = `Solved in ${data.solve_ms} ms`;
+        solveMetaBadgeEl.textContent = metaText;
+        saveDraftToStorage();
+        showBanner('success', `Puzzle solved (${metaText})!`);
+        renderAll();
+    } catch (err) {
+        showBanner('error', 'Unable to solve the puzzle right now. Please try again.');
+    } finally {
+        setLoading(false);
+    }
+}
+
+function syncDrawingSumFromInput() {
+    const raw = cageSumInputEl.value.trim();
+    if (raw === '') {
+        state.drawingSum = null;
+    } else {
+        const val = Number(raw);
+        state.drawingSum = (Number.isInteger(val) && val >= 1 && val <= 45) ? val : null;
+    }
+    renderCagesSVG();
+}
+
+// ======================== GÁN SỰ KIỆN ========================
+btnModeKillerEl.addEventListener('click', () => switchGameMode('killer'));
+btnModeClassicEl.addEventListener('click', () => switchGameMode('classic'));
+btnModeNonogramEl.addEventListener('click', () => switchGameMode('nonogram'));
+if (btnSudokuGuideEl) {
+    btnSudokuGuideEl.addEventListener('click', () => scrollToGameGuide(state.gameMode));
+}
+if (btnNonogramGuideEl) {
+    btnNonogramGuideEl.addEventListener('click', () => scrollToGameGuide('nonogram'));
+}
+Object.entries(guideTabBtns).forEach(([mode, btn]) => {
+    if (btn) btn.addEventListener('click', () => setActiveGuideTab(mode));
+});
+document.querySelectorAll('.guide-step-btn').forEach(btn => {
+    btn.addEventListener('click', () => setGuideDemoStep(btn.dataset.demo, btn.dataset.step));
+});
+btnNonogramResizeEl.addEventListener('click', () => {
+    resizeNonogramGrid(nonogramRowsInputEl.value, nonogramColsInputEl.value);
+    nonogramRowsInputEl.blur();
+    nonogramColsInputEl.blur();
+});
+btnNonogramSolveEl.addEventListener('click', solveNonogramManual);
+btnNonogramPlayEl.addEventListener('click', startNonogramPlayMode);
+btnNonogramExitPlayEl.addEventListener('click', exitNonogramPlayToSetup);
+btnNonogramResetPlayEl.addEventListener('click', resetNonogramPlayBoard);
+btnNonogramResetSideEl.addEventListener('click', resetNonogramPlayBoard);
+btnNonogramUndoSideEl.addEventListener('click', undoNonogram);
+btnNonoToolFillEl.addEventListener('click', () => setNonogramPlayTool('fill'));
+btnNonoToolCrossEl.addEventListener('click', () => setNonogramPlayTool('cross'));
+if (btnNonoAutoCrossEl) {
+    btnNonoAutoCrossEl.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        toggleNonogramAutoCross();
+    });
+}
+btnNonogramNewEl.addEventListener('click', () => resetNonogramBoard(true));
+btnNonogramNewTopEl.addEventListener('click', () => resetNonogramBoard(true));
+btnNonogramUndoEl.addEventListener('click', undoNonogram);
+btnNonogramClearEl.addEventListener('click', () => resetNonogramBoard(true));
+btnNonogramHintEl.addEventListener('click', (e) => {
+    e.currentTarget.blur();
+    handleNonogramHintClick();
+});
+btnDismissNonogramHintEl.addEventListener('click', () => {
+    state.nonogram.hintState = null;
+    renderNonogramPlayGrid();
+    validateNonogramState(false);
+    updateControlsUI();
+});
+btnNonogramToggleSolutionEl.addEventListener('click', toggleNonogramSolutionVisibility);
+btnNonogramDownloadPngEl.addEventListener('click', downloadNonogramPNG);
+btnNonogramCopyTextEl.addEventListener('click', copyNonogramText);
+document.querySelectorAll('.nono-preset-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const [rStr, cStr] = btn.dataset.size.split('x');
+        resizeNonogramGrid(Number(rStr), Number(cStr));
+    });
+});
+[nonogramRowsInputEl, nonogramColsInputEl].forEach(inp => {
+    inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            resizeNonogramGrid(nonogramRowsInputEl.value, nonogramColsInputEl.value);
+        }
+    });
+});
+btnCloseBannerEl.addEventListener('click', hideBanner);
+btnCloseUploadErrorEl.addEventListener('click', hideUploadError);
+btnSwitchSuggestedModeEl.addEventListener('click', async () => {
+    const targetMode = state.suggestedMode;
+    const file = state.lastUploadedFile;
+    if (!targetMode || !file || state.isLoading) return;
+    switchGameMode(targetMode, false);
+    await handleImageFile(file);
+});
+dropzoneLabelEl.addEventListener('click', (e) => {
+    if (e.target.closest('#btn-camera-capture, #btn-upload-image') || state.isLoading) return;
+    uploadInputEl.click();
+});
+dropzoneLabelEl.addEventListener('keydown', (e) => {
+    if (e.target.closest('#btn-camera-capture')) return;
+    if ((e.key === 'Enter' || e.key === ' ') && !state.isLoading) {
+        e.preventDefault();
+        uploadInputEl.click();
+    }
+});
+const btnUploadImageEl = document.getElementById('btn-upload-image');
+if (btnUploadImageEl) {
+    btnUploadImageEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (state.isLoading) e.preventDefault();
+    });
+}
+btnCameraCaptureEl.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (state.isLoading) e.preventDefault();
+});
+btnCameraCaptureEl.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && !state.isLoading) {
+        e.preventDefault();
+        e.stopPropagation();
+        cameraInputEl.click();
+    }
+});
+cameraInputEl.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (file) handleImageFile(file);
+});
+btnDrawCageEl.addEventListener('click', (e) => { e.currentTarget.blur(); startDrawMode(); });
+btnConfirmDrawEl.addEventListener('click', (e) => { e.currentTarget.blur(); confirmDrawMode(); });
+btnCancelDrawEl.addEventListener('click', (e) => { e.currentTarget.blur(); cancelDrawMode(); });
+btnStopDrawEl.addEventListener('click', (e) => { e.currentTarget.blur(); stopDrawMode(); });
+btnAssignSumEl.addEventListener('click', assignCageSum);
+btnDeleteCageEl.addEventListener('click', deleteSelectedCage);
+btnPlayPuzzleEl.addEventListener('click', startPlayMode);
+btnClassicHintEl.addEventListener('click', (e) => { e.currentTarget.blur(); handleClassicHintClick(); });
+btnDismissClassicHintEl.addEventListener('click', () => {
+    clearActiveHint();
+    renderAll();
+});
+btnExitPlayEl.addEventListener('click', exitPlayModeToSetup);
+btnResetPlayEl.addEventListener('click', resetPlayBoard);
+btnResetPlaySideEl.addEventListener('click', resetPlayBoard);
+btnUndoPlaySideEl.addEventListener('click', undoSudoku);
+btnToggleNoteEl.addEventListener('click', (e) => { e.currentTarget.blur(); toggleNoteMode(); });
+btnToggleSolutionEl.addEventListener('click', toggleSudokuSolutionVisibility);
+btnDownloadSudokuPngEl.addEventListener('click', downloadSudokuPNG);
+btnCopySudokuTextEl.addEventListener('click', copySudokuText);
+btnSolveManualEl.addEventListener('click', solveManualPuzzle);
+btnNewPuzzleEl.addEventListener('click', () => resetToNewPuzzle(true));
+btnNewPuzzleTopEl.addEventListener('click', () => resetToNewPuzzle(true));
+btnUndoSudokuEl.addEventListener('click', undoSudoku);
+btnClearBoardEl.addEventListener('click', () => resetToNewPuzzle(true));
+btnEraseDigitEl.addEventListener('click', () => setDigitOnSelectedCell(0));
+if (btnNumpadEraseEl) {
+    btnNumpadEraseEl.addEventListener('click', () => setDigitOnSelectedCell(0));
+}
+
+document.querySelectorAll('.numpad-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const digit = Number(btn.dataset.digit);
+        setDigitOnSelectedCell(digit);
+    });
+});
+
+cageSumInputEl.addEventListener('input', () => {
+    if (!state.isDrawingMode) return;
+    syncDrawingSumFromInput();
+});
+
+cageSumInputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+        e.preventDefault();
+        if (state.isDrawingMode) {
+            confirmDrawMode();
+        } else {
+            assignCageSum();
+        }
+    }
+});
+
+document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+        const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+        if (activeTag !== 'input' && activeTag !== 'textarea') {
+            e.preventDefault();
+            if (state.gameMode === 'nonogram') {
+                undoNonogram();
+            } else {
+                undoSudoku();
+            }
+            return;
+        }
+    }
+    if (state.gameMode === 'nonogram') {
+        const ng = state.nonogram;
+        const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+        if (activeTag === 'input' || activeTag === 'textarea') return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        if (state.isLoading || ng.isSolved || !ng.isPlayMode) return;
+
+        if (e.key.toLowerCase() === 'x') {
+            e.preventDefault();
+            setNonogramPlayTool(ng.playTool === 'cross' ? 'fill' : 'cross');
+            return;
+        }
+        const sel = ng.selectedPlayCell || { r: 0, c: 0 };
+        if (e.key === 'ArrowUp' && sel.r > 0) {
+            e.preventDefault();
+            ng.selectedPlayCell = { r: sel.r - 1, c: sel.c };
+            renderNonogramPlayGrid();
+        } else if (e.key === 'ArrowDown' && sel.r < ng.rows - 1) {
+            e.preventDefault();
+            ng.selectedPlayCell = { r: sel.r + 1, c: sel.c };
+            renderNonogramPlayGrid();
+        } else if (e.key === 'ArrowLeft' && sel.c > 0) {
+            e.preventDefault();
+            ng.selectedPlayCell = { r: sel.r, c: sel.c - 1 };
+            renderNonogramPlayGrid();
+        } else if (e.key === 'ArrowRight' && sel.c < ng.cols - 1) {
+            e.preventDefault();
+            ng.selectedPlayCell = { r: sel.r, c: sel.c + 1 };
+            renderNonogramPlayGrid();
+        } else if (e.key === ' ' || e.key === 'Enter') {
+            e.preventDefault();
+            const baseVal = ng.playTool === 'cross' ? 0 : 1;
+            const cur = ng.playerGrid[sel.r] ? ng.playerGrid[sel.r][sel.c] : -1;
+            const nextVal = cur === baseVal ? -1 : baseVal;
+            if (setNonogramCellValue(sel.r, sel.c, nextVal, true)) {
+                if (nextVal !== -1 && ng.autoCross) {
+                    applyNonogramAutoCrossOnLines(new Set([sel.r]), new Set([sel.c]), nextVal === 0);
+                }
+                _finishNonogramStrokeCheck();
+            }
+        } else if (e.key === 'Backspace' || e.key === 'Delete') {
+            e.preventDefault();
+            if (setNonogramCellValue(sel.r, sel.c, -1, true)) {
+                _finishNonogramStrokeCheck();
+            }
+        }
+        return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (document.activeElement === cageSumInputEl) return;
+    if (state.isLoading || state.isSolvedView) return;
+
+    // In Draw Cage mode: digit keys directly fill Cage Sum, Enter confirms the cage
+    if (state.isDrawingMode) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            confirmDrawMode();
+            return;
+        }
+        if (state.drawingCells.length === 0) return;
+
+        if (e.key >= '0' && e.key <= '9') {
+            e.preventDefault();
+            const cur = cageSumInputEl.value.trim();
+            let nextStr = '';
+            if (cur === '' || cur.length >= 2) {
+                nextStr = e.key === '0' ? '' : e.key;
+            } else {
+                nextStr = cur + e.key;
+            }
+            cageSumInputEl.value = nextStr;
+            syncDrawingSumFromInput();
+            if (nextStr !== '' && Number(nextStr) > 45) {
+                showBanner('warning', 'Cage sum must be an integer between 1 and 45.');
+            }
+            return;
+        }
+        if (e.key === 'Backspace') {
+            e.preventDefault();
+            cageSumInputEl.value = cageSumInputEl.value.slice(0, -1);
+            syncDrawingSumFromInput();
+            return;
+        }
+        if (e.key === 'Delete') {
+            e.preventDefault();
+            cageSumInputEl.value = '';
+            syncDrawingSumFromInput();
+            return;
+        }
+        return;
+    }
+
+    if (state.isPlayMode && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        toggleNoteMode();
+        return;
+    }
+
+    if (!state.selectedCell) return;
+
+    if (e.key >= '1' && e.key <= '9') {
+        setDigitOnSelectedCell(Number(e.key));
+    } else if (e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') {
+        setDigitOnSelectedCell(0);
+    } else if (e.key === 'ArrowUp' && state.selectedCell.r > 0) {
+        e.preventDefault();
+        state.selectedCell = { r: state.selectedCell.r - 1, c: state.selectedCell.c };
+        state.selectedCageId = null;
+        renderAll();
+    } else if (e.key === 'ArrowDown' && state.selectedCell.r < 8) {
+        e.preventDefault();
+        state.selectedCell = { r: state.selectedCell.r + 1, c: state.selectedCell.c };
+        state.selectedCageId = null;
+        renderAll();
+    } else if (e.key === 'ArrowLeft' && state.selectedCell.c > 0) {
+        e.preventDefault();
+        state.selectedCell = { r: state.selectedCell.r, c: state.selectedCell.c - 1 };
+        state.selectedCageId = null;
+        renderAll();
+    } else if (e.key === 'ArrowRight' && state.selectedCell.c < 8) {
+        e.preventDefault();
+        state.selectedCell = { r: state.selectedCell.r, c: state.selectedCell.c + 1 };
+        state.selectedCageId = null;
+        renderAll();
+    }
+});
+
+// Upload via file input, full-page drag & drop, and Ctrl+V paste
+uploadInputEl.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (file) handleImageFile(file);
+});
+
+let dragDepth = 0;
+document.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    dragDepth++;
+    dropzoneLabelEl.classList.add('border-indigo-500', 'bg-indigo-50/70');
+});
+
+document.addEventListener('dragover', (e) => {
+    e.preventDefault();
+});
+
+document.addEventListener('dragleave', (e) => {
+    e.preventDefault();
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) {
+        dropzoneLabelEl.classList.remove('border-indigo-500', 'bg-indigo-50/70');
+    }
+});
+
+document.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dragDepth = 0;
+    dropzoneLabelEl.classList.remove('border-indigo-500', 'bg-indigo-50/70');
+    const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (file) handleImageFile(file);
+});
+
+document.addEventListener('paste', (e) => {
+    const items = e.clipboardData && e.clipboardData.items;
+    if (!items) return;
+    for (const item of items) {
+        if (item.type.startsWith('image/')) {
+            const file = item.getAsFile();
+            if (file) {
+                handleImageFile(file);
+                break;
+            }
+        }
+    }
+});
+
+let lastNonoViewportMode = getNonogramViewportMode();
+let nonoResizeTimer = null;
+window.addEventListener('resize', () => {
+    clearTimeout(nonoResizeTimer);
+    nonoResizeTimer = setTimeout(() => {
+        const nextMode = getNonogramViewportMode();
+        if (nextMode !== lastNonoViewportMode) {
+            lastNonoViewportMode = nextMode;
+            if (state.gameMode === 'nonogram') {
+                buildNonogramBoardDOM();
+                renderNonogramPlayGrid();
+                validateNonogramState(!(state.nonogram.isSolved || state.nonogram.isPlayMode));
+            }
+        }
+    }, 150);
+});
+
+// Khởi chạy ban đầu
+loadDraftFromStorage();
+const curPathname = (window.location.pathname || '/').replace(/\/+$/, '').toLowerCase() || '/';
+const pathModeMap = {
+    '/sudoku-solver': 'classic',
+    '/killer-sudoku-solver': 'killer',
+    '/nonogram-solver': 'nonogram',
+};
+const pathMode = pathModeMap[curPathname];
+const urlMode = (new URLSearchParams(window.location.search).get('mode') || '').toLowerCase();
+if (pathMode) {
+    state.gameMode = pathMode;
+} else if (urlMode === 'killer' || urlMode === 'classic' || urlMode === 'nonogram') {
+    state.gameMode = urlMode;
+}
+syncSeoMetaForMode(state.gameMode, false);
+setActiveGuideTab(state.gameMode);
+initBoardDOM();
+renderAll();
+buildNonogramBoardDOM();
+renderNonogramPlayGrid();
+validateNonogramState(!(state.nonogram.isSolved || state.nonogram.isPlayMode));
+renderNonogramResultPanel();
+updateControlsUI();

@@ -6,6 +6,16 @@
     <meta name="description" content="About PuzzleSolver: how our OCR vision pipeline, ONNX neural digit recognition, and exact C++ constraint solvers solve Killer Sudoku, Classic Sudoku, and Nonograms.">
     <meta name="theme-color" content="#4f46e5">
     <link rel="canonical" href="https://puzzlesolver.xyz/about">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="PuzzleSolver">
+    <meta property="og:title" content="About — PuzzleSolver">
+    <meta property="og:description" content="About PuzzleSolver: how our OCR vision pipeline, ONNX neural digit recognition, and exact C++ constraint solvers solve Killer Sudoku, Classic Sudoku, and Nonograms.">
+    <meta property="og:url" content="https://puzzlesolver.xyz/about">
+    <meta property="og:image" content="https://puzzlesolver.xyz/og-image.png">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="About — PuzzleSolver">
+    <meta name="twitter:description" content="About PuzzleSolver: how our OCR vision pipeline, ONNX neural digit recognition, and exact C++ constraint solvers solve Killer Sudoku, Classic Sudoku, and Nonograms.">
+    <meta name="twitter:image" content="https://puzzlesolver.xyz/og-image.png">
     <title>About — PuzzleSolver</title>
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
@@ -77,9 +87,9 @@
         <section class="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-3">
             <h2 class="text-lg font-bold text-slate-800">Supported Puzzle Formats</h2>
             <ul class="list-disc pl-5 space-y-1.5 text-sm sm:text-base text-slate-600">
-                <li><strong>Killer Sudoku (9&times;9):</strong> Recognizes dashed cages, small corner sum clues, and pre-filled givens; includes interactive cage drawing and step-by-step sum/tuple hints.</li>
-                <li><strong>Classic Sudoku (9&times;9):</strong> Supports phone screenshots, web puzzles, and crisp newspaper captures with instant logical/backtracking solve and Play Mode.</li>
-                <li><strong>Nonogram / Picross (5&times;5 up to 35&times;35):</strong> Automatically detects grid size and row/column clue sequences across light, dark, and stylized puzzle apps, flagging uncertain digits for one-click review.</li>
+                <li><a href="/killer-sudoku-solver" class="font-bold text-indigo-700 hover:underline">Killer Sudoku Solver (9&times;9):</a> Recognizes dashed cages, small corner sum clues, and pre-filled givens; includes interactive cage drawing and step-by-step sum/tuple hints.</li>
+                <li><a href="/sudoku-solver" class="font-bold text-indigo-700 hover:underline">Classic Sudoku Solver (9&times;9):</a> Supports phone screenshots, web puzzles, and crisp newspaper captures with instant logical/backtracking solve and Play Mode.</li>
+                <li><a href="/nonogram-solver" class="font-bold text-indigo-700 hover:underline">Nonogram / Picross Solver (4&times;4 up to 35&times;35+):</a> Automatically detects grid size and row/column clue sequences across light, dark, and stylized puzzle apps, flagging uncertain digits for one-click review.</li>
             </ul>
         </section>
     </main>
@@ -87,8 +97,11 @@
     <footer class="bg-white border-t border-slate-200 mt-auto">
         <div class="max-w-5xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-500">
             <div>&copy; 2026 <span class="font-semibold text-slate-700">PuzzleSolver</span></div>
-            <nav aria-label="Footer navigation" class="flex flex-wrap items-center justify-center gap-4 text-xs">
+            <nav aria-label="Footer navigation" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs">
                 <a href="/" class="hover:text-indigo-600 transition-colors">Home</a>
+                <a href="/killer-sudoku-solver" class="hover:text-indigo-600 transition-colors">Killer Sudoku Solver</a>
+                <a href="/sudoku-solver" class="hover:text-indigo-600 transition-colors">Sudoku Solver</a>
+                <a href="/nonogram-solver" class="hover:text-indigo-600 transition-colors">Nonogram Solver</a>
                 <a href="/about" class="text-indigo-600 font-semibold">About</a>
                 <a href="/privacy" class="hover:text-indigo-600 transition-colors">Privacy Policy</a>
                 <a href="/terms" class="hover:text-indigo-600 transition-colors">Terms of Service</a>
