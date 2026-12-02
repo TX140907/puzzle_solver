@@ -125,8 +125,8 @@ INDEX_ROUTE_SEO_META: Dict[str, Dict[str, Any]] = {
         "canonical": "https://puzzlesolver.xyz/killer-sudoku-solver",
         "title": "Killer Sudoku Solver — Online & Screenshot | PuzzleSolver",
         "description": "Free Killer Sudoku solver. Enter cages manually or upload a Killer Sudoku screenshot to solve the puzzle instantly.",
-        "h1": "Killer Sudoku Solver — Screenshot OCR & Cage Hints",
-        "intro": "Upload a Killer Sudoku screenshot or draw dashed cages manually to solve 9×9 boards in milliseconds, complete with Rule of 45 hints and pencil notes.",
+        "h1": "Killer Sudoku Solver — Solve from Screenshot",
+        "intro": "Upload or paste a Killer Sudoku screenshot to automatically detect dashed cages, corner sums, and digits, then solve the 9×9 board in seconds.",
         "upload_title": "Upload a Killer Sudoku Screenshot",
         "json_ld": _build_route_jsonld(
             "PuzzleSolver Killer Sudoku Solver",
@@ -153,8 +153,8 @@ INDEX_ROUTE_SEO_META: Dict[str, Dict[str, Any]] = {
         "canonical": "https://puzzlesolver.xyz/sudoku-solver",
         "title": "Sudoku Solver — Free Online & Screenshot | PuzzleSolver",
         "description": "Free 9x9 Sudoku solver. Enter numbers manually or upload a Sudoku screenshot to solve the puzzle instantly.",
-        "h1": "Classic Sudoku Solver — Screenshot OCR & Play Mode",
-        "intro": "Upload a photo or screenshot of any 9×9 Classic Sudoku—including newspaper scans and dark mode—or play interactively with Cross-Hatching and Naked Pair hints.",
+        "h1": "Classic Sudoku Solver — Solve from Screenshot",
+        "intro": "Upload or paste a Classic Sudoku screenshot or photo—including newspaper scans and dark mode—to read the grid and solve it instantly.",
         "upload_title": "Upload a Classic Sudoku Screenshot",
         "json_ld": _build_route_jsonld(
             "PuzzleSolver Classic Sudoku Solver",
@@ -181,8 +181,8 @@ INDEX_ROUTE_SEO_META: Dict[str, Dict[str, Any]] = {
         "canonical": "https://puzzlesolver.xyz/nonogram-solver",
         "title": "Nonogram Solver — Online & Screenshot (Picross) | PuzzleSolver",
         "description": "Free Nonogram & Picross solver. Enter row and column clues or upload a Nonogram screenshot to solve grids from 4x4 up to 35x35+.",
-        "h1": "Nonogram & Picross Solver — Screenshot OCR up to 35×35+",
-        "intro": "Solve Nonogram and Picross puzzles from 4×4 up to 35×35+ by uploading a screenshot or typing row and column clues, with 3-level logic hints and PNG export.",
+        "h1": "Nonogram & Picross Solver — Solve from Screenshot",
+        "intro": "Upload or paste a Nonogram or Picross screenshot (4×4 up to 35×35+) to read row and column clues automatically and get the full solution instantly.",
         "upload_title": "Upload a Nonogram Screenshot",
         "json_ld": _build_route_jsonld(
             "PuzzleSolver Nonogram & Picross Solver",
