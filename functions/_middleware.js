@@ -125,6 +125,12 @@ const ROUTE_SEO_META = {
   },
 };
 
+const MODE_QUERY_REDIRECTS = {
+  killer: '/killer-sudoku-solver',
+  classic: '/sudoku-solver',
+  nonogram: '/nonogram-solver',
+};
+
 export async function onRequest(context) {
   const url = new URL(context.request.url);
 
@@ -134,19 +140,49 @@ export async function onRequest(context) {
     return Response.redirect(url.toString(), 301);
   }
 
-  const response = await context.next();
-  const contentType = response.headers.get('content-type') || '';
-  if (!contentType.includes('text/html')) {
-    return response;
+  // 2. Redirect legacy ?mode=... URLs on "/" (or "/index.html") to clean canonical solver paths
+  const rawLower = url.pathname.toLowerCase();
+  if ((rawLower === '/' || rawLower === '/index.html') && url.searchParams.has('mode')) {
+    const modeParam = (url.searchParams.get('mode') || '').trim().toLowerCase();
+    const targetPath = MODE_QUERY_REDIRECTS[modeParam];
+    if (targetPath) {
+      const targetUrl = new URL(targetPath, url.origin);
+      for (const [k, v] of url.searchParams.entries()) {
+        if (k.toLowerCase() !== 'mode') {
+          targetUrl.searchParams.append(k, v);
+        }
+      }
+      return Response.redirect(targetUrl.toString(), 301);
+    }
   }
 
+  // 3. Normalize trailing slash, uppercase, or .html variants of solver routes with 301 redirect
   let cleanPath = url.pathname.replace(/\/+$/, '').toLowerCase() || '/';
   if (cleanPath.endsWith('.html')) {
     cleanPath = cleanPath.slice(0, -5) || '/';
   }
 
   const meta = ROUTE_SEO_META[cleanPath];
+  if (meta && url.pathname !== cleanPath) {
+    const targetUrl = new URL(cleanPath + url.search, url.origin);
+    return Response.redirect(targetUrl.toString(), 301);
+  }
+
   if (!meta) {
+    return context.next();
+  }
+
+  // 4. Serve index.html via ASSETS (required once web/404.html disables SPA fallback)
+  const indexReq = new Request(new URL('/', url.origin).toString(), {
+    method: context.request.method,
+    headers: context.request.headers,
+  });
+  const response = context.env && context.env.ASSETS
+    ? await context.env.ASSETS.fetch(indexReq)
+    : await context.next();
+
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('text/html')) {
     return response;
   }
 

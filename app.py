@@ -1019,21 +1019,13 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
 
         static_routes = {
             "/": ("index.html", "text/html; charset=utf-8", True),
-            "/index.html": ("index.html", "text/html; charset=utf-8", True),
             "/sudoku-solver": ("index.html", "text/html; charset=utf-8", True),
-            "/sudoku-solver.html": ("index.html", "text/html; charset=utf-8", True),
             "/killer-sudoku-solver": ("index.html", "text/html; charset=utf-8", True),
-            "/killer-sudoku-solver.html": ("index.html", "text/html; charset=utf-8", True),
             "/nonogram-solver": ("index.html", "text/html; charset=utf-8", True),
-            "/nonogram-solver.html": ("index.html", "text/html; charset=utf-8", True),
             "/about": ("about.html", "text/html; charset=utf-8", True),
-            "/about.html": ("about.html", "text/html; charset=utf-8", True),
             "/privacy": ("privacy.html", "text/html; charset=utf-8", True),
-            "/privacy.html": ("privacy.html", "text/html; charset=utf-8", True),
             "/terms": ("terms.html", "text/html; charset=utf-8", True),
-            "/terms.html": ("terms.html", "text/html; charset=utf-8", True),
             "/contact": ("contact.html", "text/html; charset=utf-8", True),
-            "/contact.html": ("contact.html", "text/html; charset=utf-8", True),
             "/robots.txt": ("robots.txt", "text/plain; charset=utf-8", False),
             "/sitemap.xml": ("sitemap.xml", "application/xml; charset=utf-8", False),
             "/ads.txt": ("ads.txt", "text/plain; charset=utf-8", False),
@@ -1047,7 +1039,38 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             "/styles.css": ("styles.css", "text/css; charset=utf-8", False),
         }
 
-        path = self.path.split("?")[0]
+        raw_path, _, query_str = self.path.partition("?")
+        if raw_path.lower() in ("/", "/index.html") and query_str:
+            mode_redirects = {
+                "killer": "/killer-sudoku-solver",
+                "classic": "/sudoku-solver",
+                "nonogram": "/nonogram-solver",
+            }
+            for part in query_str.split("&"):
+                k, _, v = part.partition("=")
+                if k.lower() == "mode" and v.lower() in mode_redirects:
+                    self.send_response(301)
+                    self.send_header("Location", mode_redirects[v.lower()])
+                    self.send_header("Content-Length", "0")
+                    self._send_security_headers(is_html=False)
+                    self.end_headers()
+                    return
+
+        norm_path = raw_path.rstrip("/").lower() or "/"
+        if norm_path.endswith(".html"):
+            norm_path = norm_path[:-5] or "/"
+            if norm_path == "/index":
+                norm_path = "/"
+        if norm_path in static_routes and raw_path != norm_path and static_routes[norm_path][2]:
+            loc = norm_path + (f"?{query_str}" if query_str else "")
+            self.send_response(301)
+            self.send_header("Location", loc)
+            self.send_header("Content-Length", "0")
+            self._send_security_headers(is_html=False)
+            self.end_headers()
+            return
+
+        path = raw_path
         if path in static_routes:
             rel_name, content_type, is_html = static_routes[path]
             if path == "/robots.txt" and self._is_api_subdomain():
