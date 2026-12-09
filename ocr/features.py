@@ -83,14 +83,17 @@ def normalize_digit_patch(crop_bin: np.ndarray) -> np.ndarray:
     return norm
 
 
-def extract_cell_digit_crop(cell_gray: np.ndarray, has_cage_sum: bool = False) -> Optional[np.ndarray]:
+def extract_cell_digit_crop_with_meta(
+    cell_gray: np.ndarray, has_cage_sum: bool = False
+) -> Tuple[Optional[np.ndarray], Optional[Dict[str, float]]]:
     """
     Segment a single Sudoku given digit from a warped cell grayscale image.
     Handles both digital screenshots and blurry / unevenly lit newspaper photos.
-    Returns a binary uint8 crop (0/255) or None if the cell appears empty.
+    Returns `(crop_bin, meta)` where `crop_bin` is a binary uint8 crop (0/255) or None if empty,
+    and `meta` carries crop-level contrast and connectivity metrics for board-relative filtering.
     """
     if cell_gray is None or cell_gray.size == 0:
-        return None
+        return None, None
     if len(cell_gray.shape) == 3:
         cell_gray = cv2.cvtColor(cell_gray, cv2.COLOR_BGR2GRAY)
 
@@ -99,7 +102,7 @@ def extract_cell_digit_crop(cell_gray: np.ndarray, has_cage_sum: bool = False) -
     x0, x1 = int(round(cw * 0.16)), int(round(cw * 0.84))
     raw_roi = cell_gray[y0:y1, x0:x1]
     if raw_roi.size == 0:
-        return None
+        return None, None
 
     ring = np.concatenate([
         raw_roi[:4, :].ravel(),
@@ -130,7 +133,7 @@ def extract_cell_digit_crop(cell_gray: np.ndarray, has_cage_sum: bool = False) -
     norm = cv2.divide(cell_gray, np.maximum(bg, 1), scale=255)
     roi = norm[y0:y1, x0:x1]
     if roi.size == 0:
-        return None
+        return None, None
 
     # Handle stylized white-filled dark-outlined digits on shaded cell backgrounds (e.g. colored/gray app themes)
     if not is_dark_mode and bg_med < 232.0 and int(np.sum(raw_roi >= 240)) >= 85:
@@ -153,27 +156,46 @@ def extract_cell_digit_crop(cell_gray: np.ndarray, has_cage_sum: bool = False) -
         if best_c is not None:
             p1 = float(np.percentile(raw_roi, 1))
             if bg_med < 120.0 or p1 > 10.0:
-                return None
+                return None, None
             k, bx, by, bw, bh = best_c
             strong_dark = (raw_roi <= 35).astype(np.uint8) * 255
             pad_mask = np.zeros_like(bright)
             cv2.drawContours(pad_mask, [k], -1, 255, thickness=7)
             if int(np.sum((pad_mask > 0) & (strong_dark > 0))) < 35:
-                return None
+                return None, None
             cmask = np.zeros_like(bright)
             cv2.drawContours(cmask, [k], -1, 255, thickness=cv2.FILLED)
-            return (cmask[by : by + bh, bx : bx + bw] & bright[by : by + bh, bx : bx + bw]).copy()
+            crop_stylized = (cmask[by : by + bh, bx : bx + bw] & bright[by : by + bh, bx : bx + bw]).copy()
+            return crop_stylized, {
+                "csep": 180.0,
+                "fg_med": 30.0,
+                "largest_cc_frac": 1.0,
+                "wh": bw / float(max(1, bh)),
+            }
         if bg_med < 110.0:
-            return None
+            return None, None
 
     raw_span = float(np.percentile(raw_roi, 96) - np.percentile(raw_roi, 4))
     norm_span = float(np.percentile(roi, 96) - np.percentile(roi, 4))
     if raw_span < 16.0 or (
-        not is_dark_mode and bg_med < 110.0 and (bg_med < 65.0 or dark_contrast < 24.0)
+        not is_dark_mode
+        and bg_med < 110.0
+        and (
+            bg_med < 34.0
+            or dark_contrast < 24.0
+            or (
+                bg_med < 65.0
+                and (
+                    dark_contrast < 0.55 * bg_med
+                    or bright_contrast > 18.0
+                    or norm_span < 100.0
+                )
+            )
+        )
     ):
-        return None
+        return None, None
     if norm_span < 35.0 and raw_span < 32.0:
-        return None
+        return None, None
 
     # Gentle 3x3 blur suppresses paper grain while keeping blurry digit strokes whole under Otsu
     blur_roi = cv2.GaussianBlur(roi, (3, 3), 0)
@@ -186,12 +208,27 @@ def extract_cell_digit_crop(cell_gray: np.ndarray, has_cage_sum: bool = False) -
         core_blur = blur_roi[cy0:cy1, cx0:cx1]
         core_span = float(np.percentile(core_blur, 96) - np.percentile(core_blur, 4)) if core_blur.size > 0 else 0.0
         if core_span >= 28.0:
-            core_otsu, _ = cv2.threshold(core_blur, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
-            if core_otsu > otsu_thr + 18.0:
+            core_otsu, core_th = cv2.threshold(core_blur, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)
+            core_fg = core_th > 0
+            core_bg = ~core_fg
+            core_sep = (
+                float(np.mean(core_blur[core_bg]) - np.mean(core_blur[core_fg]))
+                if (np.any(core_fg) and np.any(core_bg))
+                else 0.0
+            )
+            if core_otsu > otsu_thr + 18.0 and core_sep >= 26.0:
                 otsu_thr = core_otsu
                 _, th = cv2.threshold(blur_roi, otsu_thr, 255, cv2.THRESH_BINARY_INV)
     if norm_span < 32.0 or (otsu_thr > 235 and float(np.percentile(roi, 5)) > 205):
-        return None
+        return None, None
+    # Reject empty cells whose blurred Otsu foreground/background separation is too weak
+    # (unimodal halftone/newsprint paper grain splits near its mean and creates phantom blobs).
+    fg_mask = th > 0
+    bg_mask = ~fg_mask
+    if not np.any(fg_mask) or not np.any(bg_mask):
+        return None, None
+    if float(np.mean(blur_roi[bg_mask]) - np.mean(blur_roi[fg_mask])) < 26.0:
+        return None, None
 
     # Clear contiguous residual grid border rows/cols walking inward from outer edges of roi (up to 8px)
     max_edge = min(8, rh // 4, rw // 4)
@@ -244,7 +281,7 @@ def extract_cell_digit_crop(cell_gray: np.ndarray, has_cage_sum: bool = False) -
 
     cnts, _ = cv2.findContours(th, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     if not cnts:
-        return None
+        return None, None
 
     # Zero out curved/offset grid borders and thick edge bevel/frame bars before merging/filtering
     max_vbar_w = max(22, int(round(rw * 0.34)))
@@ -270,7 +307,7 @@ def extract_cell_digit_crop(cell_gray: np.ndarray, has_cage_sum: bool = False) -
 
     cnts, _ = cv2.findContours(th, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     if not cnts:
-        return None
+        return None, None
 
     compact_min_h = max(14, int(round(ch * 0.30)))
     min_h = max(14, int(round(ch * 0.35)))
@@ -287,7 +324,7 @@ def extract_cell_digit_crop(cell_gray: np.ndarray, has_cage_sum: bool = False) -
         if h >= 8 and w >= 3 and fg >= 14:
             raw_comps.append((x, y, w, h))
     if not raw_comps:
-        return None
+        return None, None
 
     # Merge touching or narrowly gapped stroke fragments belonging to a single handwritten digit (e.g. split '4' or '8')
     parent = list(range(len(raw_comps)))
@@ -440,7 +477,7 @@ def extract_cell_digit_crop(cell_gray: np.ndarray, has_cage_sum: bool = False) -
             best_fg = fg_pixels
 
     if best_box is None:
-        return None
+        return None, None
 
     x, y, w, h = best_box
     # If another distinct unmerged digit-sized note remains in the cell after stroke merging, treat cell as multi-note
@@ -448,22 +485,43 @@ def extract_cell_digit_crop(cell_gray: np.ndarray, has_cage_sum: bool = False) -
     unmerged_min_fg = max(95, int(round(best_fg * 0.28)))
     for idx, (_, _, _, nh, nfg) in enumerate(merged_comps):
         if idx != best_idx and nh >= unmerged_min_h and nfg >= unmerged_min_fg:
-            return None
+            return None, None
 
     if h < ch * 0.42:
         mid_notes = [nh for nh, _, _ in note_like_components if nh >= note_mid_h]
         other_heights = [nh for nh, _, idx in note_like_components if idx != best_idx and nh >= note_mid_h]
         max_other_h = max(other_heights, default=0)
         if len(mid_notes) >= 3 or max_other_h >= 0.72 * h:
-            return None
+            return None, None
 
     if w * h < ch * cw * 0.115 and h < ch * 0.48:
         significant_others = [nfg for _, nfg, idx in note_like_components if idx != best_idx and nfg >= 25]
         if len(significant_others) >= 2:
-            return None
+            return None, None
 
     crop = th[y : y + h, x : x + w].copy()
-    return crop
+    cmask = crop > 0
+    csep = float(np.mean(blur_roi[bg_mask]) - np.mean(blur_roi[y : y + h, x : x + w][cmask]))
+    fg_med = float(np.median(roi[y : y + h, x : x + w][cmask]))
+    n_cc, _, cc_stats, _ = cv2.connectedComponentsWithStats(crop)
+    largest_cc = max((int(cc_stats[i, cv2.CC_STAT_AREA]) for i in range(1, n_cc)), default=0)
+    largest_cc_frac = largest_cc / float(max(1, int(np.sum(cmask))))
+    wh = w / float(max(1, h))
+    return crop, {
+        "csep": csep,
+        "fg_med": fg_med,
+        "largest_cc_frac": largest_cc_frac,
+        "wh": wh,
+    }
+
+
+def extract_cell_digit_crop(cell_gray: np.ndarray, has_cage_sum: bool = False) -> Optional[np.ndarray]:
+    """
+    Segment a single Sudoku given digit from a warped cell grayscale image.
+    Handles both digital screenshots and blurry / unevenly lit newspaper photos.
+    Returns a binary uint8 crop (0/255) or None if the cell appears empty.
+    """
+    return extract_cell_digit_crop_with_meta(cell_gray, has_cage_sum=has_cage_sum)[0]
 
 
 def extract_digit_features(crop_bin: np.ndarray) -> np.ndarray:

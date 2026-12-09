@@ -196,10 +196,10 @@ def verify_sudoku_grid(warped_gray: np.ndarray) -> Tuple[bool, Dict[str, Any]]:
     return is_9x9_grid, info
 
 
-def _rectify_warped_grid(board_color: np.ndarray) -> np.ndarray:
+def _rectify_warped_grid(board_color: np.ndarray, min_dev: float = 14.0) -> np.ndarray:
     """
     Nắn thẳng cục bộ lưới 9x9 cho bảng 900x900 (trang sách cong hoặc mép ngoài bị lệch).
-    Nếu mọi đường kẻ đã trùng khớp (<= 3.5 px) như ảnh chụp màn hình, trả về nguyên bản không nội suy lại.
+    Nếu mọi đường kẻ đã trùng khớp (<= min_dev px) như ảnh chụp màn hình, trả về nguyên bản không nội suy lại.
     """
     h, w = board_color.shape[:2]
     if h != 900 or w != 900:
@@ -294,7 +294,7 @@ def _rectify_warped_grid(board_color: np.ndarray) -> np.ndarray:
         float(np.max(np.abs(v_grid - ideal_arr[None, :]))),
         float(np.max(np.abs(h_grid - ideal_arr[:, None]))),
     )
-    if max_dev <= 14.0:
+    if max_dev <= min_dev:
         return board_color
 
     vx_10x10 = np.zeros((10, 10), dtype=np.float32)

@@ -11,7 +11,7 @@ if PACKAGE_DIR not in sys.path:
 
 from ocr.features import (
     TrainedDigitClassifier,
-    extract_cell_digit_crop,
+    extract_cell_digit_crop_with_meta,
     extract_digit_features,
     get_digit_template_bank,
     get_digit_template_matrices,
@@ -57,7 +57,7 @@ class KillerSudokuOCR:
         has_neural = use_neural and self.neural_clf is not None and self.neural_clf.reload_if_needed()
 
         # Chữ số '1' dạng nét dọc cực mảnh (vạch thẳng đứng, không thể là 3/6/8/9 viết tay)
-        if w / float(h) < 0.24:
+        if w / float(h) < 0.28:
             return 1, 0.94, 0.35
 
         # Chữ số '1' viết tay/serif có nét mũ trên hoặc gạch chân nhưng phần thân giữa (38%..82% chiều cao) chỉ là 1 cột dọc rất hẹp
@@ -300,15 +300,39 @@ class KillerSudokuOCR:
         Trả về (grid, uncertain_cells [[r, c], ...], scored_cells [(margin, r, c), ...]).
         """
         head_set: Set[Tuple[int, int]] = {(int(hr), int(hc)) for hr, hc in cage_heads} if cage_heads else set()
+        candidates: Dict[Tuple[int, int], Tuple[np.ndarray, Dict[str, float]]] = {}
+        for r in range(9):
+            for c in range(9):
+                cell_img = cells_9x9[r, c]
+                cell_gray = cv2.cvtColor(cell_img, cv2.COLOR_BGR2GRAY) if len(cell_img.shape) == 3 else cell_img
+                crop, meta = extract_cell_digit_crop_with_meta(cell_gray, has_cage_sum=((r, c) in head_set))
+                if crop is not None and meta is not None:
+                    candidates[(r, c)] = (crop, meta)
+
+        # Lọc vết tẩy mờ, chữ in mặt sau xuyên giấy và ghi chú nhiều chữ số bằng chì nhạt
+        # theo ngưỡng tương đối so với độ tương phản chữ thật trên cùng bảng (tránh ảnh hưởng giấy báo mờ).
+        if len(candidates) >= 12:
+            ref_sep = float(np.percentile([m["csep"] for _, m in candidates.values()], 75))
+            if ref_sep >= 70.0:
+                to_drop = []
+                for rc, (_, m) in candidates.items():
+                    rel_sep = m["csep"] / ref_sep
+                    is_faint_ghost = m["csep"] < 42.0 and rel_sep < 0.46 and m["fg_med"] >= 185.0
+                    is_frag_ghost = rel_sep < 0.62 and m["fg_med"] >= 182.0 and m["largest_cc_frac"] < 0.65
+                    is_faint_wide_note = rel_sep < 0.45 and m["fg_med"] >= 182.0 and m["wh"] >= 0.88
+                    if is_faint_ghost or is_frag_ghost or is_faint_wide_note:
+                        to_drop.append(rc)
+                for rc in to_drop:
+                    del candidates[rc]
+
         grid = np.zeros((9, 9), dtype=np.int32)
         uncertain_cells: List[List[int]] = []
         scored_cells: List[Tuple[float, int, int]] = []
         for r in range(9):
             for c in range(9):
-                cell_img = cells_9x9[r, c]
-                cell_gray = cv2.cvtColor(cell_img, cv2.COLOR_BGR2GRAY) if len(cell_img.shape) == 3 else cell_img
-                crop = extract_cell_digit_crop(cell_gray, has_cage_sum=((r, c) in head_set))
-                if crop is not None:
+                item = candidates.get((r, c))
+                if item is not None:
+                    crop, _ = item
                     d, score, margin = self.classify_digit_with_info(crop, allow_zero=False, use_neural=True)
                     grid[r, c] = d
                     scored_cells.append((margin, r, c))

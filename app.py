@@ -430,6 +430,35 @@ def detect_killer_cages_and_ocr(
     return board_color, cells_9x9, cages, total_cage_sum, given_grid, uncertain_cells, max_cage_size
 
 
+def detect_classic_sudoku_and_ocr(
+    board_color: np.ndarray,
+    cells_9x9: Any,
+) -> Tuple[np.ndarray, Any, np.ndarray, List[List[int]], List[Tuple[float, int, int]], bool]:
+    """Run Classic Sudoku OCR, proactively rectifying severely curved boards when it improves validity/recall."""
+    with OCR_LOCK:
+        given_grid, uncertain_cells, scored_cells = OCR_ENGINE.read_given_digits_with_uncertainty(cells_9x9)
+
+    used_rectified = False
+    rect_board = _rectify_warped_grid(board_color, min_dev=18.0)
+    if rect_board is not board_color:
+        rect_cells = split_cells(rect_board, grid_size=9)
+        with OCR_LOCK:
+            rect_grid, rect_unc, rect_scored = OCR_ENGINE.read_given_digits_with_uncertainty(rect_cells)
+        orig_err = validate_manual_puzzle(given_grid, [])
+        rect_err = validate_manual_puzzle(rect_grid, [])
+        if (orig_err and not rect_err) or (
+            not rect_err and int(np.sum(rect_grid > 0)) > int(np.sum(given_grid > 0))
+        ):
+            board_color = rect_board
+            cells_9x9 = rect_cells
+            given_grid = rect_grid
+            uncertain_cells = rect_unc
+            scored_cells = rect_scored
+            used_rectified = True
+
+    return board_color, cells_9x9, given_grid, uncertain_cells, scored_cells, used_rectified
+
+
 def cleanup_stale_debug_files(max_age_sec: float = 600.0) -> None:
     """Remove leftover temporary upload/solver files older than max_age_sec from DEBUG_DIR."""
     global _LAST_CLEANUP_TIME
@@ -1270,8 +1299,9 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                 return sorted(merged)
 
             if mode == "classic":
-                with OCR_LOCK:
-                    given_grid, uncertain_cells, scored_cells = OCR_ENGINE.read_given_digits_with_uncertainty(cells_9x9)
+                board_color, cells_9x9, given_grid, uncertain_cells, scored_cells, used_rectified = (
+                    detect_classic_sudoku_and_ocr(board_color, cells_9x9)
+                )
 
                 num_givens = int(np.sum(given_grid > 0))
                 if num_givens < 10:
@@ -1316,6 +1346,23 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                     return
 
                 err_msg = validate_manual_puzzle(given_grid, [])
+                if err_msg and not used_rectified:
+                    rect_board = _rectify_warped_grid(board_color, min_dev=14.0)
+                    if rect_board is not board_color:
+                        rect_cells = split_cells(rect_board, grid_size=9)
+                        with OCR_LOCK:
+                            rect_grid, rect_unc, rect_scored = OCR_ENGINE.read_given_digits_with_uncertainty(rect_cells)
+                        rect_err = validate_manual_puzzle(rect_grid, [])
+                        if not rect_err and int(np.sum(rect_grid > 0)) >= 10:
+                            board_color = rect_board
+                            cells_9x9 = rect_cells
+                            given_grid = rect_grid
+                            uncertain_cells = rect_unc
+                            scored_cells = rect_scored
+                            num_givens = int(np.sum(given_grid > 0))
+                            err_msg = ""
+                            used_rectified = True
+
                 if extract_only:
                     merged_uncertain = _merge_coords(
                         uncertain_cells,
@@ -1361,6 +1408,28 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                 if "[timeout]" in engine_name:
                     self._send_json(500, {"success": False, "error": SOLVER_ERROR_MESSAGE})
                     return
+                if solution is None and not used_rectified:
+                    rect_board = _rectify_warped_grid(board_color, min_dev=14.0)
+                    if rect_board is not board_color:
+                        rect_cells = split_cells(rect_board, grid_size=9)
+                        with OCR_LOCK:
+                            rect_grid, rect_unc, rect_scored = OCR_ENGINE.read_given_digits_with_uncertainty(rect_cells)
+                        if not validate_manual_puzzle(rect_grid, []) and int(np.sum(rect_grid > 0)) >= 10:
+                            rect_sol, rect_eng, rect_ms = solve_puzzle(
+                                rect_grid, [], tmp_txt_path, timeout_sec=SOLVER_TIMEOUT_SECONDS
+                            )
+                            if "[timeout]" in rect_eng:
+                                self._send_json(500, {"success": False, "error": SOLVER_ERROR_MESSAGE})
+                                return
+                            if rect_sol is not None:
+                                given_grid = rect_grid
+                                uncertain_cells = rect_unc
+                                scored_cells = rect_scored
+                                num_givens = int(np.sum(given_grid > 0))
+                                solution = rect_sol
+                                engine_name = rect_eng
+                                solve_ms = rect_ms
+                                used_rectified = True
                 if solution is None:
                     if not uncertain_cells and scored_cells:
                         uncertain_cells = [[int(r), int(c)] for _, r, c in scored_cells[:2]]
