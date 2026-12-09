@@ -553,7 +553,10 @@
                     <div id="classic-hint-panel" class="hidden col-span-2 space-y-2.5">
                         <div id="classic-hint-card" class="hidden rounded-xl border border-amber-200 bg-amber-50/95 px-3.5 py-2.5 text-left shadow-sm">
                             <div class="flex items-center justify-between gap-2">
-                                <span id="classic-hint-title" class="text-xs font-extrabold uppercase tracking-wider text-amber-800"></span>
+                                <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span id="classic-hint-title" class="text-xs font-extrabold uppercase tracking-wider text-amber-800"></span>
+                                    <span id="classic-hint-level-badge" class="hidden px-1.5 py-0.5 rounded bg-amber-200/80 text-[10px] font-bold text-amber-900"></span>
+                                </div>
                                 <button id="btn-dismiss-classic-hint" type="button" aria-label="Dismiss hint"
                                         class="text-amber-600 hover:text-amber-900 rounded-md px-1.5 py-0.5 text-sm font-bold leading-none transition-colors">
                                     &times;

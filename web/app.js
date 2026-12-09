@@ -106,6 +106,7 @@ const btnDeleteCageEl = document.getElementById('btn-delete-cage');
 const classicHintPanelEl = document.getElementById('classic-hint-panel');
 const classicHintCardEl = document.getElementById('classic-hint-card');
 const classicHintTitleEl = document.getElementById('classic-hint-title');
+const classicHintLevelBadgeEl = document.getElementById('classic-hint-level-badge');
 const classicHintMsgEl = document.getElementById('classic-hint-msg');
 const classicHintFormulaEl = document.getElementById('classic-hint-formula');
 const boardHintFormulaBarEl = document.getElementById('board-hint-formula-bar');
@@ -850,6 +851,18 @@ function renderBoardCells() {
         ? (state.givenGrid[selR][selC] || (state.isPlayMode ? state.playerGrid[selR][selC] : 0))
         : 0;
     const hint = ((state.gameMode === 'classic' || state.gameMode === 'killer') && state.isPlayMode && !state.isSolvedView) ? state.activeHint : null;
+    const hintLvl = hint ? (hint.level || hint.maxLevel || 3) : 0;
+    const hintMaxLvl = hint ? (hint.maxLevel || 3) : 3;
+    const showHintTarget = Boolean(hint && hintLvl >= hintMaxLvl);
+    const showHintCause = Boolean(hint && hintLvl >= 2);
+    const showHintAffected = Boolean(hint && hintLvl >= hintMaxLvl);
+    const showHintUnit = Boolean(hint && hintLvl >= 1);
+    const showHintFocus = Boolean(hint && hintLvl === 1 && !hint.unitSet.size && !hint.highlightCageSet.size && hint.focusSet && hint.focusSet.size > 0);
+    const isHintNoteStatusVisible = (st) => {
+        if (!st || !hint) return false;
+        if (st === 'cause') return hintLvl >= 2;
+        return hintLvl >= hintMaxLvl;
+    };
 
     for (let r = 0; r < 9; r++) {
         for (let c = 0; c < 9; c++) {
@@ -873,10 +886,11 @@ function renderBoardCells() {
             const isWrong = state.isPlayMode && playerVal > 0 && state.solutionGrid && playerVal !== state.solutionGrid[r][c];
 
             const isHintErrorCell = Boolean(hint && hint.errorCellSet && hint.errorCellSet.has(key));
-            const isHintTarget = Boolean(hint && hint.targetCell && hint.targetCell.r === r && hint.targetCell.c === c);
-            const isHintCause = Boolean(hint && hint.causeSet && hint.causeSet.has(key));
-            const isHintAffected = Boolean(hint && hint.affectedSet && hint.affectedSet.has(key));
-            const isHintUnit = Boolean(hint && hint.unitSet && hint.unitSet.has(key));
+            const isHintTarget = Boolean(showHintTarget && hint.targetCell && hint.targetCell.r === r && hint.targetCell.c === c);
+            const isHintCause = Boolean(showHintCause && hint.causeSet && hint.causeSet.has(key));
+            const isHintAffected = Boolean(showHintAffected && hint.affectedSet && hint.affectedSet.has(key));
+            const isHintUnit = Boolean(showHintUnit && hint.unitSet && hint.unitSet.has(key));
+            const isHintFocus = Boolean(showHintFocus && hint.focusSet.has(key));
 
             const isSelectedSingle = state.selectedCell && selR === r && selC === c && state.selectedCageId === null;
             const isInSelectedCage = selectedCageSet.has(key);
@@ -898,6 +912,8 @@ function renderBoardCells() {
                 cellEl.classList.add('bg-sky-100', 'ring-2', 'ring-inset', 'ring-sky-500');
             } else if (isHintAffected) {
                 cellEl.classList.add('bg-rose-50', 'ring-2', 'ring-inset', 'ring-rose-400');
+            } else if (isHintFocus) {
+                cellEl.classList.add('bg-amber-50', 'ring-2', 'ring-inset', 'ring-amber-400');
             } else if (isHintUnit) {
                 cellEl.classList.add(hint && hint.isRule45 ? 'bg-amber-50' : 'bg-sky-50');
             } else if (isInSelectedCage) {
@@ -934,14 +950,23 @@ function renderBoardCells() {
             } else {
                 span.textContent = '';
                 const cellNotes = state.notesGrid[r][c];
-                const hasHintNotes = Boolean(hint && hint.cellsWithNoteHints && hint.cellsWithNoteHints.has(key));
-                if (notesEl && state.isPlayMode && ((cellNotes && cellNotes.size > 0) || hasHintNotes)) {
+                let hasVisibleHintNotes = false;
+                if (hint && hint.cellsWithNoteHints && hint.cellsWithNoteHints.has(key)) {
+                    for (let d = 1; d <= 9; d++) {
+                        if (isHintNoteStatusVisible(hint.noteStatusMap[`${r},${c}:${d}`])) {
+                            hasVisibleHintNotes = true;
+                            break;
+                        }
+                    }
+                }
+                if (notesEl && state.isPlayMode && ((cellNotes && cellNotes.size > 0) || hasVisibleHintNotes)) {
                     notesEl.className = state.gameMode === 'killer'
                         ? 'notes-grid absolute inset-0 grid grid-cols-3 grid-rows-3 p-[2px] pt-[15px] sm:pt-[17px] pointer-events-none select-none z-10'
                         : 'notes-grid absolute inset-0 grid grid-cols-3 grid-rows-3 p-0.5 pointer-events-none select-none z-10';
                     for (let d = 1; d <= 9; d++) {
                         const nSpan = notesEl.children[d - 1];
-                        const status = hint && hint.noteStatusMap ? hint.noteStatusMap[`${r},${c}:${d}`] : null;
+                        const rawStatus = hint && hint.noteStatusMap ? hint.noteStatusMap[`${r},${c}:${d}`] : null;
+                        const status = isHintNoteStatusVisible(rawStatus) ? rawStatus : null;
                         const showDigit = Boolean(cellNotes && cellNotes.has(d)) || status === 'add';
                         if (status === 'target') {
                             nSpan.className = 'flex items-center justify-center text-[9px] sm:text-[10px] leading-none font-extrabold bg-emerald-200 text-emerald-900 rounded-sm';
@@ -1242,7 +1267,8 @@ function updateControlsUI() {
         if (hs && hs.hint) {
             const h = hs.hint;
             const lvl = hs.level || 1;
-            const tone = h.isError ? 'rose' : (h.isTrial ? 'violet' : 'amber');
+            const tone = h.isError ? 'rose' : ((h.isTrial || h.isLookahead) ? 'violet' : 'amber');
+            const activeTitle = (lvl === 1 && h.level1Title) ? h.level1Title : h.title;
             const cardTone = tone === 'rose'
                 ? 'rounded-xl border border-rose-200 bg-rose-50/95 px-3.5 py-2.5 text-left shadow-sm'
                 : (tone === 'violet'
@@ -1271,7 +1297,7 @@ function updateControlsUI() {
 
             nonogramHintCardEl.className = cardTone;
             nonogramHintTitleEl.className = titleTone;
-            nonogramHintTitleEl.textContent = h.title;
+            nonogramHintTitleEl.textContent = activeTitle;
             nonogramHintLevelBadgeEl.className = badgeTone;
             nonogramHintLevelBadgeEl.textContent = `Step ${lvl}/3`;
             nonogramHintMsgEl.className = msgTone;
@@ -1288,7 +1314,7 @@ function updateControlsUI() {
 
             // Under-board compact hint bar (useful on mobile)
             nonogramBoardHintBarEl.className = `rounded-xl border px-3.5 py-2 text-center shadow-sm ${tone === 'rose' ? 'border-rose-200 bg-rose-50/95 text-rose-950' : (tone === 'violet' ? 'border-violet-200 bg-violet-50/95 text-violet-950' : 'border-amber-200 bg-amber-50/95 text-amber-950')}`;
-            nonogramBoardHintTitleEl.textContent = `${h.title} (${lvl}/3)`;
+            nonogramBoardHintTitleEl.textContent = `${activeTitle} (${lvl}/3)`;
             nonogramBoardHintTextEl.textContent = activeText;
 
             if (lvl < 3) {
@@ -1398,23 +1424,86 @@ function updateControlsUI() {
     classicHintPanelEl.classList.toggle('hidden', !showSudokuHintPanel);
     btnClassicHintEl.disabled = locked || !showSudokuHintPanel;
     if (showSudokuHintPanel && state.activeHint) {
-        classicHintTitleEl.textContent = state.activeHint.title;
-        classicHintMsgEl.textContent = state.activeHint.message;
-        classicHintCardEl.classList.remove('hidden');
-        if (state.activeHint.formula) {
-            classicHintFormulaEl.textContent = state.activeHint.formula;
+        const ah = state.activeHint;
+        const maxLvl = ah.maxLevel || 3;
+        const lvl = Math.min(ah.level || maxLvl, maxLvl);
+        const tone = ah.type === 'fix_wrong' ? 'rose' : (ah.isFallback ? 'violet' : 'amber');
+        classicHintCardEl.className = tone === 'rose'
+            ? 'rounded-xl border border-rose-200 bg-rose-50/95 px-3.5 py-2.5 text-left shadow-sm'
+            : (tone === 'violet'
+                ? 'rounded-xl border border-violet-200 bg-violet-50/95 px-3.5 py-2.5 text-left shadow-sm'
+                : 'rounded-xl border border-amber-200 bg-amber-50/95 px-3.5 py-2.5 text-left shadow-sm');
+        classicHintTitleEl.className = tone === 'rose'
+            ? 'text-xs font-extrabold uppercase tracking-wider text-rose-800'
+            : (tone === 'violet'
+                ? 'text-xs font-extrabold uppercase tracking-wider text-violet-800'
+                : 'text-xs font-extrabold uppercase tracking-wider text-amber-800');
+        classicHintMsgEl.className = tone === 'rose'
+            ? 'mt-1 text-xs sm:text-sm text-rose-950 leading-snug'
+            : (tone === 'violet'
+                ? 'mt-1 text-xs sm:text-sm text-violet-950 leading-snug'
+                : 'mt-1 text-xs sm:text-sm text-amber-950 leading-snug');
+        classicHintFormulaEl.className = tone === 'rose'
+            ? 'mt-2 rounded-lg border border-rose-300 bg-rose-100/80 px-2.5 py-1.5 font-mono text-xs sm:text-sm font-bold text-rose-950'
+            : (tone === 'violet'
+                ? 'mt-2 rounded-lg border border-violet-300 bg-violet-100/80 px-2.5 py-1.5 font-mono text-xs sm:text-sm font-bold text-violet-950'
+                : 'mt-2 rounded-lg border border-amber-300 bg-amber-100/80 px-2.5 py-1.5 font-mono text-xs sm:text-sm font-bold text-amber-950');
+
+        if (maxLvl > 1) {
+            classicHintLevelBadgeEl.className = tone === 'rose'
+                ? 'px-1.5 py-0.5 rounded bg-rose-200/80 text-[10px] font-bold text-rose-900'
+                : (tone === 'violet'
+                    ? 'px-1.5 py-0.5 rounded bg-violet-200/80 text-[10px] font-bold text-violet-900'
+                    : 'px-1.5 py-0.5 rounded bg-amber-200/80 text-[10px] font-bold text-amber-900');
+            classicHintLevelBadgeEl.textContent = `Step ${lvl}/${maxLvl}`;
+        } else {
+            classicHintLevelBadgeEl.className = 'hidden';
+        }
+
+        let activeTitle = ah.title;
+        let activeMsg = ah.message;
+        let activeFormula = ah.formula || '';
+        if (maxLvl === 3) {
+            if (lvl === 1) {
+                activeTitle = ah.level1Title || 'Hint \u00b7 Where to Look';
+                activeMsg = ah.level1Msg || ah.message;
+                activeFormula = '';
+            } else if (lvl === 2) {
+                activeTitle = ah.level2Title || ah.title;
+                activeMsg = ah.level2Msg || ah.message;
+                activeFormula = ah.level2Formula || '';
+            }
+        } else if (maxLvl === 2 && lvl === 1) {
+            activeTitle = ah.level1Title || ah.title;
+            activeMsg = ah.level1Msg || ah.message;
+            activeFormula = '';
+        }
+
+        classicHintTitleEl.textContent = activeTitle;
+        classicHintMsgEl.textContent = activeMsg;
+        if (activeFormula) {
+            classicHintFormulaEl.textContent = activeFormula;
             classicHintFormulaEl.classList.remove('hidden');
-            boardHintFormulaTitleEl.textContent = state.activeHint.title;
-            boardHintFormulaTextEl.textContent = state.activeHint.formula;
+            boardHintFormulaTitleEl.textContent = activeTitle;
+            boardHintFormulaTextEl.textContent = activeFormula;
             boardHintFormulaBarEl.classList.remove('hidden');
         } else {
             classicHintFormulaEl.classList.add('hidden');
             boardHintFormulaBarEl.classList.add('hidden');
         }
-        btnClassicHintLabelEl.textContent = 'Apply Hint';
-        btnClassicHintEl.className = 'w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-colors';
+
+        if (lvl < maxLvl) {
+            btnClassicHintLabelEl.textContent = (maxLvl === 3 && lvl === 1)
+                ? 'Show Technique (2/3)'
+                : `Show Answer (${maxLvl}/${maxLvl})`;
+            btnClassicHintEl.className = 'w-full inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-colors';
+        } else {
+            btnClassicHintLabelEl.textContent = ah.applyLabel || (ah.type === 'fix_wrong' ? 'Apply Fix' : (ah.type === 'normalize_notes' ? 'Fill / Fix Notes' : 'Apply Hint'));
+            btnClassicHintEl.className = 'w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-colors';
+        }
     } else {
-        classicHintCardEl.classList.add('hidden');
+        classicHintCardEl.className = 'hidden';
+        classicHintLevelBadgeEl.className = 'hidden';
         classicHintFormulaEl.classList.add('hidden');
         boardHintFormulaBarEl.classList.add('hidden');
         btnClassicHintLabelEl.textContent = 'Hint';
@@ -1990,13 +2079,41 @@ function setDigitOnSelectedCell(digit) {
         }
 
         if (state.isNoteMode && state.playerGrid[r][c] === 0) {
-            clearActiveHint();
+            const wasPresent = state.notesGrid[r][c].has(digit);
+            const activeElims = (state.activeHint && state.activeHint.type === 'eliminate_notes' && Array.isArray(state.activeHint.eliminations))
+                ? state.activeHint.eliminations
+                : null;
+            const matchedElimIdx = (wasPresent && activeElims)
+                ? activeElims.findIndex(e => e.r === r && e.c === c && e.digit === digit)
+                : -1;
+
             pushPlayUndo();
-            if (state.notesGrid[r][c].has(digit)) {
+            if (wasPresent) {
                 state.notesGrid[r][c].delete(digit);
             } else {
                 state.notesGrid[r][c].add(digit);
             }
+
+            if (matchedElimIdx >= 0) {
+                activeElims.splice(matchedElimIdx, 1);
+                if (state.activeHint.noteStatusMap) {
+                    delete state.activeHint.noteStatusMap[`${r},${c}:${digit}`];
+                }
+                if (activeElims.length === 0) {
+                    clearActiveHint();
+                } else {
+                    state.activeHint.affectedSet = new Set(activeElims.map(e => `${e.r},${e.c}`));
+                    state.activeHint.cellsWithNoteHints = new Set();
+                    if (state.activeHint.noteStatusMap) {
+                        for (const key of Object.keys(state.activeHint.noteStatusMap)) {
+                            state.activeHint.cellsWithNoteHints.add(key.split(':')[0]);
+                        }
+                    }
+                }
+            } else {
+                clearActiveHint();
+            }
+
             saveDraftToStorage();
             renderAll();
             return;
@@ -2235,6 +2352,17 @@ const _RULE45_REGIONS = (() => {
         for (let cc = c; cc < c + 3; cc++) for (let r = 0; r < 9; r++) cells.push([r, cc]);
         addRegion(3, `Columns ${c + 1}–${c + 3}`, cells);
     }
+    // k = 4: Adjacent row quadruples & col quadruples (covers 5-row/col complements too)
+    for (let r = 0; r < 6; r++) {
+        const cells = [];
+        for (let rr = r; rr < r + 4; rr++) for (let c = 0; c < 9; c++) cells.push([rr, c]);
+        addRegion(4, `Rows ${r + 1}–${r + 4}`, cells);
+    }
+    for (let c = 0; c < 6; c++) {
+        const cells = [];
+        for (let cc = c; cc < c + 4; cc++) for (let r = 0; r < 9; r++) cells.push([r, cc]);
+        addRegion(4, `Columns ${c + 1}–${c + 4}`, cells);
+    }
     return regions;
 })();
 
@@ -2291,6 +2419,7 @@ function _getCombinations(items, k) {
 function _finalizeClassicHint(hint) {
     hint.causeSet = new Set((hint.causeCells || []).map(p => `${p.r},${p.c}`));
     hint.unitSet = new Set((hint.unitCells || []).map(p => `${p.r},${p.c}`));
+    hint.focusSet = new Set((hint.focusCells || []).map(p => `${p.r},${p.c}`));
     hint.affectedSet = new Set((hint.eliminations || []).map(e => `${e.r},${e.c}`));
     if (!hint.errorCellSet) {
         hint.errorCellSet = new Set((hint.errorCells || []).map(p => `${p.r},${p.c}`));
@@ -2302,6 +2431,30 @@ function _finalizeClassicHint(hint) {
         for (const key of Object.keys(hint.noteStatusMap)) {
             hint.cellsWithNoteHints.add(key.split(':')[0]);
         }
+    }
+    if (hint.maxLevel === undefined) {
+        if (hint.type === 'fix_wrong' || hint.type === 'normalize_notes') {
+            hint.maxLevel = 1;
+        } else if (hint.isFallback) {
+            hint.maxLevel = 2;
+        } else {
+            hint.maxLevel = 3;
+        }
+    }
+    if (hint.level === undefined) {
+        hint.level = 1;
+    }
+    if (!hint.level1Title) {
+        hint.level1Title = hint.isFallback ? 'Direct Hint \u00b7 Where to Look' : 'Hint \u00b7 Where to Look';
+    }
+    if (!hint.level2Title) {
+        hint.level2Title = hint.title;
+    }
+    if (!hint.level1Msg) {
+        hint.level1Msg = hint.message;
+    }
+    if (!hint.level2Msg) {
+        hint.level2Msg = hint.message;
     }
     return hint;
 }
@@ -2436,6 +2589,7 @@ function _validateAndNormalizeNotesStep(emptyCells, basicCand, conflictDesc) {
     let ruleViolationCount = 0;
     let missingSolutionCount = 0;
     const noteStatusMap = {};
+    const mergedNotes = Array.from({ length: 9 }, () => Array.from({ length: 9 }, () => new Set()));
 
     for (const { r, c } of emptyCells) {
         const U = state.notesGrid[r][c];
@@ -2444,22 +2598,34 @@ function _validateAndNormalizeNotesStep(emptyCells, basicCand, conflictDesc) {
 
         if (U.size === 0) {
             emptyNotesCount++;
-        } else {
-            let hasRuleViol = false;
+            mergedNotes[r][c] = new Set(C);
+            for (const d of C) {
+                noteStatusMap[`${r},${c}:${d}`] = 'add';
+            }
+        } else if (!U.has(sol)) {
+            // Missing the true candidate in this cell -> restore legal C(r,c) here
+            missingSolutionCount++;
+            mergedNotes[r][c] = new Set(C);
             for (const d of U) {
-                if (!C.has(d)) {
+                if (!C.has(d)) noteStatusMap[`${r},${c}:${d}`] = 'remove';
+            }
+            for (const d of C) {
+                if (!U.has(d)) noteStatusMap[`${r},${c}:${d}`] = 'add';
+            }
+        } else {
+            // True candidate is intact -> preserve manual eliminations, strip only rule violations
+            let hasRuleViol = false;
+            const kept = new Set();
+            for (const d of U) {
+                if (C.has(d)) {
+                    kept.add(d);
+                } else {
                     hasRuleViol = true;
                     noteStatusMap[`${r},${c}:${d}`] = 'remove';
                 }
             }
             if (hasRuleViol) ruleViolationCount++;
-            if (!U.has(sol)) missingSolutionCount++;
-        }
-
-        for (const d of C) {
-            if (!U.has(d)) {
-                noteStatusMap[`${r},${c}:${d}`] = 'add';
-            }
+            mergedNotes[r][c] = kept;
         }
     }
 
@@ -2470,13 +2636,46 @@ function _validateAndNormalizeNotesStep(emptyCells, basicCand, conflictDesc) {
         if (missingSolutionCount > 0) reasons.push(`${missingSolutionCount} cell(s) are missing their true candidate`);
         return _finalizeClassicHint({
             type: 'normalize_notes',
-            title: 'Step 1 · Normalize Candidate Notes',
-            message: `${reasons.join('; ')}. Green highlights candidates to add; red strikethrough marks invalid notes to clear. Click Apply Hint to populate C(r,c).`,
-            normalizedNotes: basicCand,
+            maxLevel: 1,
+            level: 1,
+            applyLabel: 'Fill / Fix Notes',
+            title: 'Candidate Notes Needed for Next Step',
+            message: `No direct single remains without pencil marks (${reasons.join('; ')}). Green marks notes to fill; red strikethrough marks conflicts. Your valid manual eliminations are preserved.`,
+            normalizedNotes: mergedNotes,
             causeCells: [],
             unitCells: [],
             noteStatusMap,
         });
+    }
+    return null;
+}
+
+function _findFullHouseHint(board, cand) {
+    for (const unit of _SUDOKU_UNITS) {
+        const empties = [];
+        for (const [r, c] of unit.cells) {
+            if (board[r][c] === 0) empties.push({ r, c });
+        }
+        if (empties.length === 1) {
+            const target = empties[0];
+            if (cand[target.r][target.c].size === 1) {
+                const [digit] = Array.from(cand[target.r][target.c]);
+                return _finalizeClassicHint({
+                    type: 'fill_digit',
+                    title: 'Full House',
+                    level1Msg: `Look at ${unit.name} — only one empty cell remains in this unit.`,
+                    level2Msg: `Full House: ${unit.name} has 8 digits already filled, so only one missing digit can go in its last open cell.`,
+                    message: `In ${unit.name}, cell (${target.r + 1}, ${target.c + 1}) is the last empty cell and must be ${digit}. Click Apply Hint to place ${digit}.`,
+                    targetCell: target,
+                    digit,
+                    causeCells: [target],
+                    unitCells: unit.cells.map(([ur, uc]) => ({ r: ur, c: uc })),
+                    noteStatusMap: state.notesGrid[target.r][target.c].has(digit)
+                        ? { [`${target.r},${target.c}:${digit}`]: 'target' }
+                        : {},
+                });
+            }
+        }
     }
     return null;
 }
@@ -2488,12 +2687,17 @@ function _findNakedSingleHint(emptyCells, cand) {
             return _finalizeClassicHint({
                 type: 'fill_digit',
                 title: 'Naked Single',
+                level1Msg: `Check cell (${r + 1}, ${c + 1}) — look at all digits already seen in its row, column, and box.`,
+                level2Msg: `Naked Single: cell (${r + 1}, ${c + 1}) is constrained down to a single valid candidate.`,
                 message: `Cell (${r + 1}, ${c + 1}) has only one valid candidate left: ${digit}. Click Apply Hint to place ${digit}.`,
                 targetCell: { r, c },
                 digit,
+                focusCells: [{ r, c }],
                 causeCells: [{ r, c }],
                 unitCells: [],
-                noteStatusMap: { [`${r},${c}:${digit}`]: 'target' },
+                noteStatusMap: state.notesGrid[r][c].has(digit)
+                    ? { [`${r},${c}:${digit}`]: 'target' }
+                    : {},
             });
         }
     }
@@ -2514,12 +2718,16 @@ function _findHiddenSingleHint(board, cand) {
                 return _finalizeClassicHint({
                     type: 'fill_digit',
                     title: 'Hidden Single',
+                    level1Msg: `Focus on ${unit.name} — one missing digit has only a single valid spot left there.`,
+                    level2Msg: `Hidden Single: in ${unit.name}, digit ${d} is blocked from every other empty cell.`,
                     message: `In ${unit.name}, digit ${d} can only go in cell (${target.r + 1}, ${target.c + 1}). Click Apply Hint to place ${d}.`,
                     targetCell: target,
                     digit: d,
                     causeCells: [target],
                     unitCells: unit.cells.map(([ur, uc]) => ({ r: ur, c: uc })),
-                    noteStatusMap: { [`${target.r},${target.c}:${d}`]: 'target' },
+                    noteStatusMap: state.notesGrid[target.r][target.c].has(d)
+                        ? { [`${target.r},${target.c}:${d}`]: 'target' }
+                        : {},
                 });
             }
         }
@@ -2532,14 +2740,16 @@ function _findLockedCandidatesHint(board, cand) {
     for (let b = 0; b < 9; b++) {
         const br = Math.floor(b / 3) * 3;
         const bc = (b % 3) * 3;
+        const boxUnitCells = [];
+        for (let dr = 0; dr < 3; dr++) {
+            for (let dc = 0; dc < 3; dc++) {
+                boxUnitCells.push({ r: br + dr, c: bc + dc });
+            }
+        }
         for (let d = 1; d <= 9; d++) {
             const spots = [];
-            for (let dr = 0; dr < 3; dr++) {
-                for (let dc = 0; dc < 3; dc++) {
-                    const r = br + dr;
-                    const c = bc + dc;
-                    if (board[r][c] === 0 && cand[r][c].has(d)) spots.push({ r, c });
-                }
+            for (const { r, c } of boxUnitCells) {
+                if (board[r][c] === 0 && cand[r][c].has(d)) spots.push({ r, c });
             }
             if (spots.length < 2) continue;
 
@@ -2557,8 +2767,12 @@ function _findLockedCandidatesHint(board, cand) {
                         `In Box ${b + 1}, candidate ${d} is confined to Row ${targetRow + 1}, eliminating ${d} from the rest of Row ${targetRow + 1}.`,
                         spots,
                         eliminations,
-                        [],
-                        [d]
+                        boxUnitCells,
+                        [d],
+                        {
+                            level1Msg: `Check Box ${b + 1} — one candidate aligns along a single line, letting you eliminate outside the box.`,
+                            level2Msg: `Locked Candidates (Pointing): in Box ${b + 1}, candidate ${d} only appears in Row ${targetRow + 1} (blue), so it cannot appear elsewhere on Row ${targetRow + 1}.`,
+                        }
                     );
                 }
             }
@@ -2577,8 +2791,12 @@ function _findLockedCandidatesHint(board, cand) {
                         `In Box ${b + 1}, candidate ${d} is confined to Column ${targetCol + 1}, eliminating ${d} from the rest of Column ${targetCol + 1}.`,
                         spots,
                         eliminations,
-                        [],
-                        [d]
+                        boxUnitCells,
+                        [d],
+                        {
+                            level1Msg: `Check Box ${b + 1} — one candidate aligns along a single column, letting you eliminate outside the box.`,
+                            level2Msg: `Locked Candidates (Pointing): in Box ${b + 1}, candidate ${d} only appears in Column ${targetCol + 1} (blue), so it cannot appear elsewhere on Column ${targetCol + 1}.`,
+                        }
                     );
                 }
             }
@@ -2588,6 +2806,7 @@ function _findLockedCandidatesHint(board, cand) {
     // Claiming (Row/Col -> Box)
     for (const unit of _SUDOKU_UNITS) {
         if (unit.type === 'box') continue;
+        const unitCellObjs = unit.cells.map(([ur, uc]) => ({ r: ur, c: uc }));
         for (let d = 1; d <= 9; d++) {
             const spots = [];
             for (const [r, c] of unit.cells) {
@@ -2616,8 +2835,12 @@ function _findLockedCandidatesHint(board, cand) {
                     `In ${unit.name}, candidate ${d} sits solely inside Box ${firstBox + 1}, eliminating ${d} from other cells in Box ${firstBox + 1}.`,
                     spots,
                     eliminations,
-                    [],
-                    [d]
+                    unitCellObjs,
+                    [d],
+                    {
+                        level1Msg: `Look at ${unit.name} — one candidate is trapped inside a single 3\u00d73 box.`,
+                        level2Msg: `Locked Candidates (Claiming): in ${unit.name}, every spot for ${d} (blue) lies in Box ${firstBox + 1}, clearing ${d} from the rest of Box ${firstBox + 1}.`,
+                    }
                 );
             }
         }
@@ -2625,8 +2848,8 @@ function _findLockedCandidatesHint(board, cand) {
     return null;
 }
 
-function _findNakedSubsetHint(board, cand, allUnits) {
-    for (const k of [2, 3]) {
+function _findNakedSubsetHint(board, cand, allUnits, sizes = [2, 3]) {
+    for (const k of sizes) {
         const label = k === 2 ? 'Naked Pair' : 'Naked Triple';
         for (const unit of allUnits) {
             const eligible = [];
@@ -2645,29 +2868,43 @@ function _findNakedSubsetHint(board, cand, allUnits) {
                 const comboKeys = combo.map(p => `${p.r},${p.c}`);
                 const comboSet = new Set(comboKeys);
                 const elimMap = new Map();
+                const affectedUnitNames = [];
+                const seenUnitNames = new Set();
                 for (const peerUnit of allUnits) {
                     if (!comboKeys.every(ck => peerUnit.cellKeySet.has(ck))) continue;
+                    let hitPeerUnit = false;
                     for (const [r, c] of peerUnit.cells) {
                         const cKey = `${r},${c}`;
                         if (board[r][c] !== 0 || comboSet.has(cKey)) continue;
                         for (const d of unionDigits) {
                             if (cand[r][c].has(d)) {
                                 elimMap.set(`${cKey}:${d}`, { r, c, digit: d });
+                                hitPeerUnit = true;
                             }
                         }
+                    }
+                    if (hitPeerUnit && !seenUnitNames.has(peerUnit.name)) {
+                        seenUnitNames.add(peerUnit.name);
+                        affectedUnitNames.push(peerUnit.name);
                     }
                 }
                 if (elimMap.size > 0) {
                     const sorted = Array.from(unionDigits).sort((a, b) => a - b);
                     const causeWithDigits = combo.map(({ r, c }) => ({ r, c, digits: Array.from(cand[r][c]) }));
+                    const affectedScope = affectedUnitNames.length > 0 ? affectedUnitNames.join(' & ') : unit.name;
+                    const unitCellObjs = unit.cells.map(([ur, uc]) => ({ r: ur, c: uc }));
                     return _buildEliminationHint(
                         label,
-                        `Cells ${_formatCellList(combo)} in ${unit.name} form a ${label} {${sorted.join(', ')}}, eliminating those candidates from other cells in ${unit.name}.`,
+                        `Cells ${_formatCellList(combo)} in ${unit.name} form a ${label} {${sorted.join(', ')}}, eliminating those candidates from other cells in ${affectedScope}.`,
                         causeWithDigits,
                         Array.from(elimMap.values()),
-                        [],
+                        unitCellObjs,
                         null,
-                        unit.type === 'cage' ? { highlightCageIds: [unit.cageId] } : {}
+                        {
+                            ...(unit.type === 'cage' ? { highlightCageIds: [unit.cageId] } : {}),
+                            level1Msg: `Inspect ${unit.name} — ${k} cells share a closed set of ${k} candidates.`,
+                            level2Msg: `${label}: cells ${_formatCellList(combo)} (blue) can only contain {${sorted.join(', ')}}, blocking those digits from peer cells in ${affectedScope}.`,
+                        }
                     );
                 }
             }
@@ -2676,8 +2913,8 @@ function _findNakedSubsetHint(board, cand, allUnits) {
     return null;
 }
 
-function _findHiddenSubsetHint(board, cand, allUnits, cageMandatoryMap = null) {
-    for (const k of [2, 3]) {
+function _findHiddenSubsetHint(board, cand, allUnits, cageMandatoryMap = null, sizes = [2, 3]) {
+    for (const k of sizes) {
         const label = k === 2 ? 'Hidden Pair' : 'Hidden Triple';
         for (const unit of allUnits) {
             const mandatorySet = (unit.type === 'cage' && cageMandatoryMap) ? cageMandatoryMap.get(unit.cageId) : null;
@@ -2718,14 +2955,23 @@ function _findHiddenSubsetHint(board, cand, allUnits, cageMandatoryMap = null) {
                     causeWithDigits.push({ r, c, digits: kept });
                 }
                 if (eliminations.length > 0) {
+                    const unitCellObjs = unit.cells.map(([ur, uc]) => ({ r: ur, c: uc }));
+                    const sortedDigits = dCombo.slice().sort((a, b) => a - b);
+                    const fullMsg = unit.type === 'cage'
+                        ? `Mandatory digits {${sortedDigits.join(', ')}} in ${unit.name} can appear only in cells ${_formatCellList(unionCells)}, removing other candidates from those cells.`
+                        : `In ${unit.name}, digits {${sortedDigits.join(', ')}} appear only in cells ${_formatCellList(unionCells)}, removing other candidates from those cells.`;
                     return _buildEliminationHint(
                         label,
-                        `In ${unit.name}, digits {${dCombo.join(', ')}} appear only in cells ${_formatCellList(unionCells)}, removing other candidates from those cells.`,
+                        fullMsg,
                         causeWithDigits,
                         eliminations,
-                        [],
+                        unitCellObjs,
                         null,
-                        unit.type === 'cage' ? { highlightCageIds: [unit.cageId] } : {}
+                        {
+                            ...(unit.type === 'cage' ? { highlightCageIds: [unit.cageId] } : {}),
+                            level1Msg: `Check ${unit.name} — ${k} required digits are restricted to the exact same ${k} cells.`,
+                            level2Msg: `${label}: ${unit.type === 'cage' ? 'mandatory ' : ''}digits {${sortedDigits.join(', ')}} only fit inside ${_formatCellList(unionCells)} (blue), so extra notes in those cells can be cleared.`,
+                        }
                     );
                 }
             }
@@ -2734,8 +2980,8 @@ function _findHiddenSubsetHint(board, cand, allUnits, cageMandatoryMap = null) {
     return null;
 }
 
-function _findFishHint(board, cand) {
-    for (const k of [2, 3]) {
+function _findFishHint(board, cand, sizes = [2, 3]) {
+    for (const k of sizes) {
         const label = k === 2 ? 'X-Wing' : 'Swordfish';
         for (let d = 1; d <= 9; d++) {
             // Row-based fish
@@ -2777,7 +3023,12 @@ function _findFishHint(board, cand) {
                         causeCells,
                         eliminations,
                         [],
-                        [d]
+                        [d],
+                        {
+                            focusCells: causeCells,
+                            level1Msg: `Look across Rows ${rowsStr} — one candidate aligns tightly within ${k} shared columns.`,
+                            level2Msg: `${label}: digit ${d} in Rows ${rowsStr} is restricted to Columns ${colsStr} (blue), blocking ${d} from all other rows in those columns.`,
+                        }
                     );
                 }
             }
@@ -2821,7 +3072,12 @@ function _findFishHint(board, cand) {
                         causeCells,
                         eliminations,
                         [],
-                        [d]
+                        [d],
+                        {
+                            focusCells: causeCells,
+                            level1Msg: `Look across Columns ${colsStr} — one candidate aligns tightly within ${k} shared rows.`,
+                            level2Msg: `${label}: digit ${d} in Columns ${colsStr} is restricted to Rows ${rowsStr} (blue), blocking ${d} from all other columns in those rows.`,
+                        }
                     );
                 }
             }
@@ -2830,7 +3086,7 @@ function _findFishHint(board, cand) {
     return null;
 }
 
-function _findWingsAndChainsHint(board, emptyCells, cand) {
+function _findXYWingHint(emptyCells, cand) {
     const bivalues = [];
     for (const { r, c } of emptyCells) {
         if (cand[r][c].size === 2) {
@@ -2838,7 +3094,6 @@ function _findWingsAndChainsHint(board, emptyCells, cand) {
         }
     }
 
-    // XY-Wing
     for (const pivot of bivalues) {
         const [X, Y] = pivot.pair;
         const wXZ = [];
@@ -2866,22 +3121,32 @@ function _findWingsAndChainsHint(board, emptyCells, cand) {
                     }
                 }
                 if (eliminations.length > 0) {
+                    const causeList = [
+                        { r: pivot.r, c: pivot.c, digits: pivot.pair },
+                        { r: w1.r, c: w1.c, digits: w1.pair },
+                        { r: w2.r, c: w2.c, digits: w2.pair },
+                    ];
                     return _buildEliminationHint(
                         'XY-Wing',
                         `XY-Wing: pivot (${pivot.r + 1},${pivot.c + 1}) {${X},${Y}} with wings (${w1.r + 1},${w1.c + 1}) {${w1.pair.join(',')}} & (${w2.r + 1},${w2.c + 1}) {${w2.pair.join(',')}} eliminates ${Z} from common peers.`,
-                        [
-                            { r: pivot.r, c: pivot.c, digits: pivot.pair },
-                            { r: w1.r, c: w1.c, digits: w1.pair },
-                            { r: w2.r, c: w2.c, digits: w2.pair },
-                        ],
-                        eliminations
+                        causeList,
+                        eliminations,
+                        [],
+                        null,
+                        {
+                            focusCells: [{ r: pivot.r, c: pivot.c }, { r: w1.r, c: w1.c }, { r: w2.r, c: w2.c }],
+                            level1Msg: `Inspect the 3 highlighted bi-value cells around pivot (${pivot.r + 1},${pivot.c + 1}).`,
+                            level2Msg: `XY-Wing: whichever of {${X},${Y}} goes in pivot (${pivot.r + 1},${pivot.c + 1}), one of the two wings must hold ${Z}, eliminating ${Z} from cells seeing both wings.`,
+                        }
                     );
                 }
             }
         }
     }
+    return null;
+}
 
-    // Skyscraper
+function _findSkyscraperHint(board, emptyCells, cand) {
     for (let d = 1; d <= 9; d++) {
         // Row conjugate pairs
         const rowPairs = [];
@@ -2922,7 +3187,12 @@ function _findWingsAndChainsHint(board, emptyCells, cand) {
                     causeCells,
                     eliminations,
                     [],
-                    [d]
+                    [d],
+                    {
+                        focusCells: causeCells,
+                        level1Msg: `Look at the 4 highlighted cells in Rows ${p1.r + 1} & ${p2.r + 1} forming a single-digit chain.`,
+                        level2Msg: `Skyscraper: digit ${d} has 2 spots in Row ${p1.r + 1} and Row ${p2.r + 1} aligned on Column ${sharedCol + 1}, so at least one roof (${roof1.r + 1},${roof1.c + 1}) or (${roof2.r + 1},${roof2.c + 1}) must be ${d}.`,
+                    }
                 );
             }
         }
@@ -2966,12 +3236,21 @@ function _findWingsAndChainsHint(board, emptyCells, cand) {
                     causeCells,
                     eliminations,
                     [],
-                    [d]
+                    [d],
+                    {
+                        focusCells: causeCells,
+                        level1Msg: `Look at the 4 highlighted cells in Columns ${p1.c + 1} & ${p2.c + 1} forming a single-digit chain.`,
+                        level2Msg: `Skyscraper: digit ${d} has 2 spots in Column ${p1.c + 1} and Column ${p2.c + 1} aligned on Row ${sharedRow + 1}, so at least one roof (${roof1.r + 1},${roof1.c + 1}) or (${roof2.r + 1},${roof2.c + 1}) must be ${d}.`,
+                    }
                 );
             }
         }
     }
     return null;
+}
+
+function _findWingsAndChainsHint(board, emptyCells, cand) {
+    return _findSkyscraperHint(board, emptyCells, cand) || _findXYWingHint(emptyCells, cand);
 }
 
 function computeClassicSudokuHint() {
@@ -2991,8 +3270,10 @@ function computeClassicSudokuHint() {
         const first = wrongCells[0];
         return _finalizeClassicHint({
             type: 'fix_wrong',
-            title: 'Step 0 · Wrong Digit Detected',
-            message: `Cell (${first.r + 1}, ${first.c + 1}) has incorrect digit ${first.entered}. Notes cannot be trusted while errors remain. Click Apply Hint to erase it.`,
+            maxLevel: 1,
+            level: 1,
+            title: 'Step 0 \u00b7 Wrong Digit Detected',
+            message: `Cell (${first.r + 1}, ${first.c + 1}) has incorrect digit ${first.entered}. Notes cannot be trusted while errors remain. Click Apply Fix to erase it.`,
             targetCell: { r: first.r, c: first.c },
             wrongCells,
             errorCells: wrongCells,
@@ -3014,24 +3295,34 @@ function computeClassicSudokuHint() {
     }
     if (emptyCells.length === 0) return null;
 
-    // Step 1: Validate & normalize notes (candidates)
+    // Phase A: Notes-free direct deductions (Full House, Naked Single, Hidden Single)
     const basicCand = computeBasicCandidates(board);
+    const directHint = _findFullHouseHint(board, basicCand)
+        || _findNakedSingleHint(emptyCells, basicCand)
+        || _findHiddenSingleHint(board, basicCand);
+    if (directHint) return directHint;
+
+    // Phase B: Non-destructive candidate note validation & normalization
     const normalizeHint = _validateAndNormalizeNotesStep(emptyCells, basicCand, 'row/col/box conflicts');
     if (normalizeHint) return normalizeHint;
 
-    // Step 2: Human-like Solver using valid narrowed player notes U(r,c)
+    // Phase C: Human-like solver using valid narrowed player notes U(r,c)
     const cand = state.notesGrid.map(row => row.map(s => new Set(s)));
 
     let hint = _findNakedSingleHint(emptyCells, cand)
         || _findHiddenSingleHint(board, cand)
         || _findLockedCandidatesHint(board, cand)
-        || _findNakedSubsetHint(board, cand, _SUDOKU_UNITS)
-        || _findHiddenSubsetHint(board, cand, _SUDOKU_UNITS)
-        || _findFishHint(board, cand)
-        || _findWingsAndChainsHint(board, emptyCells, cand);
+        || _findNakedSubsetHint(board, cand, _SUDOKU_UNITS, [2])
+        || _findHiddenSubsetHint(board, cand, _SUDOKU_UNITS, null, [2])
+        || _findNakedSubsetHint(board, cand, _SUDOKU_UNITS, [3])
+        || _findHiddenSubsetHint(board, cand, _SUDOKU_UNITS, null, [3])
+        || _findFishHint(board, cand, [2])
+        || _findSkyscraperHint(board, emptyCells, cand)
+        || _findXYWingHint(emptyCells, cand)
+        || _findFishHint(board, cand, [3]);
     if (hint) return hint;
 
-    // 2C. Fallback: Direct reveal on minimum-candidate empty cell
+    // Phase D: Fallback direct reveal on minimum-candidate empty cell
     let bestCell = emptyCells[0];
     for (const cell of emptyCells) {
         if (cand[cell.r][cell.c].size < cand[bestCell.r][bestCell.c].size) {
@@ -3041,10 +3332,16 @@ function computeClassicSudokuHint() {
     const solDigit = state.solutionGrid[bestCell.r][bestCell.c];
     return _finalizeClassicHint({
         type: 'fill_digit',
+        isFallback: true,
+        maxLevel: 2,
+        level: 1,
         title: 'Direct Hint (Fallback)',
+        level1Title: 'Direct Hint \u00b7 Where to Look',
+        level1Msg: `No standard pattern matched here — inspect cell (${bestCell.r + 1}, ${bestCell.c + 1}) (fewest candidates: ${cand[bestCell.r][bestCell.c].size}).`,
         message: `No basic/intermediate logic pattern matched. Direct hint: cell (${bestCell.r + 1}, ${bestCell.c + 1}) is ${solDigit}. Click Apply Hint to fill it.`,
         targetCell: bestCell,
         digit: solDigit,
+        focusCells: [bestCell],
         causeCells: [bestCell],
         unitCells: [],
         noteStatusMap: cand[bestCell.r][bestCell.c].has(solDigit)
@@ -3096,6 +3393,7 @@ function _solveVirtualCageTuples(cells, targetSum, cand, forbiddenDigitsSet, all
     const assigned = new Array(m).fill(0);
     const orderedSupported = Array.from({ length: m }, () => new Set());
     let mandatoryIntersection = null;
+    const validDigitMasks = new Set();
     let tupleCount = 0;
     let nodeCount = 0;
     const NODE_LIMIT = 30000;
@@ -3110,7 +3408,14 @@ function _solveVirtualCageTuples(cells, targetSum, cand, forbiddenDigitsSet, all
         if (depth === m) {
             if (runningSum === targetSum) {
                 tupleCount++;
-                for (let i = 0; i < m; i++) orderedSupported[i].add(assigned[i]);
+                let mask = 0;
+                for (let i = 0; i < m; i++) {
+                    orderedSupported[i].add(assigned[i]);
+                    mask |= (1 << assigned[i]);
+                }
+                if (validDigitMasks.size <= 5) {
+                    validDigitMasks.add(mask);
+                }
                 if (mandatoryIntersection === null) {
                     mandatoryIntersection = new Set(assigned);
                 } else {
@@ -3144,16 +3449,32 @@ function _solveVirtualCageTuples(cells, targetSum, cand, forbiddenDigitsSet, all
 
     dfs(0, 0);
     if (aborted) {
-        return { aborted: true, tupleCount: 0, supportedPerCell, mandatoryDigits: new Set() };
+        return { aborted: true, tupleCount: 0, supportedPerCell, mandatoryDigits: new Set(), validDigitSets: null };
     }
     for (let i = 0; i < m; i++) {
         supportedPerCell[order[i]] = orderedSupported[i];
+    }
+    let validDigitSets = null;
+    if (validDigitMasks.size > 0 && validDigitMasks.size <= 5) {
+        validDigitSets = Array.from(validDigitMasks).map(mask => {
+            const ds = [];
+            for (let d = 1; d <= 9; d++) {
+                if (mask & (1 << d)) ds.push(d);
+            }
+            return ds;
+        }).sort((a, b) => {
+            for (let i = 0; i < Math.min(a.length, b.length); i++) {
+                if (a[i] !== b[i]) return a[i] - b[i];
+            }
+            return a.length - b.length;
+        });
     }
     return {
         aborted: false,
         tupleCount,
         supportedPerCell,
         mandatoryDigits: mandatoryIntersection || new Set(),
+        validDigitSets,
     };
 }
 
@@ -3201,6 +3522,7 @@ function _findRule45Deductions(board, cand, cellCageMap) {
                 const digit = regionSum - insideCageSum - filledInnieSum;
                 if (digit >= 1 && digit <= 9 && cand[target.r][target.c].has(digit)) {
                     const sumTerms = insideCages.map(c => c.sum).concat(filledInnie.map(p => p.val));
+                    const sumExpr = sumTerms.length > 1 ? `(${sumTerms.join(' + ')})` : String(sumTerms[0] || 0);
                     singleHints.push({
                         pureCount: filledInnie.length === 0 ? 0 : 1,
                         k: region.k,
@@ -3208,14 +3530,20 @@ function _findRule45Deductions(board, cand, cellCageMap) {
                             type: 'fill_digit',
                             isRule45: true,
                             title: 'Rule of 45 (Single Innie)',
-                            formula: `${regionSum} - (${sumTerms.join(' + ')}) = ${digit}`,
+                            level1Title: 'Killer Hint \u00b7 Where to Look',
+                            level1Msg: `Apply the Rule of 45 in ${region.name} (total ${regionSum}) — look at the cages wholly inside it.`,
+                            level2Msg: `Rule of 45 (Single Innie): ${region.name} sums to ${regionSum}, and its enclosed cages${filledInnie.length > 0 ? ' and filled cells' : ''} leave just 1 single-cell innie.`,
+                            level2Formula: `${regionSum} - ${sumExpr} = ?`,
+                            formula: `${regionSum} - ${sumExpr} = ${digit}`,
                             message: `In ${region.name} (total ${regionSum}), the enclosed cages${filledInnie.length > 0 ? ' and filled cells' : ''} sum to ${insideCageSum + filledInnieSum}, leaving (${target.r + 1}, ${target.c + 1}) = ${digit}. Click Apply Hint to fill it.`,
                             targetCell: target,
                             digit,
                             causeCells: [target],
                             unitCells: region.cells.map(([ur, uc]) => ({ r: ur, c: uc })),
                             highlightCageIds: insideCages.map(c => c.id),
-                            noteStatusMap: { [`${target.r},${target.c}:${digit}`]: 'target' },
+                            noteStatusMap: state.notesGrid[target.r][target.c].has(digit)
+                                ? { [`${target.r},${target.c}:${digit}`]: 'target' }
+                                : {},
                         }),
                     });
                 }
@@ -3225,6 +3553,7 @@ function _findRule45Deductions(board, cand, cellCageMap) {
                 if (vSum >= 3 && !realCageSignatures.has(sig) && !seenVirtualSigs.has(sig)) {
                     seenVirtualSigs.add(sig);
                     const sumTerms = insideCages.map(c => c.sum).concat(filledInnie.map(p => p.val));
+                    const sumExpr = sumTerms.length > 1 ? `(${sumTerms.join(' + ')})` : String(sumTerms[0] || 0);
                     virtualCages.push({
                         kind: 'Innie',
                         region,
@@ -3232,7 +3561,7 @@ function _findRule45Deductions(board, cand, cellCageMap) {
                         cells: unfilledInnie,
                         sum: vSum,
                         cageIds: insideCages.map(c => c.id),
-                        formula: `${regionSum} - (${sumTerms.join(' + ')}) = ${vSum}`,
+                        formula: `${regionSum} - ${sumExpr} = ${vSum}`,
                     });
                 }
             }
@@ -3277,13 +3606,23 @@ function _findRule45Deductions(board, cand, cellCageMap) {
                         }
                     }
                 }
+                const buildOutieBaseExpr = () => {
+                    const cageTerms = overlappingCages.length > 1
+                        ? `(${overlappingCages.map(c => c.sum).join(' + ')})`
+                        : String(overlappingCages[0].sum);
+                    const regionTerm = uncoveredFilledSum > 0 ? `(${regionSum} - ${uncoveredFilledSum})` : String(regionSum);
+                    const filledOutieTerm = filledOutie.length > 1
+                        ? ` - (${filledOutie.map(p => p.val).join(' + ')})`
+                        : (filledOutie.length === 1 ? ` - ${filledOutie[0].val}` : '');
+                    return `${cageTerms} - ${regionTerm}${filledOutieTerm}`;
+                };
+
                 if (unfilledOutie.length === 1) {
                     const target = unfilledOutie[0];
                     const effectiveRegionSum = regionSum - uncoveredFilledSum;
                     const digit = overlapCageSum - effectiveRegionSum - filledOutieSum;
                     if (digit >= 1 && digit <= 9 && cand[target.r][target.c].has(digit)) {
-                        const cageTerms = overlappingCages.map(c => c.sum).join(' + ');
-                        const extraSub = effectiveRegionSum + filledOutieSum;
+                        const baseExpr = buildOutieBaseExpr();
                         singleHints.push({
                             pureCount: (filledOutie.length === 0 && uncoveredFilledSum === 0) ? 0 : 1,
                             k: region.k,
@@ -3291,14 +3630,20 @@ function _findRule45Deductions(board, cand, cellCageMap) {
                                 type: 'fill_digit',
                                 isRule45: true,
                                 title: 'Rule of 45 (Single Outie)',
-                                formula: `(${cageTerms}) - ${extraSub} = ${digit}`,
-                                message: `Cages covering ${region.name} sum to ${overlapCageSum}; subtracting ${extraSub} leaves outie (${target.r + 1}, ${target.c + 1}) = ${digit}. Click Apply Hint to fill it.`,
+                                level1Title: 'Killer Hint \u00b7 Where to Look',
+                                level1Msg: `Apply the Rule of 45 on ${region.name} (total ${regionSum}) — look at the cages spilling outside it.`,
+                                level2Msg: `Rule of 45 (Single Outie): the cages covering ${region.name} total ${overlapCageSum}, leaving just 1 outie cell outside ${region.name}.`,
+                                level2Formula: `${baseExpr} = ?`,
+                                formula: `${baseExpr} = ${digit}`,
+                                message: `Cages covering ${region.name} sum to ${overlapCageSum}; subtracting ${region.name} (${effectiveRegionSum})${filledOutieSum > 0 ? ` and filled outies (${filledOutieSum})` : ''} leaves (${target.r + 1}, ${target.c + 1}) = ${digit}. Click Apply Hint to fill it.`,
                                 targetCell: target,
                                 digit,
                                 causeCells: [target],
                                 unitCells: region.cells.map(([ur, uc]) => ({ r: ur, c: uc })),
                                 highlightCageIds: overlappingCages.map(c => c.id),
-                                noteStatusMap: { [`${target.r},${target.c}:${digit}`]: 'target' },
+                                noteStatusMap: state.notesGrid[target.r][target.c].has(digit)
+                                    ? { [`${target.r},${target.c}:${digit}`]: 'target' }
+                                    : {},
                             }),
                         });
                     }
@@ -3308,8 +3653,6 @@ function _findRule45Deductions(board, cand, cellCageMap) {
                     const sig = unfilledOutie.map(p => `${p.r},${p.c}`).sort().join('|');
                     if (vSum >= 3 && !realCageSignatures.has(sig) && !seenVirtualSigs.has(sig)) {
                         seenVirtualSigs.add(sig);
-                        const cageTerms = overlappingCages.map(c => c.sum).join(' + ');
-                        const extraSub = effectiveRegionSum + filledOutieSum;
                         virtualCages.push({
                             kind: 'Outie',
                             region,
@@ -3317,7 +3660,7 @@ function _findRule45Deductions(board, cand, cellCageMap) {
                             cells: unfilledOutie,
                             sum: vSum,
                             cageIds: overlappingCages.map(c => c.id),
-                            formula: `(${cageTerms}) - ${extraSub} = ${vSum}`,
+                            formula: `${buildOutieBaseExpr()} = ${vSum}`,
                         });
                     }
                 }
@@ -3330,6 +3673,52 @@ function _findRule45Deductions(board, cand, cellCageMap) {
         singleHint: singleHints.length > 0 ? singleHints[0].hint : null,
         virtualCages,
     };
+}
+
+function _findLastCellInCageHint(board) {
+    for (const cage of state.cages) {
+        if (!cage.cells || cage.cells.length === 0 || cage.sum === null || cage.sum <= 0) continue;
+        let filledSum = 0;
+        const filledVals = [];
+        const cageEmpties = [];
+        for (const [r, c] of cage.cells) {
+            const v = board[r][c];
+            if (v > 0) {
+                filledSum += v;
+                filledVals.push(v);
+            } else {
+                cageEmpties.push({ r, c });
+            }
+        }
+        if (cageEmpties.length === 1) {
+            const target = cageEmpties[0];
+            const digit = cage.sum - filledSum;
+            if (digit >= 1 && digit <= 9) {
+                const subExpr = filledVals.length > 1 ? `(${filledVals.join(' + ')})` : String(filledVals[0] || 0);
+                const formula = filledVals.length > 0 ? `${cage.sum} - ${subExpr} = ${digit}` : `${cage.sum} = ${digit}`;
+                const level2Formula = filledVals.length > 0 ? `${cage.sum} - ${subExpr} = ?` : `Single-cell cage = ${cage.sum}`;
+                return _finalizeClassicHint({
+                    type: 'fill_digit',
+                    title: 'Last Cell in Cage',
+                    level1Title: 'Killer Hint \u00b7 Where to Look',
+                    level1Msg: `Check the highlighted Cage ${cage.sum} — only one empty cell remains inside it.`,
+                    level2Msg: `Last Cell in Cage: Cage ${cage.sum}${filledVals.length > 0 ? ` already has ${filledVals.join(' + ')} = ${filledSum}` : ' has just 1 cell'}, so the remaining cell is fixed by arithmetic.`,
+                    level2Formula,
+                    formula,
+                    message: `Cage sum is ${cage.sum}${filledVals.length > 0 ? ` and filled cells sum to ${filledSum}` : ''}, so the last cell (${target.r + 1}, ${target.c + 1}) must be ${digit}. Click Apply Hint to place ${digit}.`,
+                    targetCell: target,
+                    digit,
+                    causeCells: [target],
+                    unitCells: cage.cells.map(([ur, uc]) => ({ r: ur, c: uc })),
+                    highlightCageIds: [cage.id],
+                    noteStatusMap: state.notesGrid[target.r][target.c].has(digit)
+                        ? { [`${target.r},${target.c}:${digit}`]: 'target' }
+                        : {},
+                });
+            }
+        }
+    }
+    return null;
 }
 
 function computeKillerSudokuHint() {
@@ -3373,9 +3762,11 @@ function computeKillerSudokuHint() {
             const first = wrongCells[0];
             return _finalizeClassicHint({
                 type: 'fix_wrong',
-                title: 'Step 0 · Duplicate Digit in Cage',
+                maxLevel: 1,
+                level: 1,
+                title: 'Step 0 \u00b7 Duplicate Digit in Cage',
                 formula: `Cage ${cage.sum || '?'}: duplicate digit ${dupDigit}`,
-                message: `Cage ${cage.sum || '?'} contains duplicate digit ${dupDigit} at ${_formatCellList(locs)}. Digits cannot repeat within a cage. Click Apply Hint to erase the wrong entry.`,
+                message: `Cage ${cage.sum || '?'} contains duplicate digit ${dupDigit} at ${_formatCellList(locs)}. Digits cannot repeat within a cage. Click Apply Fix to erase the wrong entry.`,
                 targetCell: { r: first.r, c: first.c },
                 wrongCells,
                 errorCells: locs,
@@ -3421,15 +3812,17 @@ function computeKillerSudokuHint() {
             if (wrongCells.length === 0) wrongCells = playerCellsInCage;
             const first = wrongCells[0];
             const formulaStr = emptyCount === 0
-                ? `Cage ${cage.sum}: filled sum ${filledSum} ≠ ${cage.sum}`
+                ? `Cage ${cage.sum}: filled sum ${filledSum} \u2260 ${cage.sum}`
                 : (remSum <= 0
                     ? `Cage ${cage.sum}: filled sum ${filledSum} leaves ${remSum} for ${emptyCount} cell(s)`
                     : `Cage ${cage.sum}: remaining ${remSum} impossible in ${emptyCount} cell(s)`);
             return _finalizeClassicHint({
                 type: 'fix_wrong',
-                title: 'Step 0 · Cage Sum Violation',
+                maxLevel: 1,
+                level: 1,
+                title: 'Step 0 \u00b7 Cage Sum Violation',
                 formula: formulaStr,
-                message: `Cage ${cage.sum} violates its target sum (${formulaStr}). Notes cannot be trusted until fixed. Click Apply Hint to erase wrong digit(s).`,
+                message: `Cage ${cage.sum} violates its target sum (${formulaStr}). Notes cannot be trusted until fixed. Click Apply Fix to erase wrong digit(s).`,
                 targetCell: { r: first.r, c: first.c },
                 wrongCells,
                 errorCells: cage.cells.map(([r, c]) => ({ r, c })),
@@ -3456,9 +3849,11 @@ function computeKillerSudokuHint() {
         const badCage = cellCageMap.get(`${first.r},${first.c}`);
         return _finalizeClassicHint({
             type: 'fix_wrong',
-            title: 'Step 0 · Wrong Digit Detected',
+            maxLevel: 1,
+            level: 1,
+            title: 'Step 0 \u00b7 Wrong Digit Detected',
             formula: `Cell (${first.r + 1}, ${first.c + 1}) = ${first.entered} conflicts with solution`,
-            message: `Cell (${first.r + 1}, ${first.c + 1}) has incorrect digit ${first.entered}. Notes cannot be trusted while errors remain. Click Apply Hint to erase it.`,
+            message: `Cell (${first.r + 1}, ${first.c + 1}) has incorrect digit ${first.entered}. Notes cannot be trusted while errors remain. Click Apply Fix to erase it.`,
             targetCell: { r: first.r, c: first.c },
             wrongCells,
             errorCells: wrongCells,
@@ -3477,61 +3872,35 @@ function computeKillerSudokuHint() {
     }
     if (emptyCells.length === 0) return null;
 
-    // Step 1: Killer Candidates Validation & Normalization
+    // Phase A: Notes-free direct Killer & Sudoku deductions (BEFORE forcing candidate notes)
+    const sudokuBasicCand = computeBasicCandidates(board);
     const killerBasicCand = computeKillerBasicCandidates(board);
+    const phaseADirectHint = _findLastCellInCageHint(board)
+        || _findFullHouseHint(board, sudokuBasicCand)
+        || _findNakedSingleHint(emptyCells, sudokuBasicCand)
+        || _findHiddenSingleHint(board, sudokuBasicCand)
+        || _findRule45Deductions(board, killerBasicCand, cellCageMap).singleHint
+        || _findNakedSingleHint(emptyCells, killerBasicCand)
+        || _findHiddenSingleHint(board, killerBasicCand);
+    if (phaseADirectHint) return phaseADirectHint;
+
+    // Phase B: Non-destructive Killer candidates validation & normalization
     const normalizeHint = _validateAndNormalizeNotesStep(emptyCells, killerBasicCand, 'Sudoku or cage sum conflicts');
     if (normalizeHint) return normalizeHint;
 
-    // Step 2: Killer Human-like Solver using valid player notes U(r,c)
+    // Phase C: Killer human-like solver using valid player notes U(r,c)
     const cand = state.notesGrid.map(row => row.map(s => new Set(s)));
 
-    // 2A.1 Last Cell in Cage (m = 1)
-    for (const cage of state.cages) {
-        if (!cage.cells || cage.cells.length === 0 || cage.sum === null || cage.sum <= 0) continue;
-        let filledSum = 0;
-        const filledVals = [];
-        const cageEmpties = [];
-        for (const [r, c] of cage.cells) {
-            const v = board[r][c];
-            if (v > 0) {
-                filledSum += v;
-                filledVals.push(v);
-            } else {
-                cageEmpties.push({ r, c });
-            }
-        }
-        if (cageEmpties.length === 1) {
-            const target = cageEmpties[0];
-            const digit = cage.sum - filledSum;
-            if (digit >= 1 && digit <= 9) {
-                const formula = filledVals.length > 0
-                    ? `${cage.sum} - (${filledVals.join(' + ')}) = ${digit}`
-                    : `${cage.sum} = ${digit}`;
-                return _finalizeClassicHint({
-                    type: 'fill_digit',
-                    title: 'Last Cell in Cage',
-                    formula,
-                    message: `Cage sum is ${cage.sum}${filledVals.length > 0 ? ` and filled cells sum to ${filledSum}` : ''}, so the last cell (${target.r + 1}, ${target.c + 1}) must be ${digit}. Click Apply Hint to place ${digit}.`,
-                    targetCell: target,
-                    digit,
-                    causeCells: [target],
-                    unitCells: cage.cells.map(([ur, uc]) => ({ r: ur, c: uc })),
-                    highlightCageIds: [cage.id],
-                    noteStatusMap: cand[target.r][target.c].has(digit) ? { [`${target.r},${target.c}:${digit}`]: 'target' } : {},
-                });
-            }
-        }
-    }
+    // C.1 Last Cell in Cage, Naked/Hidden Single, Rule of 45 Single Innie/Outie
+    const quickHint = _findLastCellInCageHint(board)
+        || _findNakedSingleHint(emptyCells, cand)
+        || _findHiddenSingleHint(board, cand);
+    if (quickHint) return quickHint;
 
-    // 2A.2 Naked Single & 2A.3 Hidden Single
-    const singleHint = _findNakedSingleHint(emptyCells, cand) || _findHiddenSingleHint(board, cand);
-    if (singleHint) return singleHint;
-
-    // Compute Rule of 45 (both Single Innie/Outie for 2A.4 AND Virtual Cages for 2B.5 / 2B.6)
     const rule45Data = _findRule45Deductions(board, cand, cellCageMap);
     if (rule45Data.singleHint) return rule45Data.singleHint;
 
-    // Precompute valid tuple analyses for active multi-cell cages (used in 2B.1, 2B.2, 2B.4 Hidden, 2B.6)
+    // Precompute valid tuple analyses for active multi-cell cages
     const cageAnalyses = new Map();
     const cageMandatoryMap = new Map();
     const allUnitsForSubsets = [..._SUDOKU_UNITS];
@@ -3567,7 +3936,118 @@ function computeKillerSudokuHint() {
         }
     }
 
-    // 2B.1 Cage Combination Filtering (orphan note pruning inside cage)
+    const findCageSplittingHint = (onlySingleFill) => {
+        for (const info of cageAnalyses.values()) {
+            const { cage, filledSet, remSum, emptyCells: cageEmpties } = info;
+            if (cageEmpties.length < 3) continue;
+            const cageEmptyKeySet = new Set(cageEmpties.map(p => `${p.r},${p.c}`));
+
+            const subCandidates = [];
+            for (const k of [2, 3]) {
+                if (k >= cageEmpties.length) break;
+                const eligible = cageEmpties.filter(({ r, c }) => cand[r][c].size >= 2 && cand[r][c].size <= k);
+                for (const combo of _getCombinations(eligible, k)) {
+                    const unionDigits = new Set();
+                    for (const { r, c } of combo) {
+                        for (const d of cand[r][c]) unionDigits.add(d);
+                    }
+                    if (unionDigits.size === k) {
+                        let subSum = 0;
+                        for (const d of unionDigits) subSum += d;
+                        const labelList = Array.from(unionDigits).sort((a, b) => a - b).join(',');
+                        subCandidates.push({
+                            subCells: combo,
+                            subSum,
+                            extraForbidden: unionDigits,
+                            sourceDesc: `subset {${labelList}} at ${_formatCellList(combo)} (sum ${subSum})`,
+                        });
+                    }
+                }
+            }
+            for (const vc of rule45Data.virtualCages) {
+                if (vc.cells.length < cageEmpties.length && vc.cells.every(p => cageEmptyKeySet.has(`${p.r},${p.c}`))) {
+                    subCandidates.push({
+                        subCells: vc.cells,
+                        subSum: vc.sum,
+                        extraForbidden: new Set(),
+                        sourceDesc: `virtual cage ${_formatCellList(vc.cells)} (sum ${vc.sum})`,
+                    });
+                }
+            }
+
+            for (const sub of subCandidates) {
+                const subKeySet = new Set(sub.subCells.map(p => `${p.r},${p.c}`));
+                const remCells = cageEmpties.filter(p => !subKeySet.has(`${p.r},${p.c}`));
+                if (remCells.length === 0 || remCells.length > 4) continue;
+                const remTarget = remSum - sub.subSum;
+                if (remTarget <= 0) continue;
+
+                if (onlySingleFill && remCells.length === 1) {
+                    const tCell = remCells[0];
+                    if (remTarget >= 1 && remTarget <= 9 && cand[tCell.r][tCell.c].has(remTarget) && cand[tCell.r][tCell.c].size > 1) {
+                        const causeWithDigits = sub.subCells.map(({ r, c }) => ({ r, c, digits: Array.from(cand[r][c]) }));
+                        return _finalizeClassicHint({
+                            type: 'fill_digit',
+                            title: 'Cage Splitting',
+                            level1Title: 'Killer Hint \u00b7 Where to Look',
+                            level1Msg: `Inspect Cage ${cage.sum} — a subset or sub-cage inside it pins down its partial sum.`,
+                            level2Msg: `Cage Splitting: inside Cage ${cage.sum}, ${sub.sourceDesc} leaves just 1 cell (${tCell.r + 1}, ${tCell.c + 1}) to absorb the remainder.`,
+                            level2Formula: `Cage ${cage.sum}: ${remSum} - ${sub.subSum} = ?`,
+                            formula: `Cage ${cage.sum}: ${remSum} - ${sub.subSum} = ${remTarget}`,
+                            message: `Inside Cage ${cage.sum}, ${sub.sourceDesc} leaves (${tCell.r + 1}, ${tCell.c + 1}) = ${remSum} - ${sub.subSum} = ${remTarget}. Click Apply Hint to place ${remTarget}.`,
+                            targetCell: tCell,
+                            digit: remTarget,
+                            causeCells: causeWithDigits,
+                            unitCells: cage.cells.map(([ur, uc]) => ({ r: ur, c: uc })),
+                            highlightCageIds: [cage.id],
+                            noteStatusMap: {
+                                ...Object.fromEntries(causeWithDigits.flatMap(({ r, c, digits }) => digits.map(d => [`${r},${c}:${d}`, 'cause']))),
+                                [`${tCell.r},${tCell.c}:${remTarget}`]: 'target',
+                            },
+                        });
+                    }
+                } else if (!onlySingleFill && remCells.length > 1) {
+                    const combinedForbidden = new Set([...filledSet, ...sub.extraForbidden]);
+                    const splitAnalysis = _solveVirtualCageTuples(remCells, remTarget, cand, combinedForbidden, true, cellCageMap);
+                    if (splitAnalysis.aborted || splitAnalysis.tupleCount === 0) continue;
+                    const eliminations = [];
+                    for (let i = 0; i < remCells.length; i++) {
+                        const { r, c } = remCells[i];
+                        for (const d of cand[r][c]) {
+                            if (!splitAnalysis.supportedPerCell[i].has(d)) {
+                                eliminations.push({ r, c, digit: d });
+                            }
+                        }
+                    }
+                    if (eliminations.length > 0) {
+                        const causeWithDigits = sub.subCells.map(({ r, c }) => ({ r, c, digits: Array.from(cand[r][c]) }));
+                        return _buildEliminationHint(
+                            'Cage Splitting',
+                            `In Cage ${cage.sum}, ${sub.sourceDesc} leaves remaining cells ${_formatCellList(remCells)} with sum ${remTarget}, eliminating impossible candidates.`,
+                            causeWithDigits,
+                            eliminations,
+                            cage.cells.map(([ur, uc]) => ({ r: ur, c: uc })),
+                            null,
+                            {
+                                highlightCageIds: [cage.id],
+                                level1Msg: `Inspect Cage ${cage.sum} — a subset or virtual cage inside it narrows the remaining cells' sum.`,
+                                level2Msg: `Cage Splitting: in Cage ${cage.sum}, ${sub.sourceDesc} forces the remaining ${remCells.length} cell(s) to sum to ${remTarget}.`,
+                                level2Formula: `Cage ${cage.sum}: ${remSum} - ${sub.subSum} = ${remTarget}`,
+                                formula: `Cage ${cage.sum}: ${remSum} - ${sub.subSum} = ${remTarget}`,
+                            }
+                        );
+                    }
+                }
+            }
+        }
+        return null;
+    };
+
+    // Prefer clear arithmetic 1-cell Cage Splitting fill before opaque multi-cell combination filtering
+    const singleSplitHint = findCageSplittingHint(true);
+    if (singleSplitHint) return singleSplitHint;
+
+    // C.2 Cage Combination Filtering (orphan note pruning inside cage)
     for (const info of cageAnalyses.values()) {
         const { cage, remSum, emptyCells: cageEmpties, analysis } = info;
         if (analysis.aborted || analysis.tupleCount === 0) continue;
@@ -3591,22 +4071,32 @@ function computeKillerSudokuHint() {
         }
         if (eliminations.length > 0) {
             const elimDesc = eliminations.slice(0, 6).map(e => `${e.digit} at (${e.r + 1},${e.c + 1})`).join(', ');
+            const validSetsStr = (analysis.validDigitSets && analysis.validDigitSets.length <= 4)
+                ? analysis.validDigitSets.map(ds => `{${ds.join(',')}}`).join(', ')
+                : '';
+            const formulaStr = validSetsStr
+                ? `Cage ${cage.sum} (rem ${remSum}): valid sets ${validSetsStr}`
+                : `Cage ${cage.sum}: ${cageEmpties.length} cells need sum ${remSum}`;
+            const setsSentence = validSetsStr ? ` Valid combinations: ${validSetsStr}.` : '';
             return _buildEliminationHint(
                 'Cage Combination Filtering',
-                `In Cage ${cage.sum} (${cageEmpties.length} empty cell(s) remaining sum = ${remSum}), no valid combination supports ${elimDesc}${eliminations.length > 6 ? ', ...' : ''}.`,
+                `In Cage ${cage.sum} (${cageEmpties.length} empty cell(s) remaining sum = ${remSum}), no valid combination supports ${elimDesc}${eliminations.length > 6 ? ', ...' : ''}.${setsSentence}`,
                 causeCells,
                 eliminations,
-                [],
+                cage.cells.map(([ur, uc]) => ({ r: ur, c: uc })),
                 null,
                 {
                     highlightCageIds: [cage.id],
-                    formula: `Cage ${cage.sum}: ${cageEmpties.length} cells need sum ${remSum}`,
+                    level1Msg: `Check the highlighted Cage ${cage.sum} — its remaining sum (${remSum}) restricts which digits can fit.`,
+                    level2Msg: `Cage Combination Filtering: only valid sum-${remSum} combinations${validSetsStr ? ` (${validSetsStr})` : ''} work in Cage ${cage.sum}, ruling out unsupported notes.`,
+                    level2Formula: formulaStr,
+                    formula: formulaStr,
                 }
             );
         }
     }
 
-    // 2B.2 Mandatory Digits in Cage
+    // C.3 Mandatory Digits in Cage
     for (const info of cageAnalyses.values()) {
         const { cage, remSum, emptyCells: cageEmpties, analysis } = info;
         if (analysis.aborted || analysis.mandatoryDigits.size === 0) continue;
@@ -3635,7 +4125,10 @@ function computeKillerSudokuHint() {
                         [X],
                         {
                             highlightCageIds: [cage.id],
-                            formula: `Cage ${cage.sum} (rem ${remSum}) ⇒ ${X} locked in ${unit.name}`,
+                            level1Msg: `Look at Cage ${cage.sum} inside ${unit.name} — one digit is mandatory for the cage and locked inside ${unit.name}.`,
+                            level2Msg: `Mandatory Digit in Cage: every valid sum for Cage ${cage.sum} requires ${X}, and its possible spots (blue) all sit inside ${unit.name}.`,
+                            level2Formula: `Cage ${cage.sum} (rem ${remSum}) \u21d2 ${X} locked in ${unit.name}`,
+                            formula: `Cage ${cage.sum} (rem ${remSum}) \u21d2 ${X} locked in ${unit.name}`,
                         }
                     );
                 }
@@ -3643,18 +4136,19 @@ function computeKillerSudokuHint() {
         }
     }
 
-    // 2B.3 Locked Candidates (Pointing / Claiming) & 2B.4 Naked / Hidden Pair & Triple
+    // C.4 Locked Candidates & Subsets (including cages)
     const midSudokuHint = _findLockedCandidatesHint(board, cand)
-        || _findNakedSubsetHint(board, cand, allUnitsForSubsets)
-        || _findHiddenSubsetHint(board, cand, allUnitsForSubsets, cageMandatoryMap);
+        || _findNakedSubsetHint(board, cand, allUnitsForSubsets, [2])
+        || _findHiddenSubsetHint(board, cand, allUnitsForSubsets, cageMandatoryMap, [2])
+        || _findNakedSubsetHint(board, cand, allUnitsForSubsets, [3])
+        || _findHiddenSubsetHint(board, cand, allUnitsForSubsets, cageMandatoryMap, [3]);
     if (midSudokuHint) return midSudokuHint;
 
-    // 2B.5 Virtual Cage — Multi-cell Innie / Outie
+    // C.5 Virtual Cage — Multi-cell Innie / Outie
     for (const vc of rule45Data.virtualCages) {
         const vcAnalysis = _solveVirtualCageTuples(vc.cells, vc.sum, cand, new Set(), false, cellCageMap);
         if (vcAnalysis.aborted || vcAnalysis.tupleCount === 0) continue;
 
-        // 2B.5a Direct candidate elimination inside the virtual cage
         const eliminations = [];
         const causeCells = [];
         for (let i = 0; i < vc.cells.length; i++) {
@@ -3677,12 +4171,14 @@ function computeKillerSudokuHint() {
                 {
                     isRule45: true,
                     highlightCageIds: vc.cageIds,
+                    level1Msg: `Apply the Rule of 45 in ${vc.region.name} — the leftover ${vc.cells.length} ${vc.kind.toLowerCase()} cells form a virtual cage.`,
+                    level2Msg: `Virtual Cage (${vc.kind}): subtracting cages in ${vc.region.name} forces ${_formatCellList(vc.cells)} (blue) to sum to ${vc.sum}.`,
+                    level2Formula: vc.formula,
                     formula: vc.formula,
                 }
             );
         }
 
-        // 2B.5b Mandatory digits in virtual cage pointing into a shared unit or cage
         const vcKeySet = new Set(vc.cells.map(p => `${p.r},${p.c}`));
         for (const X of Array.from(vcAnalysis.mandatoryDigits).sort((a, b) => a - b)) {
             const xCells = [];
@@ -3700,7 +4196,7 @@ function computeKillerSudokuHint() {
                 }
                 if (mandatoryElims.length > 0) {
                     return _buildEliminationHint(
-                        `Virtual Cage Mandatory Digit`,
+                        'Virtual Cage Mandatory Digit',
                         `Virtual cage ${_formatCellList(vc.cells)} (sum ${vc.sum}) requires digit ${X} inside ${unit.name}, eliminating ${X} from other cells in ${unit.name}.`,
                         xCells.map(({ r, c }) => ({ r, c, digits: [X] })),
                         mandatoryElims,
@@ -3709,7 +4205,10 @@ function computeKillerSudokuHint() {
                         {
                             isRule45: true,
                             highlightCageIds: vc.cageIds,
-                            formula: `${vc.formula} ⇒ ${X} locked in ${unit.name}`,
+                            level1Msg: `Use the Rule of 45 in ${vc.region.name} — its virtual cage locks one required digit inside ${unit.name}.`,
+                            level2Msg: `Virtual Cage Mandatory Digit: ${_formatCellList(vc.cells)} (sum ${vc.sum}) always contains ${X} inside ${unit.name}.`,
+                            level2Formula: `${vc.formula} \u21d2 ${X} locked in ${unit.name}`,
+                            formula: `${vc.formula} \u21d2 ${X} locked in ${unit.name}`,
                         }
                     );
                 }
@@ -3717,107 +4216,18 @@ function computeKillerSudokuHint() {
         }
     }
 
-    // 2B.6 Cage Splitting (subtract known Naked Pair/Triple or Virtual Cage subset inside a cage)
-    for (const info of cageAnalyses.values()) {
-        const { cage, filledSet, remSum, emptyCells: cageEmpties } = info;
-        if (cageEmpties.length < 3) continue;
-        const cageEmptyKeySet = new Set(cageEmpties.map(p => `${p.r},${p.c}`));
+    // C.6 Multi-cell Cage Splitting
+    const multiSplitHint = findCageSplittingHint(false);
+    if (multiSplitHint) return multiSplitHint;
 
-        const subCandidates = [];
-        // Source A: Naked Pair/Triple subsets inside this cage
-        for (const k of [2, 3]) {
-            if (k >= cageEmpties.length) break;
-            const eligible = cageEmpties.filter(({ r, c }) => cand[r][c].size >= 2 && cand[r][c].size <= k);
-            for (const combo of _getCombinations(eligible, k)) {
-                const unionDigits = new Set();
-                for (const { r, c } of combo) {
-                    for (const d of cand[r][c]) unionDigits.add(d);
-                }
-                if (unionDigits.size === k) {
-                    let subSum = 0;
-                    for (const d of unionDigits) subSum += d;
-                    const labelList = Array.from(unionDigits).sort((a, b) => a - b).join(',');
-                    subCandidates.push({
-                        subCells: combo,
-                        subSum,
-                        extraForbidden: unionDigits,
-                        sourceDesc: `subset {${labelList}} at ${_formatCellList(combo)} (sum ${subSum})`,
-                    });
-                }
-            }
-        }
-        // Source B: 2- or 3-cell Virtual Cages strictly contained in cageEmpties
-        for (const vc of rule45Data.virtualCages) {
-            if (vc.cells.length < cageEmpties.length && vc.cells.every(p => cageEmptyKeySet.has(`${p.r},${p.c}`))) {
-                subCandidates.push({
-                    subCells: vc.cells,
-                    subSum: vc.sum,
-                    extraForbidden: new Set(),
-                    sourceDesc: `virtual cage ${_formatCellList(vc.cells)} (sum ${vc.sum})`,
-                });
-            }
-        }
-
-        for (const sub of subCandidates) {
-            const subKeySet = new Set(sub.subCells.map(p => `${p.r},${p.c}`));
-            const remCells = cageEmpties.filter(p => !subKeySet.has(`${p.r},${p.c}`));
-            if (remCells.length === 0 || remCells.length > 4) continue;
-            const remTarget = remSum - sub.subSum;
-            if (remTarget <= 0) continue;
-
-            if (remCells.length === 1) {
-                const tCell = remCells[0];
-                if (remTarget >= 1 && remTarget <= 9 && cand[tCell.r][tCell.c].has(remTarget) && cand[tCell.r][tCell.c].size > 1) {
-                    return _finalizeClassicHint({
-                        type: 'fill_digit',
-                        title: 'Cage Splitting',
-                        formula: `Cage ${cage.sum}: ${remSum} - ${sub.subSum} = ${remTarget}`,
-                        message: `Inside Cage ${cage.sum}, ${sub.sourceDesc} leaves (${tCell.r + 1}, ${tCell.c + 1}) = ${remSum} - ${sub.subSum} = ${remTarget}. Click Apply Hint to place ${remTarget}.`,
-                        targetCell: tCell,
-                        digit: remTarget,
-                        causeCells: sub.subCells,
-                        unitCells: cage.cells.map(([ur, uc]) => ({ r: ur, c: uc })),
-                        highlightCageIds: [cage.id],
-                        noteStatusMap: { [`${tCell.r},${tCell.c}:${remTarget}`]: 'target' },
-                    });
-                }
-            } else {
-                const combinedForbidden = new Set([...filledSet, ...sub.extraForbidden]);
-                const splitAnalysis = _solveVirtualCageTuples(remCells, remTarget, cand, combinedForbidden, true, cellCageMap);
-                if (splitAnalysis.aborted || splitAnalysis.tupleCount === 0) continue;
-                const eliminations = [];
-                for (let i = 0; i < remCells.length; i++) {
-                    const { r, c } = remCells[i];
-                    for (const d of cand[r][c]) {
-                        if (!splitAnalysis.supportedPerCell[i].has(d)) {
-                            eliminations.push({ r, c, digit: d });
-                        }
-                    }
-                }
-                if (eliminations.length > 0) {
-                    const causeWithDigits = sub.subCells.map(({ r, c }) => ({ r, c, digits: Array.from(cand[r][c]) }));
-                    return _buildEliminationHint(
-                        'Cage Splitting',
-                        `In Cage ${cage.sum}, ${sub.sourceDesc} leaves remaining cells ${_formatCellList(remCells)} with sum ${remTarget}, eliminating impossible candidates.`,
-                        causeWithDigits,
-                        eliminations,
-                        [],
-                        null,
-                        {
-                            highlightCageIds: [cage.id],
-                            formula: `Cage ${cage.sum}: ${remSum} - ${sub.subSum} = ${remTarget}`,
-                        }
-                    );
-                }
-            }
-        }
-    }
-
-    // 2B.7 Advanced Sudoku (X-Wing, Swordfish, XY-Wing, Skyscraper)
-    const advHint = _findFishHint(board, cand) || _findWingsAndChainsHint(board, emptyCells, cand);
+    // C.7 Advanced Sudoku (X-Wing, Skyscraper, XY-Wing, Swordfish)
+    const advHint = _findFishHint(board, cand, [2])
+        || _findSkyscraperHint(board, emptyCells, cand)
+        || _findXYWingHint(emptyCells, cand)
+        || _findFishHint(board, cand, [3]);
     if (advHint) return advHint;
 
-    // 2C. Fallback: prefer empty cell in smallest incomplete cage, then fewest candidates
+    // C.8 Fallback: prefer empty cell in smallest incomplete cage, then fewest candidates
     let bestCell = emptyCells[0];
     let bestCageLen = Infinity;
     for (const cell of emptyCells) {
@@ -3834,11 +4244,17 @@ function computeKillerSudokuHint() {
     const solDigit = state.solutionGrid[bestCell.r][bestCell.c];
     return _finalizeClassicHint({
         type: 'fill_digit',
+        isFallback: true,
+        maxLevel: 2,
+        level: 1,
         title: 'Direct Hint (Fallback)',
-        formula: bestCage ? `Cage ${bestCage.sum} · Cell (${bestCell.r + 1}, ${bestCell.c + 1}) = ${solDigit}` : `Cell (${bestCell.r + 1}, ${bestCell.c + 1}) = ${solDigit}`,
+        level1Title: 'Direct Hint \u00b7 Where to Look',
+        level1Msg: `No standard sum or Sudoku pattern matched — inspect cell (${bestCell.r + 1}, ${bestCell.c + 1})${bestCage ? ` in Cage ${bestCage.sum}` : ''}.`,
+        formula: bestCage ? `Cage ${bestCage.sum} \u00b7 Cell (${bestCell.r + 1}, ${bestCell.c + 1}) = ${solDigit}` : `Cell (${bestCell.r + 1}, ${bestCell.c + 1}) = ${solDigit}`,
         message: `No sum or Sudoku pattern matched. Direct hint: cell (${bestCell.r + 1}, ${bestCell.c + 1}) is ${solDigit}. Click Apply Hint to place it.`,
         targetCell: bestCell,
         digit: solDigit,
+        focusCells: [bestCell],
         causeCells: [bestCell],
         unitCells: [],
         highlightCageIds: bestCage ? [bestCage.id] : [],
@@ -3873,7 +4289,7 @@ function applyClassicSudokuHint(hint) {
                 }
             }
         }
-        bannerMsg = 'Filled valid candidate notes C(r,c) for all empty cells.';
+        bannerMsg = 'Filled missing candidate notes while preserving your valid manual eliminations.';
     } else if (hint.type === 'fill_digit') {
         const { r, c } = hint.targetCell;
         state.playerGrid[r][c] = hint.digit;
@@ -3906,6 +4322,15 @@ function applyClassicSudokuHint(hint) {
 function handleClassicHintClick() {
     if (state.isLoading || (state.gameMode !== 'classic' && state.gameMode !== 'killer') || !state.isPlayMode || state.isSolvedView) return;
     if (state.activeHint) {
+        const maxLvl = state.activeHint.maxLevel || 3;
+        if ((state.activeHint.level || maxLvl) < maxLvl) {
+            state.activeHint.level = (state.activeHint.level || 1) + 1;
+            if (state.activeHint.level >= maxLvl && state.activeHint.targetCell) {
+                state.selectedCell = { r: state.activeHint.targetCell.r, c: state.activeHint.targetCell.c };
+            }
+            renderAll();
+            return;
+        }
         applyClassicSudokuHint(state.activeHint);
         return;
     }
@@ -3915,7 +4340,7 @@ function handleClassicHintClick() {
         return;
     }
     state.activeHint = hint;
-    if (hint.targetCell) {
+    if ((hint.level || 1) >= (hint.maxLevel || 3) && hint.targetCell) {
         state.selectedCell = { r: hint.targetCell.r, c: hint.targetCell.c };
     }
     renderAll();
@@ -4289,7 +4714,7 @@ function validateNonogramState(updateStatusMessage = true) {
     const isPlay = Boolean(ng.isPlayMode && !ng.isSolved);
     const activeTarget = (isPlay && ng.hintState && ng.hintState.hint) ? ng.hintState.hint.targetLine : null;
     const activeHintTone = (isPlay && ng.hintState && ng.hintState.hint)
-        ? (ng.hintState.hint.isError ? 'rose' : (ng.hintState.hint.isTrial ? 'violet' : 'amber'))
+        ? (ng.hintState.hint.isError ? 'rose' : ((ng.hintState.hint.isTrial || ng.hintState.hint.isLookahead) ? 'violet' : 'amber'))
         : null;
 
     const selR = (isPlay && ng.selectedPlayCell) ? ng.selectedPlayCell.r : -1;
@@ -4485,7 +4910,7 @@ function renderNonogramPlayGrid() {
             if (targetInfo) {
                 if (targetInfo.action === 'clear' || hObj.isError) {
                     cell.classList.add('ring-2', 'ring-inset', 'ring-rose-600', 'bg-rose-100');
-                } else if (hObj.isTrial) {
+                } else if (hObj.isTrial || hObj.isLookahead) {
                     cell.classList.add('ring-2', 'ring-inset', 'ring-violet-600', 'bg-violet-100/90');
                 } else if (targetInfo.val === 1) {
                     cell.classList.add('ring-2', 'ring-inset', 'ring-emerald-600', 'bg-emerald-200/80');
@@ -4502,7 +4927,7 @@ function renderNonogramPlayGrid() {
             } else if (val === 0) {
                 if (!targetInfo) {
                     if (inHintLine) {
-                        cell.classList.add(hObj.isError ? 'bg-rose-50/85' : (hObj.isTrial ? 'bg-violet-50/85' : 'bg-amber-50/85'));
+                        cell.classList.add(hObj.isError ? 'bg-rose-50/85' : ((hObj.isTrial || hObj.isLookahead) ? 'bg-violet-50/85' : 'bg-amber-50/85'));
                     } else if (isCrosshair) {
                         cell.classList.add('bg-indigo-50/45');
                     } else {
@@ -4514,7 +4939,7 @@ function renderNonogramPlayGrid() {
             } else {
                 if (!targetInfo) {
                     if (inHintLine) {
-                        cell.classList.add(hObj.isError ? 'bg-rose-50/85' : (hObj.isTrial ? 'bg-violet-50/85' : 'bg-amber-50/85'));
+                        cell.classList.add(hObj.isError ? 'bg-rose-50/85' : ((hObj.isTrial || hObj.isLookahead) ? 'bg-violet-50/85' : 'bg-amber-50/85'));
                     } else if (isCrosshair) {
                         cell.classList.add('bg-indigo-50/45');
                     } else {
@@ -4522,9 +4947,9 @@ function renderNonogramPlayGrid() {
                     }
                 }
                 if (targetInfo && targetInfo.val === 0) {
-                    cell.classList.add(hObj.isTrial ? 'text-violet-700' : 'text-amber-700');
+                    cell.classList.add((hObj.isTrial || hObj.isLookahead) ? 'text-violet-700' : 'text-amber-700');
                     cell.textContent = '\u00d7';
-                } else if (targetInfo && targetInfo.val === 1 && hObj.isTrial) {
+                } else if (targetInfo && targetInfo.val === 1 && (hObj.isTrial || hObj.isLookahead)) {
                     cell.classList.add('text-violet-700');
                     cell.textContent = '\u25a0';
                 } else if (targetInfo && targetInfo.val === 1) {
@@ -5535,6 +5960,70 @@ function _computeBlankLineOverlapPositions(L, clues) {
     return overlap;
 }
 
+function _computeConstrainedOverlapPositions(L, clues, valid) {
+    const overlap = new Set();
+    if (!clues.length || !Array.isArray(valid) || valid.length !== clues.length) return overlap;
+    for (let j = 0; j < clues.length; j++) {
+        const cj = clues[j];
+        let minS = L;
+        let maxS = -1;
+        for (let s = 0; s <= L - cj; s++) {
+            if (valid[j][s]) {
+                if (s < minS) minS = s;
+                if (s > maxS) maxS = s;
+            }
+        }
+        if (maxS >= 0 && maxS < minS + cj) {
+            for (let x = maxS; x < minS + cj; x++) {
+                overlap.add(x);
+            }
+        }
+    }
+    return overlap;
+}
+
+function _probeNonogramAssumption(grid, rows, cols, rowClues, colClues, r, c, assumeVal, maxSteps = 14) {
+    const g = grid.map(row => row.slice());
+    g[r][c] = assumeVal;
+    const queue = [
+        { axis: 'row', idx: r },
+        { axis: 'col', idx: c },
+    ];
+    const inQueue = new Set([`row:${r}`, `col:${c}`]);
+    let steps = 0;
+    let unlockedCount = 0;
+
+    while (queue.length > 0 && steps < maxSteps) {
+        const item = queue.shift();
+        inQueue.delete(`${item.axis}:${item.idx}`);
+        steps++;
+        const line = item.axis === 'row'
+            ? g[item.idx]
+            : Array.from({ length: rows }, (_, rr) => g[rr][item.idx]);
+        const clues = item.axis === 'row' ? rowClues[item.idx] : colClues[item.idx];
+        const dp = solveNonogramLineDP(line, clues);
+        if (!dp.possible) {
+            return { contradiction: true, contraAxis: item.axis, contraIndex: item.idx, steps };
+        }
+        if (dp.forced.length > 0) {
+            unlockedCount += dp.forced.length;
+            for (const f of dp.forced) {
+                const rr = item.axis === 'row' ? item.idx : f.pos;
+                const cc = item.axis === 'row' ? f.pos : item.idx;
+                g[rr][cc] = f.val;
+                const oppAxis = item.axis === 'row' ? 'col' : 'row';
+                const oppIdx = item.axis === 'row' ? cc : rr;
+                const qKey = `${oppAxis}:${oppIdx}`;
+                if (!inQueue.has(qKey)) {
+                    inQueue.add(qKey);
+                    queue.push({ axis: oppAxis, idx: oppIdx });
+                }
+            }
+        }
+    }
+    return { contradiction: false, unlockedCount };
+}
+
 function refreshNonogramHintCopy(h, isPartialUpdate = false) {
     if (!h || !Array.isArray(h.cells)) return;
     const coordStr = (r, c) => `R${r + 1}C${c + 1}`;
@@ -5557,6 +6046,14 @@ function refreshNonogramHintCopy(h, isPartialUpdate = false) {
         return;
     }
 
+    if (h.isLookahead) {
+        const pick = cells[0];
+        const sym = pick.val === 1 ? '\u25a0 (Filled)' : '\u00d7 (Empty)';
+        h.level3Msg = `Mark ${coordStr(pick.r, pick.c)} as ${sym}.`;
+        h.level3Detail = `Lookahead deduction: ${coordStr(pick.r, pick.c)} = ${sym}`;
+        return;
+    }
+
     if (h.isTrial) {
         const pick = cells[0];
         const sym = pick.val === 1 ? '\u25a0 (Filled)' : '\u00d7 (Empty)';
@@ -5576,7 +6073,7 @@ function refreshNonogramHintCopy(h, isPartialUpdate = false) {
 
     if (isPartialUpdate) {
         const clueSuffix = h.clueText ? ` (clues: ${h.clueText})` : '';
-        h.level1Msg = `Finish ${lineLabel}${clueSuffix} — ${cells.length} remaining cell${cells.length === 1 ? '' : 's'} still follow from this step.`;
+        h.level1Msg = `Finish ${lineLabel}${clueSuffix} \u2014 ${cells.length} remaining cell${cells.length === 1 ? '' : 's'} still follow from this step.`;
         h.level3Msg = `Finish the remaining ${countPhrase} on ${lineLabel} (or click Apply Hint).`;
     } else {
         h.level3Msg = `Mark ${countPhrase} on ${lineLabel}.`;
@@ -5642,11 +6139,13 @@ function computeBestNonogramHint() {
                     isError: true,
                     isCrossConflict: false,
                     isTrial: false,
+                    isLookahead: false,
                     clueText: clueStr,
                     targetLine: { axis, index: idx },
                     cells: wrongOnLine,
+                    level1Title: `Check \u00b7 ${axisName(axis, idx)}`,
                     title: `Contradiction \u00b7 ${axisName(axis, idx)}`,
-                    level1Msg: `Pause here — ${axisName(axis, idx)} has marks that violate its clues (${clueStr}).`,
+                    level1Msg: `Pause here \u2014 ${axisName(axis, idx)} has marks that violate its clues (${clueStr}).`,
                     level2Msg: `No valid placement of [${clueStr}] fits your current \u25a0 and \u00d7 marks on ${axisName(axis, idx)}.`,
                     level2Detail: `Fix or undo the error in ${axisName(axis, idx)} before continuing.`,
                     level3Msg: '',
@@ -5690,11 +6189,13 @@ function computeBestNonogramHint() {
                 isError: true,
                 isCrossConflict: true,
                 isTrial: false,
+                isLookahead: false,
                 clueText: '',
                 targetLine: { axis: m.axis, index: m.index },
                 cells: [{ r: m.r, c: m.c, val: -1, action: 'clear', prevVal: m.v }],
+                level1Title: `Check \u00b7 ${axisName(m.axis, m.index)}`,
                 title: `Conflict \u00b7 ${axisName(m.axis, m.index)}`,
-                level1Msg: `Double-check ${axisName(m.axis, m.index)} — one mark clashes with the rest of the board.`,
+                level1Msg: `Double-check ${axisName(m.axis, m.index)} \u2014 one mark clashes with the rest of the board.`,
                 level2Msg: `${axisName(m.axis, m.index)} still matches its own clue, but ${coordStr(m.r, m.c)} conflicts with intersecting lines in our solution.`,
                 level2Detail: `Clear or undo ${coordStr(m.r, m.c)} (unless you are following an alternate valid solution).`,
                 level3Msg: '',
@@ -5729,61 +6230,77 @@ function computeBestNonogramHint() {
 
             let tier = 4;
             let techTitle = 'Line Deduction';
-            let level1Msg = `Take a closer look at ${axisName(axis, idx)} (clues: ${clueStr}) — your marks narrow down ${totalNew} cell${totalNew === 1 ? '' : 's'}.`;
+            let level1Msg = `Take a closer look at ${axisName(axis, idx)} (clues: ${clueStr}) \u2014 your marks narrow down ${totalNew} cell${totalNew === 1 ? '' : 's'}.`;
             let level2Msg = `Combining clues [${clueStr}] with your existing \u25a0 and \u00d7 marks leaves only one option for ${totalNew} cell${totalNew === 1 ? '' : 's'} on ${axisName(axis, idx)}.`;
             let level2Detail = `Clues [${clueStr}] on ${L} cells \u2192 ${totalNew} forced cell(s)`;
 
             if (clues.length === 0) {
                 tier = 1;
                 techTitle = 'Empty Line';
-                level1Msg = `Check ${axisName(axis, idx)} — its clue is 0, so the entire line is easy to close.`;
+                level1Msg = `Check ${axisName(axis, idx)} \u2014 its clue is 0, so the entire line is easy to close.`;
                 level2Msg = `${axisName(axis, idx)} has no filled blocks at all (clue 0), so every remaining blank cell must be \u00d7.`;
                 level2Detail = `Empty line \u2192 cross out all ${forcedZeros.length} remaining cell(s)`;
             } else if (forcedOnes.length === 0 && runsComplete) {
-                tier = 1;
+                tier = ng.autoCross ? 1 : 4;
                 techTitle = 'Line Complete';
-                level1Msg = `Check ${axisName(axis, idx)} — all its dark blocks are already complete.`;
+                level1Msg = `Check ${axisName(axis, idx)} \u2014 all its dark blocks are already complete.`;
                 level2Msg = `Every clue in [${clueStr}] is already placed on ${axisName(axis, idx)}, so all remaining blank squares must be \u00d7.`;
                 level2Detail = `All blocks placed \u2192 close ${forcedZeros.length} remaining blank cell(s) with \u00d7`;
-            } else if (minSpan === L && line.every(v => v === -1)) {
+            } else if (minSpan === L) {
                 tier = 2;
                 techTitle = 'Full Line Fit';
-                level1Msg = `Look at ${axisName(axis, idx)} (clues: ${clueStr}) — it fills the whole line with zero wiggle room.`;
-                level2Msg = `With 1-cell \u00d7 gaps between blocks, [${clueStr}] spans all ${L} cells (${cluesSum} filled + ${clues.length - 1} gaps), locking the entire line.`;
+                level1Msg = `Look at ${axisName(axis, idx)} (clues: ${clueStr}) \u2014 it fills the whole line with zero wiggle room.`;
+                level2Msg = `With 1-cell \u00d7 gaps between blocks, [${clueStr}] spans all ${L} cells (${cluesSum} filled + ${clues.length - 1} gaps), locking all remaining cells.`;
                 level2Detail = `Exact span: ${cluesSum} + ${clues.length - 1} gap(s) = ${L} cells`;
             } else {
                 const blankOverlap = _computeBlankLineOverlapPositions(L, clues);
+                const constrainedOverlap = _computeConstrainedOverlapPositions(L, clues, dp.valid);
                 const hitsBlankOverlap = forcedOnes.some(f => blankOverlap.has(f.pos));
-                const touchesEdgeOne = forcedOnes.some(f => f.pos < (clues[0] || 0) && line[0] === 1) ||
-                    forcedOnes.some(f => f.pos >= L - (clues[clues.length - 1] || 0) && line[L - 1] === 1);
+                const hitsConstrainedOverlap = !hitsBlankOverlap && forcedOnes.some(f => constrainedOverlap.has(f.pos));
+
+                let firstOpen = 0;
+                while (firstOpen < L && line[firstOpen] === 0) firstOpen++;
+                let lastOpen = L - 1;
+                while (lastOpen >= 0 && line[lastOpen] === 0) lastOpen--;
+                const leftAnchored = firstOpen < L && line[firstOpen] === 1 &&
+                    dp.forced.some(f => f.pos >= firstOpen && f.pos <= Math.min(L - 1, firstOpen + (clues[0] || 0)));
+                const rightAnchored = lastOpen >= 0 && line[lastOpen] === 1 &&
+                    dp.forced.some(f => f.pos <= lastOpen && f.pos >= Math.max(0, lastOpen - (clues[clues.length - 1] || 0)));
 
                 if (hitsBlankOverlap) {
                     tier = 3;
                     const maxClue = Math.max(...clues);
                     techTitle = 'Overlap';
-                    level1Msg = `Focus on ${axisName(axis, idx)} (clues: ${clueStr}) — a large clue forces guaranteed \u25a0 cells.`;
+                    level1Msg = `Focus on ${axisName(axis, idx)} (clues: ${clueStr}) \u2014 a large clue forces guaranteed \u25a0 cells.`;
                     if (clues.length === 1) {
-                        level2Msg = `Clue ${maxClue} on a ${L}-cell line can only shift by ${L - maxClue} space(s), so the middle ${2 * maxClue - L} cell(s) are always filled (\u25a0).`;
-                        level2Detail = `Overlap = ${maxClue} \u2212 (${L} \u2212 ${maxClue}) = ${2 * maxClue - L} guaranteed \u25a0`;
+                        const baseOverlap = 2 * maxClue - L;
+                        const extraMarkNote = (totalNew > baseOverlap)
+                            ? ` Combined with your existing marks, ${totalNew} total cell(s) are now forced.`
+                            : '';
+                        level2Msg = `Clue ${maxClue} on a ${L}-cell line can only shift by ${L - maxClue} space(s), forcing at least ${baseOverlap} central \u25a0 cell(s).${extraMarkNote}`;
+                        level2Detail = `Overlap = ${maxClue} \u2212 (${L} \u2212 ${maxClue}) = ${baseOverlap} core \u25a0 (${totalNew} forced total)`;
                     } else {
                         level2Msg = `Shifting [${clueStr}] as far left and as far right as possible forces overlapping \u25a0 blocks in ${axisName(axis, idx)}.`;
-                        level2Detail = `Slack = ${L} \u2212 ${minSpan} = ${L - minSpan} cell(s) across ${clues.length} clues`;
+                        level2Detail = `Slack = ${L} \u2212 ${minSpan} = ${L - minSpan} cell(s) across ${clues.length} clues \u2192 ${totalNew} forced`;
                     }
-                } else if (touchesEdgeOne || line[0] === 1 || line[L - 1] === 1) {
+                } else if (hitsConstrainedOverlap) {
+                    tier = 3;
+                    techTitle = 'Bounded Overlap';
+                    level1Msg = `Focus on ${axisName(axis, idx)} (clues: ${clueStr}) \u2014 your marks squeeze a clue into guaranteed \u25a0 overlap.`;
+                    level2Msg = `Existing \u25a0 and \u00d7 marks restrict where [${clueStr}] can sit, so its leftmost and rightmost valid placements overlap on ${axisName(axis, idx)}.`;
+                    level2Detail = `Bounded span \u2192 ${forcedOnes.length} forced \u25a0${forcedZeros.length > 0 ? ` and ${forcedZeros.length} \u00d7` : ''}`;
+                } else if (leftAnchored || rightAnchored) {
                     tier = 3;
                     techTitle = 'Edge Anchor';
-                    level1Msg = `Look near the edge of ${axisName(axis, idx)} (clues: ${clueStr}) — a border mark locks an end block.`;
-                    level2Msg = `A \u25a0 near the border anchors the end clue of [${clueStr}], extending it inward and capping it with \u00d7.`;
-                    level2Detail = `Border clues: start=${clues[0]}, end=${clues[clues.length - 1]}`;
+                    level1Msg = `Look near the open edge of ${axisName(axis, idx)} (clues: ${clueStr}) \u2014 an anchored \u25a0 pins down an end clue.`;
+                    level2Msg = `A \u25a0 at the ${leftAnchored && rightAnchored ? 'edges' : (leftAnchored ? 'start' : 'end')} of the open span anchors the end clue of [${clueStr}], extending it inward and capping it with \u00d7.`;
+                    level2Detail = `Anchored clues: start=${clues[0]}, end=${clues[clues.length - 1]}`;
                 } else if (forcedOnes.length === 0) {
                     tier = 3;
                     techTitle = 'Reach Elimination';
-                    level1Msg = `Check ${axisName(axis, idx)} (clues: ${clueStr}) — some blank spots can be crossed out (\u00d7).`;
+                    level1Msg = `Check ${axisName(axis, idx)} (clues: ${clueStr}) \u2014 some blank spots can be crossed out (\u00d7).`;
                     level2Msg = `No block from [${clueStr}] can reach or fit into certain segments of ${axisName(axis, idx)}, so those squares must be \u00d7.`;
                     level2Detail = `Unreachable or too-narrow gaps \u2192 mark ${forcedZeros.length} \u00d7`;
-                } else if (cluesSum === L) {
-                    tier = 2;
-                    techTitle = 'Full Line Fit';
                 }
             }
 
@@ -5794,9 +6311,11 @@ function computeBestNonogramHint() {
                 countScore: cells.length,
                 isError: false,
                 isTrial: false,
+                isLookahead: false,
                 clueText: clueStr,
                 targetLine: { axis, index: idx },
                 cells,
+                level1Title: `Spotlight \u00b7 ${axisName(axis, idx)}`,
                 title: `${techTitle} \u00b7 ${axisName(axis, idx)}`,
                 level1Msg,
                 level2Msg,
@@ -5814,41 +6333,110 @@ function computeBestNonogramHint() {
         return candidates[0];
     }
 
-    // 3) Priority 2: Line-solving stuck -> honest Trial / Bifurcation notice (+ optional 1 solved cell)
-    if (ng.solutionGrid) {
-        const rowBlanks = Array.from({ length: ng.rows }, (_, r) => ng.playerGrid[r].filter(v => v === -1).length);
-        const colBlanks = Array.from({ length: ng.cols }, (_, c) => ng.playerGrid.reduce((acc, row) => acc + (row[c] === -1 ? 1 : 0), 0));
-        const unknowns = [];
-        for (let r = 0; r < ng.rows; r++) {
-            for (let c = 0; c < ng.cols; c++) {
-                if (ng.playerGrid[r][c] === -1) {
-                    const d = ng.lastPlayCell
-                        ? (Math.abs(r - ng.lastPlayCell.r) + Math.abs(c - ng.lastPlayCell.c))
-                        : (rowBlanks[r] + colBlanks[c]);
-                    const val = ng.solutionGrid[r][c];
-                    unknowns.push({ r, c, val, d });
+    // 3) Priority 1.5: 1-Step Lookahead (FP1 / Edge Logic) when single-line DP is stuck
+    const rowBlanks = Array.from({ length: ng.rows }, (_, r) => ng.playerGrid[r].filter(v => v === -1).length);
+    const colBlanks = Array.from({ length: ng.cols }, (_, c) => ng.playerGrid.reduce((acc, row) => acc + (row[c] === -1 ? 1 : 0), 0));
+    const blankCells = [];
+    for (let r = 0; r < ng.rows; r++) {
+        for (let c = 0; c < ng.cols; c++) {
+            if (ng.playerGrid[r][c] === -1) {
+                const isEdge = (r === 0 || r === ng.rows - 1 || c === 0 || c === ng.cols - 1) ? 0 : 1;
+                const tightness = rowBlanks[r] + colBlanks[c];
+                const d = lastCell ? (Math.abs(r - lastCell.r) + Math.abs(c - lastCell.c)) : 0;
+                blankCells.push({ r, c, isEdge, tightness, d });
+            }
+        }
+    }
+
+    if (blankCells.length > 0) {
+        const probeOrder = blankCells.slice().sort((a, b) => a.isEdge - b.isEdge || a.tightness - b.tightness || a.d - b.d);
+        const startTime = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+        const nowMs = () => ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now());
+        const MAX_PROBE_CELLS = Math.min(40, probeOrder.length);
+        let bestLookahead = null;
+
+        for (let i = 0; i < MAX_PROBE_CELLS; i++) {
+            if (nowMs() - startTime > 15) break;
+            const cell = probeOrder[i];
+            const p1 = _probeNonogramAssumption(ng.playerGrid, ng.rows, ng.cols, check.parsedRows, check.parsedCols, cell.r, cell.c, 1, 14);
+            const p0 = _probeNonogramAssumption(ng.playerGrid, ng.rows, ng.cols, check.parsedRows, check.parsedCols, cell.r, cell.c, 0, 14);
+
+            let deduced = null;
+            if (p1.contradiction && !p0.contradiction) {
+                deduced = { ...cell, assumedVal: 1, val: 0, contraAxis: p1.contraAxis, contraIndex: p1.contraIndex, steps: p1.steps };
+            } else if (p0.contradiction && !p1.contradiction) {
+                deduced = { ...cell, assumedVal: 0, val: 1, contraAxis: p0.contraAxis, contraIndex: p0.contraIndex, steps: p0.steps };
+            }
+            if (deduced) {
+                if (!bestLookahead
+                    || deduced.steps < bestLookahead.steps
+                    || (deduced.steps === bestLookahead.steps && (deduced.isEdge < bestLookahead.isEdge || (deduced.isEdge === bestLookahead.isEdge && deduced.d < bestLookahead.d)))) {
+                    bestLookahead = deduced;
+                    if (deduced.steps <= 2 && deduced.isEdge === 0) break;
                 }
             }
         }
-        if (unknowns.length > 0) {
-            unknowns.sort((a, b) => (ng.lastPlayCell ? (a.d - b.d || b.val - a.val) : (b.val - a.val || a.d - b.d)));
-            const pick = unknowns[0];
+
+        if (bestLookahead) {
+            const assumedSym = bestLookahead.assumedVal === 1 ? '\u25a0' : '\u00d7';
+            const deducedSym = bestLookahead.val === 1 ? '\u25a0' : '\u00d7';
+            const contraName = axisName(bestLookahead.contraAxis, bestLookahead.contraIndex);
+            const isEdgeLogic = bestLookahead.steps <= 2 && bestLookahead.isEdge === 0;
+            const targetAxis = bestLookahead.contraAxis || 'row';
+            const targetIdx = bestLookahead.contraAxis ? bestLookahead.contraIndex : bestLookahead.r;
             const hintObj = {
                 isError: false,
-                isTrial: true,
+                isTrial: false,
+                isLookahead: true,
                 clueText: '',
-                targetLine: { axis: 'row', index: pick.r },
-                cells: [{ r: pick.r, c: pick.c, val: pick.val, action: 'set' }],
-                title: 'Trial Needed (Beyond Line Logic)',
-                level1Msg: `Single-line logic is stuck — look near ${axisName('row', pick.r)} (requires lookahead).`,
-                level2Msg: `No individual row or column yields any forced cell by pure line logic alone. Breaking this step requires bifurcation (trial & error across lines).`,
-                level2Detail: `Not pure line logic: Step 3 reveals 1 helpful cell from the solved board.`,
+                targetLine: { axis: targetAxis, index: targetIdx },
+                cells: [{ r: bestLookahead.r, c: bestLookahead.c, val: bestLookahead.val, action: 'set' }],
+                level1Title: `Lookahead \u00b7 ${axisName('row', bestLookahead.r)}`,
+                title: `${isEdgeLogic ? 'Lookahead (Edge Logic)' : 'Lookahead (Contradiction)'} \u00b7 ${coordStr(bestLookahead.r, bestLookahead.c)}`,
+                level1Msg: `Single-line logic is stuck \u2014 test ${coordStr(bestLookahead.r, bestLookahead.c)} and watch how ${contraName} reacts.`,
+                level2Msg: `Assuming ${coordStr(bestLookahead.r, bestLookahead.c)} = ${assumedSym} forces ${contraName} into a contradiction (${bestLookahead.steps} step${bestLookahead.steps === 1 ? '' : 's'}), so ${coordStr(bestLookahead.r, bestLookahead.c)} must be ${deducedSym}.`,
+                level2Detail: `1-step contradiction in ${contraName} \u2192 ${coordStr(bestLookahead.r, bestLookahead.c)} = ${deducedSym}`,
                 level3Msg: '',
                 level3Detail: '',
             };
             refreshNonogramHintCopy(hintObj, false);
             return hintObj;
         }
+    }
+
+    // 4) Priority 2: Smart Max-Unlock Trial / Bifurcation Fallback (only when FP1 also finds nothing)
+    if (ng.solutionGrid && blankCells.length > 0) {
+        const rankedPool = blankCells.slice().sort((a, b) => a.tightness - b.tightness || a.d - b.d).slice(0, 30);
+        for (const item of rankedPool) {
+            const solVal = ng.solutionGrid[item.r][item.c];
+            item.val = solVal;
+            const rowLine = getLineArr('row', item.r);
+            rowLine[item.c] = solVal;
+            const colLine = getLineArr('col', item.c);
+            colLine[item.r] = solVal;
+            const rDp = solveNonogramLineDP(rowLine, check.parsedRows[item.r]);
+            const cDp = solveNonogramLineDP(colLine, check.parsedCols[item.c]);
+            item.unlocks = (rDp.possible ? rDp.forced.length : 0) + (cDp.possible ? cDp.forced.length : 0);
+        }
+        rankedPool.sort((a, b) => b.unlocks - a.unlocks || b.val - a.val || a.d - b.d);
+        const pick = rankedPool[0];
+        const hintObj = {
+            isError: false,
+            isTrial: true,
+            isLookahead: false,
+            clueText: '',
+            targetLine: { axis: 'row', index: pick.r },
+            cells: [{ r: pick.r, c: pick.c, val: pick.val, action: 'set' }],
+            level1Title: `Trial Needed \u00b7 ${axisName('row', pick.r)}`,
+            title: 'Trial Needed (Beyond Line Logic)',
+            level1Msg: `Single-line logic is stuck \u2014 look near ${axisName('row', pick.r)} (requires deeper lookahead).`,
+            level2Msg: `No individual row or column yields any forced cell by pure line logic or short lookahead. Breaking this step requires bifurcation (trial & error across lines).`,
+            level2Detail: `Not pure line logic: Step 3 reveals 1 high-impact cell${pick.unlocks > 0 ? ` (unlocks ${pick.unlocks} follow-up cell(s))` : ''}.`,
+            level3Msg: '',
+            level3Detail: '',
+        };
+        refreshNonogramHintCopy(hintObj, false);
+        return hintObj;
     }
     return null;
 }
