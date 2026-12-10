@@ -16,5 +16,4 @@ models/*.pt
 **/*.rar
 **/*.zip
 **/*.ipynb
-killer_cli.py
 README.md

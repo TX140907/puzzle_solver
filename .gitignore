@@ -17,3 +17,6 @@ debug_output/
 # Logs & temporary files
 *.log
 *.tmp
+
+# Local AI agent context
+AGENTS.md
