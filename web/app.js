@@ -6752,7 +6752,7 @@ async function handleNonogramImageFile(file) {
         saveDraftToStorage();
         renderNonogramAll();
     } catch (err) {
-        showUploadError('Unable to process the Nonogram image right now. Please try again.');
+        showUploadError((err && err.message && err.message.includes('HEIC')) ? err.message : 'Unable to process the Nonogram image right now. Please try again.');
     } finally {
         uploadInputEl.value = '';
         cameraInputEl.value = '';
@@ -6869,24 +6869,48 @@ async function parseJsonSafe(res) {
     return { success: false, error: res.status >= 500 ? 'Server error while processing the request.' : (text.slice(0, 140) || `HTTP ${res.status}`) };
 }
 
-async function prepareImageDataUrl(file, maxDim = 2200) {
-    const rawDataUrl = await new Promise((resolve, reject) => {
+function isSupportedImageFile(file) {
+    if (!file) return false;
+    const mime = (file.type || '').toLowerCase();
+    if (mime.startsWith('image/')) return true;
+    if (!mime) {
+        return /\.(jpe?g|png|webp|bmp|gif|heic|heif|avif)$/i.test(file.name || '');
+    }
+    return false;
+}
+
+function isHeicLikeFile(file) {
+    if (!file) return false;
+    const mime = (file.type || '').toLowerCase();
+    return mime.includes('heic') || mime.includes('heif') || /\.(heic|heif)$/i.test(file.name || '');
+}
+
+function readFileAsDataUrl(file) {
+    return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
         reader.onerror = reject;
         reader.readAsDataURL(file);
     });
+}
+
+async function prepareImageDataUrl(file, maxDim = 2200) {
+    const mime = (file.type || '').toLowerCase();
+    const isStandardWebFormat = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/bmp'].includes(mime);
+    const objUrl = URL.createObjectURL(file);
     try {
         const img = await new Promise((resolve, reject) => {
             const el = new Image();
             el.onload = () => resolve(el);
             el.onerror = reject;
-            el.src = rawDataUrl;
+            el.src = objUrl;
         });
         const w = img.naturalWidth || img.width || 0;
         const h = img.naturalHeight || img.height || 0;
-        if (w > 0 && h > 0 && Math.max(w, h) > maxDim) {
-            const scale = maxDim / Math.max(w, h);
+        const needsResize = w > 0 && h > 0 && Math.max(w, h) > maxDim;
+        const needsConvert = w > 0 && h > 0 && (!isStandardWebFormat || file.size > 9 * 1024 * 1024);
+        if (needsResize || needsConvert) {
+            const scale = needsResize ? (maxDim / Math.max(w, h)) : 1;
             const nw = Math.max(1, Math.round(w * scale));
             const nh = Math.max(1, Math.round(h * scale));
             const canvas = document.createElement('canvas');
@@ -6896,21 +6920,30 @@ async function prepareImageDataUrl(file, maxDim = 2200) {
             if (ctx) {
                 ctx.drawImage(img, 0, 0, nw, nh);
                 const resizedUrl = canvas.toDataURL('image/jpeg', 0.91);
-                if (resizedUrl && (resizedUrl.length < rawDataUrl.length || file.size > 9 * 1024 * 1024)) {
-                    return resizedUrl;
+                if (resizedUrl) {
+                    if (!isStandardWebFormat || file.size > 9 * 1024 * 1024) {
+                        return resizedUrl;
+                    }
+                    const rawDataUrl = await readFileAsDataUrl(file);
+                    return resizedUrl.length < rawDataUrl.length ? resizedUrl : rawDataUrl;
                 }
             }
         }
     } catch (e) {
-        // Fall back to original DataURL if canvas resize fails
+        if (isHeicLikeFile(file)) {
+            throw new Error('HEIC/HEIF photos are not supported by this browser. Please switch your camera format to JPG or upload a screenshot.');
+        }
+        // Fall back to original DataURL if canvas decode/resize fails
+    } finally {
+        URL.revokeObjectURL(objUrl);
     }
-    return rawDataUrl;
+    return await readFileAsDataUrl(file);
 }
 
 // ======================== API CALLS: IMAGE & MANUAL SOLVING ========================
 async function handleImageFile(file) {
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
+    if (!isSupportedImageFile(file)) {
         showUploadError('Please select a valid image file (PNG, JPG, or WEBP).');
         return;
     }
@@ -7037,7 +7070,7 @@ async function handleImageFile(file) {
         saveDraftToStorage();
         renderAll();
     } catch (err) {
-        showUploadError('Unable to process the image right now. Please try again.');
+        showUploadError((err && err.message && err.message.includes('HEIC')) ? err.message : 'Unable to process the image right now. Please try again.');
     } finally {
         uploadInputEl.value = '';
         cameraInputEl.value = '';

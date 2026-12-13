@@ -35,14 +35,31 @@ def has_dashed_wall(profile_1d: np.ndarray) -> bool:
     - Nếu 2 ô kề nhau thuộc CÙNG lồng: 2 bên đường kẻ lưới hoàn toàn trống (xấp xỉ 0).
     """
     center_idx = len(profile_1d) // 2  # 16
+    n_len = len(profile_1d)
 
-    # Tìm vị trí đỉnh của đường kẻ lưới chính trong vùng lân cận tâm [-7..+7], mở rộng tới [-10..+10] nếu đường kẻ bị lệch
-    search_start = max(0, center_idx - 7)
-    search_end = min(len(profile_1d), center_idx + 8)
-    grid_peak_idx = search_start + int(np.argmax(profile_1d[search_start:search_end]))
-    if profile_1d[grid_peak_idx] < 110 or grid_peak_idx in (search_start, search_end - 1):
+    # Tìm đỉnh đường kẻ lưới chính quanh tâm [-2..+2] trước để tránh nhảy nhầm sang mép vách nét đứt
+    # khi đường kẻ lưới gốc (#bec6d4 trên sudoku.com) mờ hơn nét đứt dưới camera điện thoại.
+    near_start = max(0, center_idx - 2)
+    near_end = min(n_len, center_idx + 3)
+    grid_peak_idx = near_start + int(np.argmax(profile_1d[near_start:near_end]))
+    center_core_max = float(np.max(profile_1d[max(0, center_idx - 1) : min(n_len, center_idx + 2)]))
+    if center_core_max < 110:
+        # Nếu vùng lõi chính giữa mờ/mất hoặc bị lệch nhẹ, kiểm tra xem hai bên vách ngăn có 2 đỉnh nét đứt rõ đối xứng không
+        l_start, l_end = max(0, center_idx - 13), max(0, center_idx - 2)
+        r_start, r_end = min(n_len, center_idx + 3), min(n_len, center_idx + 14)
+        if l_end > l_start and r_end > r_start:
+            l_idx = l_start + int(np.argmax(profile_1d[l_start:l_end]))
+            r_idx = r_start + int(np.argmax(profile_1d[r_start:r_end]))
+            left_bmax = float(profile_1d[l_idx])
+            right_bmax = float(profile_1d[r_idx])
+            if (r_idx - l_idx) >= 9 and left_bmax > 95 and right_bmax > 95:
+                trough = float(np.min(profile_1d[l_idx + 1 : r_idx]))
+                if trough <= 0.55 * min(left_bmax, right_bmax):
+                    return True
+
+    if profile_1d[grid_peak_idx] < 110:
         wide_start = max(0, center_idx - 10)
-        wide_end = min(len(profile_1d), center_idx + 11)
+        wide_end = min(n_len, center_idx + 11)
         wide_peak = wide_start + int(np.argmax(profile_1d[wide_start:wide_end]))
         if profile_1d[wide_peak] > profile_1d[grid_peak_idx]:
             grid_peak_idx = wide_peak

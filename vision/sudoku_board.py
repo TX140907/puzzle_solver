@@ -144,20 +144,45 @@ def verify_sudoku_grid(warped_gray: np.ndarray) -> Tuple[bool, Dict[str, Any]]:
 
     has_main_3x3_lines = (h_1_3 > 0.50 and h_2_3 > 0.50 and v_1_3 > 0.50 and v_2_3 > 0.50)
 
-    # Kiểm tra thêm các đường chia 9x9 (tại 50, 100, 200, 250, 350, 400 px)
-    # Với Killer Sudoku, xung quanh vách chia ô luôn có đường kẻ mảnh hoặc nét đứt của lồng
-    # nên mật độ điểm ảnh nhị phân tại lân cận k*50 cao hơn hẳn vùng trống hoặc bàn phím số 3x3
+    # Kiểm tra thêm các đường chia 9x9 (tại 50, 100, 200, 250, 350, 400 px) bằng lọc nét ngang/dọc >= 5 px
+    # (giữ được các nét đứt 5+ px của Killer Sudoku nhưng loại bỏ nhiễu moiré/chữ số trên một khối 3x3 đơn lẻ).
     sub_positions = [50, 100, 200, 250, 350, 400]
     sub_tol = 8
-    row_raw_density = np.sum(bin_img > 0, axis=1) / float(check_size)
-    col_raw_density = np.sum(bin_img > 0, axis=0) / float(check_size)
+    h_sub_k = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 1))
+    v_sub_k = cv2.getStructuringElement(cv2.MORPH_RECT, (1, 5))
+    h_sub = cv2.morphologyEx(bin_img, cv2.MORPH_OPEN, h_sub_k)
+    v_sub = cv2.morphologyEx(bin_img, cv2.MORPH_OPEN, v_sub_k)
+    row_line_density = np.sum(h_sub > 0, axis=1) / float(check_size)
+    col_line_density = np.sum(v_sub > 0, axis=0) / float(check_size)
 
     active_sub_rows = sum(
-        1 for p in sub_positions if np.max(row_raw_density[p - sub_tol : p + sub_tol + 1]) > 0.18
+        1 for p in sub_positions if np.max(row_line_density[p - sub_tol : p + sub_tol + 1]) > 0.18
     )
     active_sub_cols = sum(
-        1 for p in sub_positions if np.max(col_raw_density[p - sub_tol : p + sub_tol + 1]) > 0.18
+        1 for p in sub_positions if np.max(col_line_density[p - sub_tol : p + sub_tol + 1]) > 0.18
     )
+
+    if active_sub_rows < 5 or active_sub_cols < 5:
+        bin_thin = cv2.adaptiveThreshold(
+            cv2.GaussianBlur(resized, (3, 3), 0),
+            255,
+            cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+            cv2.THRESH_BINARY_INV,
+            15,
+            1,
+        )
+        h_thin = cv2.morphologyEx(bin_thin, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (19, 1)))
+        v_thin = cv2.morphologyEx(bin_thin, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (1, 19)))
+        row_thin_density = np.sum(h_thin > 0, axis=1) / float(check_size)
+        col_thin_density = np.sum(v_thin > 0, axis=0) / float(check_size)
+        thin_rows = sum(
+            1 for p in sub_positions if np.max(row_thin_density[p - 10 : p + 11]) > 0.22
+        )
+        thin_cols = sum(
+            1 for p in sub_positions if np.max(col_thin_density[p - 10 : p + 11]) > 0.22
+        )
+        active_sub_rows = max(active_sub_rows, thin_rows)
+        active_sub_cols = max(active_sub_cols, thin_cols)
 
     is_9x9_grid = has_main_3x3_lines and (active_sub_rows >= 5) and (active_sub_cols >= 5)
 
@@ -357,63 +382,101 @@ def split_cells(board_img: np.ndarray, grid_size: int = 9) -> np.ndarray:
     return np.array(cells)
 
 
+def _eval_warped_9x9_lines(
+    src_gray: np.ndarray, blur_k: int, c_val: int, line_len: int = 35
+) -> Tuple[int, int, float, List[float], List[float]]:
+    b_img = cv2.adaptiveThreshold(
+        cv2.GaussianBlur(src_gray, (blur_k, blur_k), 0),
+        255,
+        cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+        cv2.THRESH_BINARY_INV,
+        15,
+        c_val,
+    )
+    hl = cv2.morphologyEx(b_img, cv2.MORPH_OPEN, np.ones((1, line_len), np.uint8))
+    vl = cv2.morphologyEx(b_img, cv2.MORPH_OPEN, np.ones((line_len, 1), np.uint8))
+    rc = np.mean(hl > 0, axis=1)
+    cc = np.mean(vl > 0, axis=0)
+
+    tol = 14
+    h_hits: List[float] = []
+    v_hits: List[float] = []
+    align_bonus = 0.0
+    for k in range(1, 9):
+        ideal = k * 50
+        r_slice = rc[ideal - tol : ideal + tol + 1]
+        c_slice = cc[ideal - tol : ideal + tol + 1]
+        rh = float(np.max(r_slice))
+        vh = float(np.max(c_slice))
+        h_hits.append(rh)
+        v_hits.append(vh)
+        if rh > 0.22:
+            r_off = abs(int(np.argmax(r_slice)) - tol)
+            align_bonus += max(0.0, 0.35 * (1.0 - r_off / float(tol + 1)))
+        if vh > 0.22:
+            c_off = abs(int(np.argmax(c_slice)) - tol)
+            align_bonus += max(0.0, 0.35 * (1.0 - c_off / float(tol + 1)))
+    n_h = sum(x > 0.22 for x in h_hits)
+    n_v = sum(x > 0.22 for x in v_hits)
+    score = float(sum(h_hits) + sum(v_hits)) + align_bonus
+    return n_h, n_v, score, h_hits, v_hits
+
+
 def _score_warped_9x9_grid(warped_gray: np.ndarray) -> Tuple[bool, float, Dict[str, Any]]:
     """
     Score alignment of 8 internal horizontal & vertical 9x9 lines (k * 50 px) on a 450x450 warped grid.
     Designed for camera/newspaper photos where lines may be thin, slightly curved, or under uneven lighting.
     """
-    b_img = cv2.adaptiveThreshold(
-        cv2.GaussianBlur(warped_gray, (5, 5), 0),
-        255,
-        cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
-        cv2.THRESH_BINARY_INV,
-        15,
-        3,
-    )
-    hl = cv2.morphologyEx(b_img, cv2.MORPH_OPEN, np.ones((1, 35), np.uint8))
-    vl = cv2.morphologyEx(b_img, cv2.MORPH_OPEN, np.ones((35, 1), np.uint8))
-    rc = np.mean(hl > 0, axis=1)
-    cc = np.mean(vl > 0, axis=0)
-
-    tol = 14
-    h_hits = [float(np.max(rc[k * 50 - tol : k * 50 + tol + 1])) for k in range(1, 9)]
-    v_hits = [float(np.max(cc[k * 50 - tol : k * 50 + tol + 1])) for k in range(1, 9)]
-
-    n_h = sum(x > 0.22 for x in h_hits)
-    n_v = sum(x > 0.22 for x in v_hits)
-    # Require main 3x3 lines (indices 2 and 5 -> 150px, 300px) plus strong overall 9x9 grid presence
+    n_h, n_v, score, h_hits, v_hits = _eval_warped_9x9_lines(warped_gray, 5, 3, 35)
     has_main_boxes = h_hits[2] > 0.25 and h_hits[5] > 0.25 and v_hits[2] > 0.25 and v_hits[5] > 0.25
     is_valid = (n_h >= 5 and n_v >= 5 and has_main_boxes) or (n_h >= 6 and n_v >= 6)
-    score = float(sum(h_hits) + sum(v_hits))
-    return is_valid, score, {"h_hits": n_h, "v_hits": n_v, "grid_score": round(score, 3)}
+    if is_valid:
+        tier_score = score + 4.0
+        return True, tier_score, {"h_hits": n_h, "v_hits": n_v, "grid_score": round(tier_score, 3)}
+
+    # Fallback for thin/faint grid lines (e.g. phone photos of screens like sudoku.com) and Dark Mode grids
+    candidates = [(warped_gray, 3, 1, 29), (warped_gray, 3, 1, 23)]
+    if float(np.median(warped_gray)) < 125.0:
+        inv_gray = 255 - warped_gray
+        candidates.append((inv_gray, 5, 3, 35))
+        candidates.append((inv_gray, 3, 1, 29))
+    for src_g, bk, cv, llen in candidates:
+        cn_h, cn_v, c_score, ch, cv_h = _eval_warped_9x9_lines(src_g, bk, cv, llen)
+        c_main_strong = ch[2] > 0.65 and ch[5] > 0.65 and cv_h[2] > 0.65 and cv_h[5] > 0.65
+        c_main_ok = ch[2] > 0.45 and ch[5] > 0.45 and cv_h[2] > 0.45 and cv_h[5] > 0.45
+        if llen >= 29 and ((cn_h >= 6 and cn_v >= 6 and c_main_ok) or (cn_h >= 5 and cn_v >= 5 and c_main_strong)):
+            return True, c_score, {"h_hits": cn_h, "v_hits": cn_v, "grid_score": round(c_score, 3)}
+        if llen < 29 and cn_h >= 5 and cn_v >= 5 and c_main_strong:
+            return True, c_score, {"h_hits": cn_h, "v_hits": cn_v, "grid_score": round(c_score, 3)}
+
+    return False, score, {"h_hits": n_h, "v_hits": n_v, "grid_score": round(score, 3)}
 
 
-def _extract_perspective_sudoku_board(
+def _find_perspective_board_at_scale(
     img_color: np.ndarray,
-    gray: np.ndarray,
-    board_size: int = 900,
+    orig_gray: np.ndarray,
+    detect_gray: np.ndarray,
+    max_work_dim: float,
+    board_size: int,
 ) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray], List[Dict[str, Any]]]:
-    """
-    Multi-scale perspective fallback for tilted, curved, or unevenly lit camera/newspaper Sudoku photos.
-    """
-    h, w = gray.shape
-    scale = 800.0 / max(h, w) if max(h, w) > 900 else 1.0
-    small = cv2.resize(gray, (0, 0), fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale != 1.0 else gray
+    h, w = detect_gray.shape
+    scale = max_work_dim / max(h, w) if max(h, w) > (max_work_dim + 100.0) else 1.0
+    small = cv2.resize(detect_gray, (0, 0), fx=scale, fy=scale, interpolation=cv2.INTER_AREA) if scale != 1.0 else detect_gray
     sh, sw = small.shape
     s_area = float(sh * sw)
 
     candidate_quads: List[np.ndarray] = []
     blurred = cv2.GaussianBlur(small, (5, 5), 0)
 
-    for bsz, c_val, k_close in [(15, 3, 3), (25, 4, 5), (35, 5, 5), (45, 7, 5)]:
+    for bsz, c_val, k_close in [(15, 2, 5), (15, 3, 3), (25, 4, 5), (35, 5, 5), (45, 7, 5)]:
         th = cv2.adaptiveThreshold(blurred, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, bsz, c_val)
         closed = cv2.morphologyEx(th, cv2.MORPH_CLOSE, np.ones((k_close, k_close), np.uint8))
         cnts, _ = cv2.findContours(closed, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
         valid_cnts = sorted(
-            [c for c in cnts if (0.04 * s_area) <= cv2.contourArea(c) <= (0.96 * s_area)],
+            [c for c in cnts if (0.015 * s_area) <= cv2.contourArea(c) <= (0.96 * s_area)],
             key=cv2.contourArea,
             reverse=True,
-        )[:12]
+        )[:14]
 
         for cnt in valid_cnts:
             extracted_quads: List[np.ndarray] = []
@@ -445,7 +508,7 @@ def _extract_perspective_sudoku_board(
     checked: List[Dict[str, Any]] = []
 
     for idx, quad in enumerate(candidate_quads):
-        warped_gray = warp_board(gray, quad, board_size=450)
+        warped_gray = warp_board(orig_gray, quad, board_size=450)
         is_valid, score, metrics = _score_warped_9x9_grid(warped_gray)
         checked.append({"index": idx, "is_valid": is_valid, "metrics": metrics})
         if is_valid and score > best_score:
@@ -458,6 +521,46 @@ def _extract_perspective_sudoku_board(
         return board_color, cells_9x9, best_quad.astype(np.int32).reshape(4, 1, 2), checked
 
     return None, None, None, checked
+
+
+def _extract_perspective_sudoku_board(
+    img_color: np.ndarray,
+    gray: np.ndarray,
+    board_size: int = 900,
+) -> Tuple[Optional[np.ndarray], Optional[np.ndarray], Optional[np.ndarray], List[Dict[str, Any]]]:
+    """
+    Multi-scale perspective fallback for tilted, curved, or unevenly lit camera/newspaper Sudoku photos.
+    """
+    all_checked: List[Dict[str, Any]] = []
+    h, w = gray.shape
+    work_dims = [800.0]
+    if max(h, w) > 950:
+        work_dims.append(1350.0)
+
+    best_res: Optional[Tuple[np.ndarray, np.ndarray, np.ndarray, float]] = None
+    for idx_wd, wd in enumerate(work_dims):
+        bc, c9, q, chk = _find_perspective_board_at_scale(img_color, gray, gray, wd, board_size)
+        all_checked.extend(chk)
+        if bc is not None and q is not None:
+            top_sc = max((c["metrics"].get("grid_score", 0.0) for c in chk if c["is_valid"]), default=0.0)
+            if best_res is None or top_sc > best_res[3]:
+                best_res = (bc, c9, q, top_sc)
+            # Only refine at 1350px if the 800px match has modest alignment score (e.g. small board or outer margin)
+            if idx_wd == 0 and top_sc >= 15.0:
+                return bc, c9, q, all_checked
+
+    if best_res is not None:
+        return best_res[0], best_res[1], best_res[2], all_checked
+
+    if float(np.median(gray)) < 125.0 or float(np.percentile(gray, 25)) < 75.0:
+        inv_gray = 255 - gray
+        for wd in work_dims:
+            bc, c9, q, chk = _find_perspective_board_at_scale(img_color, gray, inv_gray, wd, board_size)
+            all_checked.extend(chk)
+            if bc is not None:
+                return bc, c9, q, all_checked
+
+    return None, None, None, all_checked
 
 
 def extract_killer_sudoku_board(
