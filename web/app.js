@@ -58,6 +58,7 @@ const state = {
 };
 
 const DRAFT_STORAGE_KEY = 'puzzle_solver_draft_v1';
+const DRAFT_TTL_MS = 24 * 60 * 60 * 1000; // Auto-clear saved puzzles after 24 hours of inactivity
 
 // ======================== THAM CHIẾU DOM ========================
 const boardFrameEl = document.getElementById('sudoku-board-frame');
@@ -548,31 +549,122 @@ function undoNonogram() {
     showBanner('info', 'Reverted last Nonogram change.');
 }
 
+function readDraftPayloadFromStorage() {
+    try {
+        const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+        if (!raw) return null;
+        const data = JSON.parse(raw);
+        if (!data || typeof data !== 'object') {
+            localStorage.removeItem(DRAFT_STORAGE_KEY);
+            return null;
+        }
+        const savedAt = Number(data.savedAt);
+        if (!Number.isFinite(savedAt) || savedAt <= 0 || (Date.now() - savedAt) > DRAFT_TTL_MS) {
+            localStorage.removeItem(DRAFT_STORAGE_KEY);
+            return null;
+        }
+        return data;
+    } catch (e) {
+        return null;
+    }
+}
+
+function serializeCurrentSudokuDraft() {
+    const hasGivens = state.givenGrid.some(row => row.some(v => v > 0));
+    const hasCages = state.cages.length > 0;
+    const hasSolution = Boolean(state.solutionGrid);
+    const hasPlayerActivity = state.isPlayMode && (
+        state.playerGrid.some(row => row.some(v => v > 0)) ||
+        state.notesGrid.some(row => row.some(s => s.size > 0))
+    );
+    if (!hasGivens && !hasCages && !hasSolution && !hasPlayerActivity && !state.isPlayMode) {
+        return null;
+    }
+    return {
+        givenGrid: state.givenGrid,
+        cages: state.cages,
+        nextCageId: state.nextCageId,
+        uncertainCells: Array.from(state.uncertainCells),
+        solutionGrid: state.solutionGrid,
+        isSolvedView: Boolean(state.isSolvedView && state.solutionGrid),
+        hideSolvedCells: Boolean(state.isSolvedView && state.hideSolvedCells),
+        solveMetaText: solveMetaBadgeEl ? String(solveMetaBadgeEl.textContent || '') : '',
+        isPlayMode: Boolean(state.isPlayMode && !state.isSolvedView && state.solutionGrid),
+        playerGrid: state.isPlayMode ? state.playerGrid : createEmptyGrid(),
+        notesGrid: state.isPlayMode ? serializeNotesGrid(state.notesGrid) : serializeNotesGrid(createEmptyNotesGrid()),
+        isNoteMode: Boolean(state.isPlayMode && state.isNoteMode),
+    };
+}
+
+function applySudokuDraftToState(sk) {
+    state.givenGrid = createEmptyGrid();
+    state.solutionGrid = null;
+    state.cages = [];
+    state.nextCageId = 1;
+    state.selectedCell = null;
+    state.selectedCageId = null;
+    state.isDrawingMode = false;
+    state.drawingCells = [];
+    state.drawingSum = null;
+    state.expandingCageId = null;
+    state.cagesSnapshot = null;
+    state.isSolvedView = false;
+    state.hideSolvedCells = false;
+    state.isPlayMode = false;
+    state.playerGrid = createEmptyGrid();
+    state.notesGrid = createEmptyNotesGrid();
+    state.isNoteMode = false;
+    state.wrongCell = null;
+    clearActiveHint();
+    state.playUndoStack = [];
+    state.sudokuUndoStack = [];
+    state.uncertainCells = new Set();
+    if (cageSumInputEl) cageSumInputEl.value = '';
+    if (solveMetaBadgeEl) solveMetaBadgeEl.textContent = '';
+
+    if (!sk || typeof sk !== 'object') return;
+
+    if (Array.isArray(sk.givenGrid) && sk.givenGrid.length === 9) {
+        state.givenGrid = sk.givenGrid.map(row => Array.isArray(row) && row.length === 9 ? row.map(Number) : Array(9).fill(0));
+    }
+    if (state.gameMode !== 'classic') {
+        if (Array.isArray(sk.cages)) state.cages = sk.cages;
+        if (typeof sk.nextCageId === 'number') state.nextCageId = sk.nextCageId;
+    }
+    state.uncertainCells = new Set(Array.isArray(sk.uncertainCells) ? sk.uncertainCells : []);
+    state.solutionGrid = (Array.isArray(sk.solutionGrid) && sk.solutionGrid.length === 9) ? sk.solutionGrid : null;
+    state.isSolvedView = Boolean(sk.isSolvedView && state.solutionGrid);
+    state.hideSolvedCells = Boolean(state.isSolvedView && sk.hideSolvedCells);
+    state.isPlayMode = Boolean(!state.isSolvedView && sk.isPlayMode && state.solutionGrid);
+    if (state.isPlayMode) {
+        state.playerGrid = (Array.isArray(sk.playerGrid) && sk.playerGrid.length === 9)
+            ? sk.playerGrid.map(row => Array.isArray(row) && row.length === 9 ? row.map(Number) : Array(9).fill(0))
+            : createEmptyGrid();
+        state.notesGrid = deserializeNotesGrid(sk.notesGrid);
+        state.isNoteMode = Boolean(sk.isNoteMode);
+        state.wrongCell = findWrongCell();
+    }
+    if (solveMetaBadgeEl) {
+        if (state.isSolvedView) {
+            solveMetaBadgeEl.textContent = typeof sk.solveMetaText === 'string' && sk.solveMetaText ? sk.solveMetaText : 'Solved';
+        } else if (state.isPlayMode && isBoardSolvedByPlayer()) {
+            solveMetaBadgeEl.textContent = typeof sk.solveMetaText === 'string' && sk.solveMetaText ? sk.solveMetaText : 'Solved by Player';
+        }
+    }
+}
+
 function saveDraftToStorage() {
     try {
         const ng = state.nonogram;
-        // Only persist active unfinished Play Mode games; scanned setups and solved boards reset cleanly on refresh.
-        const shouldSaveSudoku = Boolean(
-            state.isPlayMode && !state.isSolvedView && state.solutionGrid && !isBoardSolvedByPlayer()
-        );
+        const prev = readDraftPayloadFromStorage() || {};
         const ngSolvedByPlayer = typeof isNonogramSolvedByPlayer === 'function' ? isNonogramSolvedByPlayer() : false;
+        const killerSnap = state.gameMode === 'killer' ? serializeCurrentSudokuDraft() : (prev.killer || null);
+        const classicSnap = state.gameMode === 'classic' ? serializeCurrentSudokuDraft() : (prev.classic || null);
         const payload = {
+            savedAt: Date.now(),
             gameMode: state.gameMode,
-            sudoku: shouldSaveSudoku
-                ? {
-                    givenGrid: state.givenGrid,
-                    cages: state.cages,
-                    nextCageId: state.nextCageId,
-                    uncertainCells: Array.from(state.uncertainCells),
-                    solutionGrid: state.solutionGrid,
-                    isSolvedView: false,
-                    hideSolvedCells: Boolean(state.hideSolvedCells),
-                    isPlayMode: true,
-                    playerGrid: state.playerGrid,
-                    notesGrid: serializeNotesGrid(state.notesGrid),
-                    isNoteMode: state.isNoteMode,
-                }
-                : null,
+            killer: killerSnap,
+            classic: classicSnap,
             nonogram: {
                 rows: ng.rows,
                 cols: ng.cols,
@@ -586,6 +678,7 @@ function saveDraftToStorage() {
                 hideSolution: ng.hideSolution,
                 solveMs: ng.solveMs,
                 steps: ng.steps,
+                statusText: ng.statusText,
                 isPlayMode: Boolean(ng.isPlayMode && !ng.isSolved && !ngSolvedByPlayer && ng.solutionGrid),
                 playerGrid: (ng.isPlayMode && !ng.isSolved && !ngSolvedByPlayer) ? ng.playerGrid : [],
                 playTool: ng.playTool || 'fill',
@@ -599,42 +692,33 @@ function saveDraftToStorage() {
     }
 }
 
-function loadDraftFromStorage() {
+function loadDraftFromStorage(initialModeOverride = null) {
     try {
-        const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
-        if (!raw) return;
-        const data = JSON.parse(raw);
-        if (!data || typeof data !== 'object') return;
-        const sk = data.sudoku;
-        if (sk && sk.isPlayMode && !sk.isSolvedView && Array.isArray(sk.solutionGrid)) {
-            if (Array.isArray(sk.givenGrid) && sk.givenGrid.length === 9) {
-                state.givenGrid = sk.givenGrid.map(row => Array.isArray(row) && row.length === 9 ? row.map(Number) : Array(9).fill(0));
-            }
-            if (Array.isArray(sk.cages)) state.cages = sk.cages;
-            if (typeof sk.nextCageId === 'number') state.nextCageId = sk.nextCageId;
-            state.uncertainCells = new Set(Array.isArray(sk.uncertainCells) ? sk.uncertainCells : []);
-            state.solutionGrid = sk.solutionGrid;
-            state.isSolvedView = false;
-            state.hideSolvedCells = Boolean(sk.hideSolvedCells);
-            state.isPlayMode = true;
-            state.playerGrid = (Array.isArray(sk.playerGrid) && sk.playerGrid.length === 9)
-                ? sk.playerGrid.map(row => Array.isArray(row) && row.length === 9 ? row.map(Number) : Array(9).fill(0))
-                : createEmptyGrid();
-            state.notesGrid = deserializeNotesGrid(sk.notesGrid);
-            state.isNoteMode = Boolean(sk.isNoteMode);
-            if (isBoardSolvedByPlayer()) {
-                state.givenGrid = createEmptyGrid();
-                state.cages = [];
-                state.nextCageId = 1;
-                state.uncertainCells = new Set();
-                state.solutionGrid = null;
-                state.isPlayMode = false;
-                state.playerGrid = createEmptyGrid();
-                state.notesGrid = createEmptyNotesGrid();
-                state.isNoteMode = false;
-            }
-            state.wrongCell = findWrongCell();
+        const data = readDraftPayloadFromStorage();
+        const savedMode = (data && (data.gameMode === 'killer' || data.gameMode === 'classic' || data.gameMode === 'nonogram'))
+            ? data.gameMode
+            : null;
+        const targetMode = (initialModeOverride === 'killer' || initialModeOverride === 'classic' || initialModeOverride === 'nonogram')
+            ? initialModeOverride
+            : (savedMode || 'killer');
+        state.gameMode = targetMode;
+
+        if (!data) return;
+
+        // Refresh inactivity timer on visit while keeping existing saved puzzles intact
+        try {
+            data.savedAt = Date.now();
+            localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(data));
+        } catch (e) {
+            // Ignore storage quota or private mode errors
         }
+
+        if (targetMode === 'killer') {
+            applySudokuDraftToState(data.killer || null);
+        } else if (targetMode === 'classic') {
+            applySudokuDraftToState(data.classic || null);
+        }
+
         if (data.nonogram) {
             const savedNg = data.nonogram;
             const ng = state.nonogram;
@@ -664,13 +748,10 @@ function loadDraftFromStorage() {
             } else if (ng.isSolved) {
                 ng.isPlayMode = false;
                 ng.playerGrid = [];
-                ng.statusText = 'Solved';
+                ng.statusText = savedNg.statusText === 'Solved by Player' ? 'Solved by Player' : 'Solved';
                 ng.statusKind = 'success';
                 ng.resultMessage = `Restored solved ${ng.rows}\u00d7${ng.cols} puzzle.`;
             }
-        }
-        if (data.gameMode === 'killer' || data.gameMode === 'classic' || data.gameMode === 'nonogram') {
-            state.gameMode = data.gameMode;
         }
     } catch (e) {
         // Ignore corrupted drafts
@@ -779,7 +860,10 @@ function switchGameMode(newMode, preserveBoard = false) {
     } else if (preserveBoard) {
         renderAll();
     } else {
-        resetToNewPuzzle();
+        const saved = readDraftPayloadFromStorage();
+        const slot = saved ? (newMode === 'classic' ? saved.classic : saved.killer) : null;
+        applySudokuDraftToState(slot);
+        renderAll();
     }
     setActiveGuideTab(newMode);
     syncSeoMetaForMode(newMode, true);
@@ -7522,7 +7606,6 @@ window.addEventListener('resize', () => {
 });
 
 // Khởi chạy ban đầu
-loadDraftFromStorage();
 const curPathname = (window.location.pathname || '/').replace(/\/+$/, '').toLowerCase() || '/';
 const pathModeMap = {
     '/sudoku-solver': 'classic',
@@ -7531,11 +7614,9 @@ const pathModeMap = {
 };
 const pathMode = pathModeMap[curPathname];
 const urlMode = (new URLSearchParams(window.location.search).get('mode') || '').toLowerCase();
-if (pathMode) {
-    state.gameMode = pathMode;
-} else if (urlMode === 'killer' || urlMode === 'classic' || urlMode === 'nonogram') {
-    state.gameMode = urlMode;
-}
+const initialModeOverride = pathMode
+    || ((urlMode === 'killer' || urlMode === 'classic' || urlMode === 'nonogram') ? urlMode : null);
+loadDraftFromStorage(initialModeOverride);
 syncSeoMetaForMode(state.gameMode, false);
 setActiveGuideTab(state.gameMode);
 initBoardDOM();
