@@ -454,8 +454,19 @@ function formatHintText(text, title) {
     }
 
     out = out.replace(/\s*Click (?:Apply Fix|Fill|Apply)\b[^.]*\.?\s*$/i, '').trim();
+    const cellModifiers = new Set([
+        'last', 'only', 'empty', 'open', 'single', 'remaining', 'target', 'final',
+        'one', 'other', 'this', 'that', 'the', 'a', 'each', 'every', 'any', 'outie', 'innie',
+    ]);
     out = out.replace(/\(\s*([1-9])\s*,\s*([1-9])\s*\)/g, 'R$1C$2');
-    out = out.replace(/\b[Cc]ell\s+(R[1-9]C[1-9])\b/g, '$1');
+    out = out.replace(/\b[Cc]ell\s+(R[1-9]C[1-9])\b/g, (match, coord, offset, full) => {
+        const before = full.slice(0, offset).trimEnd();
+        const prevWordMatch = before.match(/([A-Za-z]+)$/);
+        if (prevWordMatch && cellModifiers.has(prevWordMatch[1].toLowerCase())) {
+            return match;
+        }
+        return coord;
+    });
     out = out.replace(/\b([Tt]he\s+(?:highlighted\s+)?)?Cage\s+(\d+)\b/g, (match, prefix, sum, offset, full) => {
         if (prefix) {
             const lowerPrefix = prefix.charAt(0).toLowerCase() + prefix.slice(1);
@@ -1966,7 +1977,8 @@ function updateControlsUI() {
         renderHintStepper(classicHintStepperEl, lvl, maxLvl);
         classicHintMsgEl.textContent = formatHintText(activeMsg, activeTitle);
 
-        if (activeFormula) {
+        const isFormulaTautology = /^\s*(\d+)\s*=\s*\1\s*$/.test(activeFormula);
+        if (activeFormula && !isFormulaTautology) {
             classicHintFormulaEl.textContent = activeFormula;
             classicHintFormulaEl.classList.remove('hidden');
         } else {
