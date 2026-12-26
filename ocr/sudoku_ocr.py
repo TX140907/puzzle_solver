@@ -16,6 +16,31 @@ from ocr.features import (
     get_digit_template_bank,
     get_digit_template_matrices,
 )
+from ocr.sudoku_cell_cnn import SudokuCellCNN
+
+# Below this top-1 probability a cell keeps the legacy OCR result and is flagged uncertain.
+CNN_MIN_CONF = 0.74
+# Fallback to legacy OCR for the whole board when too many cells look unfamiliar to the CNN (e.g. hollow digits).
+CNN_MAX_LOW_CONF_CELLS = 8
+# Require higher CNN confidence to fill cells legacy OCR left empty, avoiding erased pencil ghosts.
+CNN_FILL_EMPTY_CONF = 0.90
+
+
+def _has_sudoku_duplicate(grid: np.ndarray) -> bool:
+    """Return True if any nonzero digit repeats in a row, column, or 3x3 box."""
+    for i in range(9):
+        br = (i // 3) * 3
+        bc = (i % 3) * 3
+        for unit in (grid[i, :], grid[:, i], grid[br : br + 3, bc : bc + 3].ravel()):
+            seen = 0
+            for val in unit:
+                d = int(val)
+                if d > 0:
+                    bit = 1 << d
+                    if seen & bit:
+                        return True
+                    seen |= bit
+    return False
 
 
 class KillerSudokuOCR:
@@ -30,6 +55,7 @@ class KillerSudokuOCR:
         self.neural_clf: Optional[TrainedDigitClassifier] = (
             TrainedDigitClassifier() if use_neural_model else None
         )
+        self.cell_cnn: Optional[SudokuCellCNN] = SudokuCellCNN() if use_neural_model else None
         self.hw_clfs: List[Tuple[float, TrainedDigitClassifier]] = []
         if use_neural_model:
             models_dir = os.path.join(PACKAGE_DIR, "models")
@@ -290,7 +316,7 @@ class KillerSudokuOCR:
 
         return cages, sum(best_sums)
 
-    def read_given_digits_with_uncertainty(
+    def _read_given_digits_legacy(
         self,
         cells_9x9: np.ndarray,
         cage_heads: Optional[Iterable[Tuple[int, int]]] = None,
@@ -339,6 +365,48 @@ class KillerSudokuOCR:
                     if score < 0.66 or margin < 0.055:
                         uncertain_cells.append([int(r), int(c)])
         return grid, uncertain_cells, sorted(scored_cells, key=lambda x: x[0])
+
+    def read_given_digits_with_uncertainty(
+        self,
+        cells_9x9: np.ndarray,
+        cage_heads: Optional[Iterable[Tuple[int, int]]] = None,
+    ) -> Tuple[np.ndarray, List[List[int]], List[Tuple[float, int, int]]]:
+        """Fuse the batched 40x40 Sudoku cell CNN with the legacy OCR pipeline."""
+        legacy_grid, legacy_uncertain, legacy_scored = self._read_given_digits_legacy(
+            cells_9x9, cage_heads=cage_heads
+        )
+        probs = self.cell_cnn.predict_board_proba(cells_9x9) if self.cell_cnn is not None else None
+        if probs is None:
+            return legacy_grid, legacy_uncertain, legacy_scored
+
+        pred_cls = np.argmax(probs, axis=2).astype(np.int32)
+        max_prob = np.max(probs, axis=2)
+        low_mask = max_prob < CNN_MIN_CONF
+        if int(np.count_nonzero(low_mask)) > CNN_MAX_LOW_CONF_CELLS:
+            return legacy_grid, legacy_uncertain, legacy_scored
+
+        keep_legacy = low_mask | ((pred_cls > 0) & (legacy_grid == 0) & (max_prob < CNN_FILL_EMPTY_CONF))
+        final_grid = np.where(keep_legacy, legacy_grid, pred_cls).astype(np.int32)
+        uncertain_mask = low_mask | (pred_cls != legacy_grid)
+
+        if _has_sudoku_duplicate(final_grid) and not _has_sudoku_duplicate(legacy_grid):
+            final_grid = legacy_grid
+            for lr, lc in legacy_uncertain:
+                uncertain_mask[int(lr), int(lc)] = True
+
+        uncertain_cells: List[List[int]] = [
+            [int(r), int(c)] for r in range(9) for c in range(9) if uncertain_mask[r, c]
+        ]
+        scored_cells: List[Tuple[float, int, int]] = []
+        for r in range(9):
+            for c in range(9):
+                d = int(final_grid[r, c])
+                if d > 0:
+                    row_p = probs[r, c]
+                    other_max = float(np.max(np.delete(row_p, d)))
+                    margin = float(row_p[d] - other_max)
+                    scored_cells.append((margin, r, c))
+        return final_grid, uncertain_cells, sorted(scored_cells, key=lambda x: x[0])
 
     def read_given_digits(
         self,
