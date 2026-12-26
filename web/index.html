@@ -36,35 +36,6 @@
             "priceCurrency": "USD"
           },
           "description": "Free online Killer Sudoku solver, Classic Sudoku solver, and Nonogram (Picross) solver. Solve manually or from a puzzle screenshot."
-        },
-        {
-          "@type": "FAQPage",
-          "mainEntity": [
-            {
-              "@type": "Question",
-              "name": "What screenshots work best for solving?",
-              "acceptedAnswer": {
-                "@type": "Answer",
-                "text": "Clean in-app screenshots or cropped board photos in PNG, JPG, or WEBP (up to 10 MB) give the highest accuracy when the entire grid and clues are visible."
-              }
-            },
-            {
-              "@type": "Question",
-              "name": "What Nonogram grid sizes are supported?",
-              "acceptedAnswer": {
-                "@type": "Answer",
-                "text": "Both the screenshot solver and manual Nonogram solver handle rectangular and square grids from 4x4 up to 35x35+, including multi-digit clues and zero-clue lines."
-              }
-            },
-            {
-              "@type": "Question",
-              "name": "Are my uploaded puzzle screenshots saved?",
-              "acceptedAnswer": {
-                "@type": "Answer",
-                "text": "No. Uploaded images are processed transiently to extract clues and automatically deleted afterward."
-              }
-            }
-          ]
         }
       ]
     }
@@ -152,8 +123,48 @@
         }
 
         /* Illustrated Interactive Guide Transitions */
-        #puzzle-guides {
+        #puzzle-guides,
+        [id^="guide-panel-"] {
             scroll-margin-top: 84px;
+        }
+        #guide-panels:empty {
+            display: none;
+        }
+        #puzzle-guides ol {
+            list-style: decimal;
+            padding-left: 1.25rem;
+        }
+        #puzzle-guides ol li {
+            padding-left: 0.15rem;
+        }
+        .guide-walkthrough-body {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        .guide-walkthrough-img {
+            width: 100%;
+            max-width: 320px;
+            height: auto;
+            margin-left: auto;
+            margin-right: auto;
+        }
+        @media (min-width: 768px) {
+            .guide-walkthrough-body {
+                flex-direction: row;
+                align-items: flex-start;
+                gap: 1.25rem;
+            }
+            .guide-walkthrough-img {
+                flex: 0 0 auto;
+                width: 40%;
+                max-width: 320px;
+                margin-left: 0;
+                margin-right: 0;
+            }
+            .guide-tips-list {
+                column-gap: 2rem;
+            }
         }
         .guide-demo-card .demo-fade,
         .guide-demo-card .demo-reveal,
@@ -202,6 +213,35 @@
         }
         .guide-demo-card.is-step-2 .demo-mark-x {
             opacity: 1;
+        }
+
+        /* Status banner action group */
+        #status-banner > .banner-text {
+            order: 1;
+        }
+        #status-banner > #banner-actions:not(.hidden) {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.5rem;
+            width: 100%;
+            order: 3;
+        }
+        #status-banner > #btn-close-banner {
+            order: 2;
+        }
+        .banner-action-btn {
+            min-height: 40px;
+        }
+        @media (min-width: 640px) {
+            #status-banner > #banner-actions:not(.hidden) {
+                display: flex;
+                align-items: center;
+                width: auto;
+                order: 2;
+            }
+            #status-banner > #btn-close-banner {
+                order: 3;
+            }
         }
 
         /* Landscape phones (wide but short viewport, e.g. 667x375 to 932x430) */
@@ -339,6 +379,13 @@
                         </svg>
                         Take Photo
                     </label>
+                    <button type="button" id="btn-try-sample"
+                            class="col-span-2 inline-flex items-center justify-center gap-1.5 bg-indigo-50 hover:bg-indigo-100/70 text-indigo-700 border border-indigo-200 hover:border-indigo-400 disabled:opacity-50 disabled:cursor-not-allowed text-xs sm:text-sm font-semibold px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl shadow-sm transition-colors whitespace-nowrap">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                        </svg>
+                        Try a Sample
+                    </button>
                 </div>
             </div>
 
@@ -363,16 +410,26 @@
         </section>
 
         <!-- Status / Error Banner -->
-        <div id="status-banner" role="status" aria-live="polite" class="hidden rounded-xl px-4 py-3 text-sm font-medium border flex items-center justify-between gap-3 transition-all">
-            <div class="flex items-center gap-2.5">
+        <div id="status-banner" role="status" aria-live="polite" class="hidden rounded-xl px-4 py-3 text-sm font-medium border flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 transition-all">
+            <div class="banner-text flex items-center gap-2.5 flex-1 min-w-0">
                 <span id="status-icon"></span>
                 <span id="status-text"></span>
             </div>
-            <button id="btn-close-banner" type="button" aria-label="Dismiss notification" class="text-current opacity-60 hover:opacity-100 text-lg leading-none">&times;</button>
+            <div id="banner-actions" class="hidden shrink-0">
+                <button id="btn-banner-solve" type="button"
+                        class="banner-action-btn inline-flex items-center justify-center bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-lg shadow-sm transition-colors whitespace-nowrap">
+                    Solve Puzzle
+                </button>
+                <button id="btn-banner-play" type="button"
+                        class="banner-action-btn inline-flex items-center justify-center bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-lg shadow-sm transition-colors whitespace-nowrap">
+                    Play Puzzle
+                </button>
+            </div>
+            <button id="btn-close-banner" type="button" aria-label="Dismiss notification" class="text-current opacity-60 hover:opacity-100 text-lg leading-none px-1 shrink-0">&times;</button>
         </div>
 
         <!-- MAIN WORKSPACE: Sudoku Board & Tools -->
-        <div id="sudoku-workspace" class="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-3 sm:gap-5 lg:gap-6">
+        <div id="sudoku-workspace" class="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-3 sm:gap-5 lg:gap-6 items-start">
 
             <!-- LEFT COLUMN: Sudoku Board -->
             <section id="sudoku-board-card" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-6 flex flex-col">
@@ -889,404 +946,566 @@
 
         <!-- ILLUSTRATED INTERACTIVE GUIDES, TIPS & FAQ -->
         <section id="puzzle-guides" aria-label="How to Play, Visual Examples, and Winning Strategies" class="mt-4 pt-6 border-t border-slate-200 space-y-5">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                    <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600">How to Play &amp; Win</p>
-                    <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900">Visual Guide, Step-by-Step Examples &amp; Pro Tips</h2>
-                </div>
-                <div class="w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200" role="tablist" aria-label="Game guide selector">
-                    <button id="guide-tab-killer" type="button" role="tab" aria-selected="true"
-                            class="px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm text-center whitespace-nowrap">
-                        Killer Sudoku
-                    </button>
-                    <button id="guide-tab-classic" type="button" role="tab" aria-selected="false"
-                            class="px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 text-center whitespace-nowrap">
-                        Classic Sudoku
-                    </button>
-                    <button id="guide-tab-nonogram" type="button" role="tab" aria-selected="false"
-                            class="px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 text-center whitespace-nowrap">
-                        Nonogram
-                    </button>
-                </div>
-            </div>
-
-            <!-- PANEL 1: KILLER SUDOKU -->
-            <div id="guide-panel-killer" class="space-y-4">
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs sm:text-sm">
-                    <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
-                        <div class="font-bold text-slate-800">1. Standard 1&ndash;9 Rules</div>
-                        <p class="text-slate-600 mt-1">Every row, column, and 3&times;3 box contains <strong>1&ndash;9</strong> with no repeats.</p>
+            <div id="guide-panels">
+                <!-- guide:killer:start -->
+                <!-- PANEL 1: KILLER SUDOKU -->
+                <div id="guide-panel-killer" class="hidden space-y-4">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600">Killer Sudoku guide</p>
+                        <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900">How to Solve Killer Sudoku: Rules, Cage Sums &amp; a Worked Example</h2>
                     </div>
-                    <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
-                        <div class="font-bold text-slate-800">2. Match Cage Sums</div>
-                        <p class="text-slate-600 mt-1">Digits inside a dashed cage must add up to its top-left clue (every box/row = <strong>45</strong>).</p>
+
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs sm:text-sm">
+                        <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+                            <div class="font-bold text-slate-800">1. Standard 1&ndash;9 Rules</div>
+                            <p class="text-slate-600 mt-1">Every row, column, and 3&times;3 box contains <strong>1&ndash;9</strong> with no repeats.</p>
+                        </div>
+                        <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+                            <div class="font-bold text-slate-800">2. Match Cage Sums</div>
+                            <p class="text-slate-600 mt-1">Digits inside a dashed cage must add up to its top-left clue (every box/row = <strong>45</strong>).</p>
+                        </div>
+                        <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+                            <div class="font-bold text-slate-800">3. No Repeats in Cages</div>
+                            <p class="text-slate-600 mt-1">Even across box borders, a digit can never appear twice inside one cage.</p>
+                        </div>
                     </div>
-                    <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
-                        <div class="font-bold text-slate-800">3. No Repeats in Cages</div>
-                        <p class="text-slate-600 mt-1">Even across box borders, a digit can never appear twice inside one cage.</p>
-                    </div>
-                </div>
 
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <!-- Example 1: Rule of 45 Outie -->
-                    <article id="demo-killer-45" class="guide-demo-card bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col justify-between gap-4">
-                        <div class="space-y-2">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <h3 class="text-base font-bold text-slate-900">Example 1: Rule of 45 (Outie Cell)</h3>
-                                <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
-                                    <button type="button" data-demo="killer-45" data-step="1" class="guide-step-btn px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm">1. Count Box</button>
-                                    <button type="button" data-demo="killer-45" data-step="2" class="guide-step-btn px-2.5 py-1 rounded-md font-medium text-slate-600">2. Solve Outie</button>
-                                </div>
-                            </div>
-                            <p class="demo-step1-only text-xs sm:text-sm text-slate-600">A full 3&times;3 box always sums to <strong>45</strong>. Add the 4 cages covering this box: <code class="px-1 bg-slate-100 rounded">12 + 11 + 9 + 18 = 50</code>.</p>
-                            <p class="demo-step2-only text-xs sm:text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 font-medium">Because 1 cell sticks outside the box, its value is <strong>50 &minus; 45 = 5</strong>!</p>
-                        </div>
-
-                        <div class="flex justify-center bg-slate-50 rounded-xl border border-slate-100 p-3">
-                            <svg viewBox="0 0 256 196" class="w-full max-w-[260px] h-auto" role="img" aria-label="Rule of 45 outie example diagram">
-                                <!-- 3x3 box fill + outie cell -->
-                                <rect x="8" y="8" width="180" height="180" fill="#ffffff" stroke="#1e293b" stroke-width="3"/>
-                                <rect x="188" y="68" width="60" height="60" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
-                                <rect x="188" y="68" width="60" height="60" fill="#d1fae5" class="demo-shade"/>
-                                <!-- inner grid lines -->
-                                <path d="M68 8V188 M128 8V188 M8 68H188 M8 128H188" stroke="#cbd5e1" stroke-width="1"/>
-                                <!-- Dashed cages: 12 (top row), 11 (left bottom 2), 9 (bottom right 2), 18 (mid right 2 + outie) -->
-                                <rect x="13" y="13" width="170" height="50" rx="4" fill="none" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="4 3"/>
-                                <rect x="13" y="73" width="50" height="110" rx="4" fill="none" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="4 3"/>
-                                <rect x="73" y="133" width="110" height="50" rx="4" fill="none" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="4 3"/>
-                                <rect x="73" y="73" width="170" height="50" rx="4" fill="none" stroke="#059669" stroke-width="2" stroke-dasharray="4 3"/>
-                                <!-- Cage labels -->
-                                <rect x="15" y="15" width="18" height="13" fill="#ffffff"/>
-                                <text x="16" y="25" font-size="11" font-weight="700" fill="#4338ca">12</text>
-                                <rect x="15" y="75" width="18" height="13" fill="#ffffff"/>
-                                <text x="16" y="85" font-size="11" font-weight="700" fill="#4338ca">11</text>
-                                <rect x="75" y="135" width="13" height="13" fill="#ffffff"/>
-                                <text x="76" y="145" font-size="11" font-weight="700" fill="#4338ca">9</text>
-                                <rect x="75" y="75" width="18" height="13" fill="#ffffff"/>
-                                <text x="76" y="85" font-size="11" font-weight="700" fill="#047857">18</text>
-                                <!-- Outie "?" -> "5" -->
-                                <text x="218" y="106" text-anchor="middle" font-size="22" font-weight="800" fill="#94a3b8" class="demo-step1-only">?</text>
-                                <text x="218" y="106" text-anchor="middle" font-size="24" font-weight="800" fill="#047857" class="demo-reveal">5</text>
-                            </svg>
-                        </div>
-                    </article>
-
-                    <!-- Example 2: Unique Sum + Elimination -->
-                    <article id="demo-killer-pair" class="guide-demo-card bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col justify-between gap-4">
-                        <div class="space-y-2">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <h3 class="text-base font-bold text-slate-900">Example 2: Unique Sum &amp; Row Elimination</h3>
-                                <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
-                                    <button type="button" data-demo="killer-pair" data-step="1" class="guide-step-btn px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm">1. Candidates</button>
-                                    <button type="button" data-demo="killer-pair" data-step="2" class="guide-step-btn px-2.5 py-1 rounded-md font-medium text-slate-600">2. Lock Digits</button>
-                                </div>
-                            </div>
-                            <p class="demo-step1-only text-xs sm:text-sm text-slate-600">A 2-cell cage summing to <strong>3</strong> can only contain <code class="px-1 bg-slate-100 rounded">{1, 2}</code>, while Row 1 already has a given <strong>1</strong>.</p>
-                            <p class="demo-step2-only text-xs sm:text-sm text-indigo-900 bg-indigo-50 border border-indigo-200 rounded-lg px-2.5 py-1.5 font-medium">Given <strong>1</strong> eliminates 1 from the top cell &rarr; top must be <strong>2</strong> and bottom must be <strong>1</strong>!</p>
-                        </div>
-
-                        <div class="flex justify-center bg-slate-50 rounded-xl border border-slate-100 p-3">
-                            <svg viewBox="0 0 264 136" class="w-full max-w-[270px] h-auto" role="img" aria-label="Killer unique sum 3 row elimination diagram">
-                                <!-- Row 1 (4 cells) + vertical second cell below cell 1 -->
-                                <rect x="12" y="10" width="240" height="58" fill="#ffffff" stroke="#1e293b" stroke-width="2"/>
-                                <rect x="12" y="68" width="60" height="58" fill="#ffffff" stroke="#1e293b" stroke-width="2"/>
-                                <path d="M72 10V68 M132 10V68 M192 10V68" stroke="#cbd5e1" stroke-width="1"/>
-                                <!-- Row 1 conflict beam on step 2 -->
-                                <rect x="13" y="11" width="238" height="56" fill="#ffe4e6" class="demo-shade"/>
-                                <!-- Vertical 2-cell cage sum 3 -->
-                                <rect x="17" y="15" width="50" height="106" rx="4" fill="#eef2ff" stroke="#4f46e5" stroke-width="2" stroke-dasharray="4 3"/>
-                                <rect x="19" y="17" width="11" height="13" fill="#eef2ff"/>
-                                <text x="20" y="27" font-size="11" font-weight="800" fill="#4338ca">3</text>
-                                <!-- Step 1 candidates -->
-                                <text x="42" y="47" text-anchor="middle" font-size="13" font-weight="700" fill="#475569" class="demo-step1-only">1, 2</text>
-                                <text x="42" y="102" text-anchor="middle" font-size="13" font-weight="700" fill="#475569" class="demo-step1-only">1, 2</text>
-                                <!-- Step 2 solved digits -->
-                                <text x="42" y="48" text-anchor="middle" font-size="22" font-weight="800" fill="#4f46e5" class="demo-reveal">2</text>
-                                <text x="42" y="104" text-anchor="middle" font-size="22" font-weight="800" fill="#047857" class="demo-reveal">1</text>
-                                <!-- Given 1 in cell 4 -->
-                                <text x="222" y="48" text-anchor="middle" font-size="22" font-weight="800" fill="#0f172a">1</text>
-                            </svg>
-                        </div>
-                    </article>
-                </div>
-
-                <!-- Pro Tips & Quick Chart -->
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3">
-                    <h3 class="text-sm sm:text-base font-bold text-slate-900">Winning Killer Sudoku Tips &amp; Unique Cage Sums</h3>
-                    <ul class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs sm:text-sm text-slate-600 list-disc pl-4">
-                        <li><strong>Rule of 45 / 90:</strong> Check 1 row, column, or box (45) or 2 adjacent rows/boxes (90) to find 1-cell innies or outies.</li>
-                        <li><strong>Memorize End-of-Scale Sums:</strong> Smallest and largest cage sums lock candidates immediately (see table below).</li>
-                        <li><strong>Split Cages Across Borders:</strong> If a 3-cell cage has 2 cells inside Box 1, those 2 cells cannot duplicate digits with the 3rd cell outside.</li>
-                        <li><strong>Use Draw Cage Swipe on Mobile:</strong> Tap <em>Draw Cage</em> and slide your finger across adjacent cells to trace cages in seconds.</li>
-                    </ul>
-                    <div class="overflow-x-auto pt-1">
-                        <table class="w-full text-left border-collapse text-xs">
-                            <thead>
-                                <tr class="border-b border-slate-200 text-slate-700 bg-slate-50">
-                                    <th class="py-1.5 px-2.5 font-bold">2 Cells</th>
-                                    <th class="py-1.5 px-2.5 font-bold">3 Cells</th>
-                                    <th class="py-1.5 px-2.5 font-bold">4 Cells</th>
-                                    <th class="py-1.5 px-2.5 font-bold">5 Cells</th>
-                                </tr>
-                            </thead>
-                            <tbody class="font-mono text-slate-600 divide-y divide-slate-100">
-                                <tr>
-                                    <td class="py-1.5 px-2.5"><strong>3</strong>={1,2} &middot; <strong>4</strong>={1,3}</td>
-                                    <td class="py-1.5 px-2.5"><strong>6</strong>={1,2,3} &middot; <strong>7</strong>={1,2,4}</td>
-                                    <td class="py-1.5 px-2.5"><strong>10</strong>={1..4} &middot; <strong>11</strong>={1,2,3,5}</td>
-                                    <td class="py-1.5 px-2.5"><strong>15</strong>={1..5} &middot; <strong>16</strong>={1..4,6}</td>
-                                </tr>
-                                <tr>
-                                    <td class="py-1.5 px-2.5"><strong>16</strong>={7,9} &middot; <strong>17</strong>={8,9}</td>
-                                    <td class="py-1.5 px-2.5"><strong>23</strong>={6,8,9} &middot; <strong>24</strong>={7,8,9}</td>
-                                    <td class="py-1.5 px-2.5"><strong>29</strong>={5,7,8,9} &middot; <strong>30</strong>={6..9}</td>
-                                    <td class="py-1.5 px-2.5"><strong>34</strong>={4,6..9} &middot; <strong>35</strong>={5..9}</td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
-            <!-- PANEL 2: CLASSIC SUDOKU -->
-            <div id="guide-panel-classic" class="hidden space-y-4">
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs sm:text-sm">
-                    <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
-                        <div class="font-bold text-slate-800">1. Every Row (1&ndash;9)</div>
-                        <p class="text-slate-600 mt-1">All 9 horizontal rows must hold digits 1&ndash;9 once each.</p>
-                    </div>
-                    <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
-                        <div class="font-bold text-slate-800">2. Every Column (1&ndash;9)</div>
-                        <p class="text-slate-600 mt-1">All 9 vertical columns must hold digits 1&ndash;9 without repeats.</p>
-                    </div>
-                    <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
-                        <div class="font-bold text-slate-800">3. Every 3&times;3 Box</div>
-                        <p class="text-slate-600 mt-1">Each of the nine bold 3&times;3 regions also contains digits 1&ndash;9.</p>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <!-- Example 1: Cross-Hatching -->
-                    <article id="demo-classic-hatch" class="guide-demo-card bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col justify-between gap-4">
-                        <div class="space-y-2">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <h3 class="text-base font-bold text-slate-900">Example 1: Cross-Hatching (Hidden Single)</h3>
-                                <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
-                                    <button type="button" data-demo="classic-hatch" data-step="1" class="guide-step-btn px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm">1. Find 7s</button>
-                                    <button type="button" data-demo="classic-hatch" data-step="2" class="guide-step-btn px-2.5 py-1 rounded-md font-medium text-slate-600">2. Place 7</button>
-                                </div>
-                            </div>
-                            <p class="demo-step1-only text-xs sm:text-sm text-slate-600">Where does <strong>7</strong> go inside this 3&times;3 box? Look at the <strong>7</strong>s already placed along Row 1, Row 3, and Column 1.</p>
-                            <p class="demo-step2-only text-xs sm:text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 font-medium">The red beams block every empty square except the center cell &rarr; it must be <strong>7</strong>!</p>
-                        </div>
-
-                        <div class="flex justify-center bg-slate-50 rounded-xl border border-slate-100 p-3">
-                            <svg viewBox="0 0 236 226" class="w-full max-w-[235px] h-auto" role="img" aria-label="Cross-hatching hidden single diagram">
-                                <!-- External 7 indicators -->
-                                <text x="20" y="84" text-anchor="middle" font-size="18" font-weight="800" fill="#4f46e5">7</text>
-                                <text x="20" y="192" text-anchor="middle" font-size="18" font-weight="800" fill="#4f46e5">7</text>
-                                <text x="72" y="30" text-anchor="middle" font-size="18" font-weight="800" fill="#4f46e5">7</text>
-                                <!-- 3x3 box at x=45, y=48, 162x162 (54px per cell) -->
-                                <rect x="45" y="48" width="162" height="162" fill="#ffffff" stroke="#1e293b" stroke-width="3"/>
-                                <!-- Crossing red beams (step 2) -->
-                                <rect x="47" y="50" width="158" height="52" fill="#ffe4e6" class="demo-shade"/>
-                                <rect x="47" y="158" width="158" height="50" fill="#ffe4e6" class="demo-shade"/>
-                                <rect x="47" y="50" width="52" height="158" fill="#ffe4e6" class="demo-shade"/>
-                                <rect x="100" y="103" width="52" height="52" fill="#d1fae5" class="demo-shade"/>
-                                <!-- Grid lines -->
-                                <path d="M99 48V210 M153 48V210 M45 102H207 M45 156H207" stroke="#cbd5e1" stroke-width="1"/>
-                                <!-- Existing box givens -->
-                                <text x="72" y="83" text-anchor="middle" font-size="19" font-weight="700" fill="#334155">4</text>
-                                <text x="180" y="137" text-anchor="middle" font-size="19" font-weight="700" fill="#334155">9</text>
-                                <text x="126" y="191" text-anchor="middle" font-size="19" font-weight="700" fill="#334155">2</text>
-                                <!-- Target cell center -->
-                                <text x="126" y="138" text-anchor="middle" font-size="22" font-weight="800" fill="#047857" class="demo-reveal">7</text>
-                            </svg>
-                        </div>
-                    </article>
-
-                    <!-- Example 2: Naked Pair -->
-                    <article id="demo-classic-pair" class="guide-demo-card bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col justify-between gap-4">
-                        <div class="space-y-2">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <h3 class="text-base font-bold text-slate-900">Example 2: Naked Pair Elimination</h3>
-                                <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
-                                    <button type="button" data-demo="classic-pair" data-step="1" class="guide-step-btn px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm">1. Spot Pair</button>
-                                    <button type="button" data-demo="classic-pair" data-step="2" class="guide-step-btn px-2.5 py-1 rounded-md font-medium text-slate-600">2. Eliminate</button>
-                                </div>
-                            </div>
-                            <p class="demo-step1-only text-xs sm:text-sm text-slate-600">Using <strong>Note</strong> mode, two cells in this row share the exact same two candidates: <code class="px-1 bg-slate-100 rounded">{3, 8}</code>.</p>
-                            <p class="demo-step2-only text-xs sm:text-sm text-indigo-900 bg-indigo-50 border border-indigo-200 rounded-lg px-2.5 py-1.5 font-medium">Because 3 and 8 are locked into those two cells, cross them out of the middle cell &rarr; it must be <strong>6</strong>!</p>
-                        </div>
-
-                        <div class="flex flex-col items-center justify-center bg-slate-50 rounded-xl border border-slate-100 p-4 gap-3">
-                            <div class="grid grid-cols-5 border-2 border-slate-800 bg-white w-full max-w-[300px] h-14 text-center">
-                                <div class="flex items-center justify-center border-r border-slate-300 font-bold text-lg text-slate-800">2</div>
-                                <div class="flex items-center justify-center border-r border-slate-300 font-bold text-xs sm:text-sm text-emerald-700 bg-emerald-50">3, 8</div>
-                                <div class="flex items-center justify-center border-r border-slate-300 font-bold text-xs sm:text-sm">
-                                    <span class="demo-step1-only text-slate-700">3, 6, 8</span>
-                                    <span class="demo-step2-only inline-flex items-center gap-1">
-                                        <span class="demo-strike">3</span>
-                                        <span class="text-indigo-700 text-lg font-extrabold">6</span>
-                                        <span class="demo-strike">8</span>
-                                    </span>
-                                </div>
-                                <div class="flex items-center justify-center border-r border-slate-300 font-bold text-xs sm:text-sm text-emerald-700 bg-emerald-50">3, 8</div>
-                                <div class="flex items-center justify-center font-bold text-lg text-slate-800">9</div>
-                            </div>
-                            <div class="text-[11px] text-slate-500">Tip: Turn on <strong>Note</strong> in Play Mode to spot pairs fast.</div>
-                        </div>
-                    </article>
-                </div>
-
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-2">
-                    <h3 class="text-sm sm:text-base font-bold text-slate-900">Essential Sudoku Tips</h3>
-                    <ul class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs sm:text-sm text-slate-600 list-disc pl-4">
-                        <li><strong>Start With Most-Common Digits:</strong> Scan digits that already appear 4+ times first using Cross-Hatching.</li>
-                        <li><strong>Bivalue Notes:</strong> In medium/hard puzzles, pencil-mark pairs of candidates inside a box to unlock Naked &amp; Pointing Pairs.</li>
-                        <li><strong>Last Remaining Cell:</strong> Whenever a row, column, or box reaches 7&ndash;8 filled digits, check the missing digits immediately.</li>
-                        <li><strong>Use Single-Step Hint:</strong> In Play Mode, press <em>Hint</em> to see the exact logic rule without revealing the whole solution.</li>
-                    </ul>
-                </div>
-            </div>
-
-            <!-- PANEL 3: NONOGRAM -->
-            <div id="guide-panel-nonogram" class="hidden space-y-4">
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs sm:text-sm">
-                    <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
-                        <div class="font-bold text-slate-800">1. Ordered Blocks</div>
-                        <p class="text-slate-600 mt-1">Each clue number is a contiguous run of black squares in that exact left-to-right or top-to-bottom order.</p>
-                    </div>
-                    <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
-                        <div class="font-bold text-slate-800">2. Mandatory Gap</div>
-                        <p class="text-slate-600 mt-1">Separate blocks on the same line must have at least <strong>1 empty (&times;) square</strong> between them.</p>
-                    </div>
-                    <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
-                        <div class="font-bold text-slate-800">3. Cross Out Empties</div>
-                        <p class="text-slate-600 mt-1">Marking guaranteed empty spaces (&times;) shrinks remaining gaps so more overlaps lock in.</p>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <!-- Example 1: Overlap Rule -->
-                    <article id="demo-nono-overlap" class="guide-demo-card bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col justify-between gap-4">
-                        <div class="space-y-2">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <h3 class="text-base font-bold text-slate-900">Example 1: The Overlap Rule (10 cells, clue 7)</h3>
-                                <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
-                                    <button type="button" data-demo="nono-overlap" data-step="1" class="guide-step-btn px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm">1. Shift Left/Right</button>
-                                    <button type="button" data-demo="nono-overlap" data-step="2" class="guide-step-btn px-2.5 py-1 rounded-md font-medium text-slate-600">2. Lock Overlap</button>
-                                </div>
-                            </div>
-                            <p class="demo-step1-only text-xs sm:text-sm text-slate-600">Slide block <strong>7</strong> all the way left (cells 1&ndash;7) and all the way right (cells 4&ndash;10). Notice which cells appear in both shifts.</p>
-                            <p class="demo-step2-only text-xs sm:text-sm text-indigo-900 bg-indigo-50 border border-indigo-200 rounded-lg px-2.5 py-1.5 font-medium">Cells <strong>4, 5, 6, 7</strong> are covered no matter where the 7-block slides &rarr; fill them dark immediately!</p>
-                        </div>
-
-                        <div class="bg-slate-50 rounded-xl border border-slate-100 p-3 space-y-2">
-                            <!-- Left shift helper -->
-                            <div class="flex items-center gap-2 text-[11px]">
-                                <span class="w-12 text-right font-semibold text-slate-400">Left</span>
-                                <div class="flex-1 grid grid-cols-10 gap-0.5 h-3.5">
-                                    <div class="bg-sky-300 rounded-xs"></div><div class="bg-sky-300 rounded-xs"></div><div class="bg-sky-300 rounded-xs"></div>
-                                    <div class="bg-indigo-400 rounded-xs"></div><div class="bg-indigo-400 rounded-xs"></div><div class="bg-indigo-400 rounded-xs"></div><div class="bg-indigo-400 rounded-xs"></div>
-                                    <div class="bg-slate-200 rounded-xs"></div><div class="bg-slate-200 rounded-xs"></div><div class="bg-slate-200 rounded-xs"></div>
-                                </div>
-                            </div>
-                            <!-- Right shift helper -->
-                            <div class="flex items-center gap-2 text-[11px]">
-                                <span class="w-12 text-right font-semibold text-slate-400">Right</span>
-                                <div class="flex-1 grid grid-cols-10 gap-0.5 h-3.5">
-                                    <div class="bg-slate-200 rounded-xs"></div><div class="bg-slate-200 rounded-xs"></div><div class="bg-slate-200 rounded-xs"></div>
-                                    <div class="bg-indigo-400 rounded-xs"></div><div class="bg-indigo-400 rounded-xs"></div><div class="bg-indigo-400 rounded-xs"></div><div class="bg-indigo-400 rounded-xs"></div>
-                                    <div class="bg-amber-300 rounded-xs"></div><div class="bg-amber-300 rounded-xs"></div><div class="bg-amber-300 rounded-xs"></div>
-                                </div>
-                            </div>
-                            <!-- Actual board row -->
-                            <div class="flex items-center gap-2 pt-1">
-                                <span class="w-12 text-right font-extrabold text-sm text-indigo-700 bg-white border border-slate-300 rounded px-1.5 py-1">7</span>
-                                <div class="flex-1 grid grid-cols-10 border-2 border-slate-800 bg-white h-8 text-[10px] font-bold text-slate-400">
-                                    <div class="border-r border-slate-300 flex items-center justify-center">1</div>
-                                    <div class="border-r border-slate-300 flex items-center justify-center">2</div>
-                                    <div class="border-r border-slate-300 flex items-center justify-center">3</div>
-                                    <div class="demo-fill demo-fill-indigo border-r border-slate-300 flex items-center justify-center">4</div>
-                                    <div class="demo-fill demo-fill-indigo border-r-2 border-r-slate-800 flex items-center justify-center">5</div>
-                                    <div class="demo-fill demo-fill-indigo border-r border-slate-300 flex items-center justify-center">6</div>
-                                    <div class="demo-fill demo-fill-indigo border-r border-slate-300 flex items-center justify-center">7</div>
-                                    <div class="border-r border-slate-300 flex items-center justify-center">8</div>
-                                    <div class="border-r border-slate-300 flex items-center justify-center">9</div>
-                                    <div class="flex items-center justify-center">10</div>
-                                </div>
-                            </div>
-                        </div>
-                    </article>
-
-                    <!-- Example 2: Edge Clamping & Multi-Clue -->
-                    <article id="demo-nono-clamp" class="guide-demo-card bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col justify-between gap-4">
-                        <div class="space-y-2">
-                            <div class="flex flex-wrap items-center justify-between gap-2">
-                                <h3 class="text-base font-bold text-slate-900">Example 2: Edge Clamp &amp; Next Clue (clues 4 3)</h3>
-                                <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
-                                    <button type="button" data-demo="nono-clamp" data-step="1" class="guide-step-btn px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm">1. Edge Start</button>
-                                    <button type="button" data-demo="nono-clamp" data-step="2" class="guide-step-btn px-2.5 py-1 rounded-md font-medium text-slate-600">2. Clamp &amp; Overlap</button>
-                                </div>
-                            </div>
-                            <p class="demo-step1-only text-xs sm:text-sm text-slate-600">Cell 1 touches the left border, so it must start the first clue <strong>4</strong>. What else can we deduce on this 10-cell line?</p>
-                            <p class="demo-step2-only text-xs sm:text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 font-medium">Cells <strong>1&ndash;4</strong> complete clue 4, Cell <strong>5</strong> gets an <strong>&times;</strong>, and in remaining cells 6&ndash;10 clue 3 always hits Cell <strong>8</strong>!</p>
-                        </div>
-
-                        <div class="bg-slate-50 rounded-xl border border-slate-100 p-3 flex flex-col justify-center gap-2">
-                            <div class="flex items-center gap-2">
-                                <span class="w-12 text-right font-extrabold text-sm text-indigo-700 bg-white border border-slate-300 rounded px-1.5 py-1">4 3</span>
-                                <div class="flex-1 grid grid-cols-10 border-2 border-slate-800 bg-white h-9 text-[11px] font-bold text-slate-400">
-                                    <div class="border-r border-slate-300 bg-slate-800 text-white flex items-center justify-center">1</div>
-                                    <div class="demo-fill demo-fill-dark border-r border-slate-300 flex items-center justify-center">2</div>
-                                    <div class="demo-fill demo-fill-dark border-r border-slate-300 flex items-center justify-center">3</div>
-                                    <div class="demo-fill demo-fill-dark border-r border-slate-300 flex items-center justify-center">4</div>
-                                    <div class="border-r-2 border-r-slate-800 flex items-center justify-center relative">
-                                        <span class="demo-step1-only">5</span>
-                                        <span class="demo-mark-x font-extrabold text-rose-600 text-sm">&times;</span>
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <!-- Example 1: Rule of 45 Outie -->
+                        <article id="demo-killer-45" class="guide-demo-card bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col justify-between gap-4">
+                            <div class="space-y-2">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 class="text-base font-bold text-slate-900">Example 1: Rule of 45 (Outie Cell)</h3>
+                                    <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
+                                        <button type="button" data-demo="killer-45" data-step="1" class="guide-step-btn px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm">1. Count Box</button>
+                                        <button type="button" data-demo="killer-45" data-step="2" class="guide-step-btn px-2.5 py-1 rounded-md font-medium text-slate-600">2. Solve Outie</button>
                                     </div>
-                                    <div class="border-r border-slate-300 flex items-center justify-center">6</div>
-                                    <div class="border-r border-slate-300 flex items-center justify-center">7</div>
-                                    <div class="demo-fill demo-fill-indigo border-r border-slate-300 flex items-center justify-center">8</div>
-                                    <div class="border-r border-slate-300 flex items-center justify-center">9</div>
-                                    <div class="flex items-center justify-center">10</div>
                                 </div>
+                                <p class="demo-step1-only text-xs sm:text-sm text-slate-600">A full 3&times;3 box always sums to <strong>45</strong>. Add the 4 cages covering this box: <code class="px-1 bg-slate-100 rounded">12 + 11 + 9 + 18 = 50</code>.</p>
+                                <p class="demo-step2-only text-xs sm:text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 font-medium">Because 1 cell sticks outside the box, its value is <strong>50 &minus; 45 = 5</strong>!</p>
                             </div>
-                            <div class="text-[11px] text-slate-500 text-center">Remaining space (cells 6&ndash;10 = 5 wide) with clue 3 &rarr; overlap formula locks cell 8!</div>
+
+                            <div class="flex justify-center bg-slate-50 rounded-xl border border-slate-100 p-3">
+                                <svg viewBox="0 0 256 196" class="w-full max-w-[260px] h-auto" role="img" aria-label="Rule of 45 outie example diagram">
+                                    <!-- 3x3 box fill + outie cell -->
+                                    <rect x="8" y="8" width="180" height="180" fill="#ffffff" stroke="#1e293b" stroke-width="3"/>
+                                    <rect x="188" y="68" width="60" height="60" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+                                    <rect x="188" y="68" width="60" height="60" fill="#d1fae5" class="demo-shade"/>
+                                    <!-- inner grid lines -->
+                                    <path d="M68 8V188 M128 8V188 M8 68H188 M8 128H188" stroke="#cbd5e1" stroke-width="1"/>
+                                    <!-- Dashed cages: 12 (top row), 11 (left bottom 2), 9 (bottom right 2), 18 (mid right 2 + outie) -->
+                                    <rect x="13" y="13" width="170" height="50" rx="4" fill="none" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="4 3"/>
+                                    <rect x="13" y="73" width="50" height="110" rx="4" fill="none" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="4 3"/>
+                                    <rect x="73" y="133" width="110" height="50" rx="4" fill="none" stroke="#6366f1" stroke-width="1.5" stroke-dasharray="4 3"/>
+                                    <rect x="73" y="73" width="170" height="50" rx="4" fill="none" stroke="#059669" stroke-width="2" stroke-dasharray="4 3"/>
+                                    <!-- Cage labels -->
+                                    <rect x="15" y="15" width="18" height="13" fill="#ffffff"/>
+                                    <text x="16" y="25" font-size="11" font-weight="700" fill="#4338ca">12</text>
+                                    <rect x="15" y="75" width="18" height="13" fill="#ffffff"/>
+                                    <text x="16" y="85" font-size="11" font-weight="700" fill="#4338ca">11</text>
+                                    <rect x="75" y="135" width="13" height="13" fill="#ffffff"/>
+                                    <text x="76" y="145" font-size="11" font-weight="700" fill="#4338ca">9</text>
+                                    <rect x="75" y="75" width="18" height="13" fill="#ffffff"/>
+                                    <text x="76" y="85" font-size="11" font-weight="700" fill="#047857">18</text>
+                                    <!-- Outie "?" -> "5" -->
+                                    <text x="218" y="106" text-anchor="middle" font-size="22" font-weight="800" fill="#94a3b8" class="demo-step1-only">?</text>
+                                    <text x="218" y="106" text-anchor="middle" font-size="24" font-weight="800" fill="#047857" class="demo-reveal">5</text>
+                                </svg>
+                            </div>
+                        </article>
+
+                        <!-- Example 2: Unique Sum + Elimination -->
+                        <article id="demo-killer-pair" class="guide-demo-card bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col justify-between gap-4">
+                            <div class="space-y-2">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 class="text-base font-bold text-slate-900">Example 2: Unique Sum &amp; Row Elimination</h3>
+                                    <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
+                                        <button type="button" data-demo="killer-pair" data-step="1" class="guide-step-btn px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm">1. Candidates</button>
+                                        <button type="button" data-demo="killer-pair" data-step="2" class="guide-step-btn px-2.5 py-1 rounded-md font-medium text-slate-600">2. Lock Digits</button>
+                                    </div>
+                                </div>
+                                <p class="demo-step1-only text-xs sm:text-sm text-slate-600">A 2-cell cage summing to <strong>3</strong> can only contain <code class="px-1 bg-slate-100 rounded">{1, 2}</code>, while Row 1 already has a given <strong>1</strong>.</p>
+                                <p class="demo-step2-only text-xs sm:text-sm text-indigo-900 bg-indigo-50 border border-indigo-200 rounded-lg px-2.5 py-1.5 font-medium">Given <strong>1</strong> eliminates 1 from the top cell &rarr; top must be <strong>2</strong> and bottom must be <strong>1</strong>!</p>
+                            </div>
+
+                            <div class="flex justify-center bg-slate-50 rounded-xl border border-slate-100 p-3">
+                                <svg viewBox="0 0 264 136" class="w-full max-w-[270px] h-auto" role="img" aria-label="Killer unique sum 3 row elimination diagram">
+                                    <!-- Row 1 (4 cells) + vertical second cell below cell 1 -->
+                                    <rect x="12" y="10" width="240" height="58" fill="#ffffff" stroke="#1e293b" stroke-width="2"/>
+                                    <rect x="12" y="68" width="60" height="58" fill="#ffffff" stroke="#1e293b" stroke-width="2"/>
+                                    <path d="M72 10V68 M132 10V68 M192 10V68" stroke="#cbd5e1" stroke-width="1"/>
+                                    <!-- Row 1 conflict beam on step 2 -->
+                                    <rect x="13" y="11" width="238" height="56" fill="#ffe4e6" class="demo-shade"/>
+                                    <!-- Vertical 2-cell cage sum 3 -->
+                                    <rect x="17" y="15" width="50" height="106" rx="4" fill="#eef2ff" stroke="#4f46e5" stroke-width="2" stroke-dasharray="4 3"/>
+                                    <rect x="19" y="17" width="11" height="13" fill="#eef2ff"/>
+                                    <text x="20" y="27" font-size="11" font-weight="800" fill="#4338ca">3</text>
+                                    <!-- Step 1 candidates -->
+                                    <text x="42" y="47" text-anchor="middle" font-size="13" font-weight="700" fill="#475569" class="demo-step1-only">1, 2</text>
+                                    <text x="42" y="102" text-anchor="middle" font-size="13" font-weight="700" fill="#475569" class="demo-step1-only">1, 2</text>
+                                    <!-- Step 2 solved digits -->
+                                    <text x="42" y="48" text-anchor="middle" font-size="22" font-weight="800" fill="#4f46e5" class="demo-reveal">2</text>
+                                    <text x="42" y="104" text-anchor="middle" font-size="22" font-weight="800" fill="#047857" class="demo-reveal">1</text>
+                                    <!-- Given 1 in cell 4 -->
+                                    <text x="222" y="48" text-anchor="middle" font-size="22" font-weight="800" fill="#0f172a">1</text>
+                                </svg>
+                            </div>
+                        </article>
+                    </div>
+
+                    <!-- Pro Tips & Quick Chart -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3">
+                        <h3 class="text-sm sm:text-base font-bold text-slate-900">Winning Killer Sudoku Tips &amp; Unique Cage Sums</h3>
+                        <ul class="guide-tips-list grid grid-cols-1 md:grid-cols-2 gap-2 text-xs sm:text-sm text-slate-600 list-disc pl-4">
+                            <li><strong>Rule of 45 / 90:</strong> Check 1 row, column, or box (45) or 2 adjacent rows/boxes (90) to find 1-cell innies or outies.</li>
+                            <li><strong>Memorize End-of-Scale Sums:</strong> Smallest and largest cage sums lock candidates immediately (see table below).</li>
+                            <li><strong>Split Cages Across Borders:</strong> If a 3-cell cage has 2 cells inside Box 1, those 2 cells cannot duplicate digits with the 3rd cell outside.</li>
+                            <li><strong>Use Draw Cage Swipe on Mobile:</strong> Tap <em>Draw Cage</em> and slide your finger across adjacent cells to trace cages in seconds.</li>
+                        </ul>
+                        <div class="overflow-x-auto pt-1">
+                            <table class="w-full text-left border-collapse text-xs">
+                                <thead>
+                                    <tr class="border-b border-slate-200 text-slate-700 bg-slate-50">
+                                        <th class="py-1.5 px-2.5 font-bold">2 Cells</th>
+                                        <th class="py-1.5 px-2.5 font-bold">3 Cells</th>
+                                        <th class="py-1.5 px-2.5 font-bold">4 Cells</th>
+                                        <th class="py-1.5 px-2.5 font-bold">5 Cells</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="font-mono text-slate-600 divide-y divide-slate-100">
+                                    <tr>
+                                        <td class="py-1.5 px-2.5"><strong>3</strong>={1,2} &middot; <strong>4</strong>={1,3}</td>
+                                        <td class="py-1.5 px-2.5"><strong>6</strong>={1,2,3} &middot; <strong>7</strong>={1,2,4}</td>
+                                        <td class="py-1.5 px-2.5"><strong>10</strong>={1..4} &middot; <strong>11</strong>={1,2,3,5}</td>
+                                        <td class="py-1.5 px-2.5"><strong>15</strong>={1..5} &middot; <strong>16</strong>={1..4,6}</td>
+                                    </tr>
+                                    <tr>
+                                        <td class="py-1.5 px-2.5"><strong>16</strong>={7,9} &middot; <strong>17</strong>={8,9}</td>
+                                        <td class="py-1.5 px-2.5"><strong>23</strong>={6,8,9} &middot; <strong>24</strong>={7,8,9}</td>
+                                        <td class="py-1.5 px-2.5"><strong>29</strong>={5,7,8,9} &middot; <strong>30</strong>={6..9}</td>
+                                        <td class="py-1.5 px-2.5"><strong>34</strong>={4,6..9} &middot; <strong>35</strong>={5..9}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <article class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3">
+                        <h3 class="text-base font-bold text-slate-900">Worked example: the opening moves of our sample puzzle</h3>
+                        <div class="guide-walkthrough-body">
+                            <img src="/sample-puzzles/killer.png" width="960" height="960" loading="lazy" alt="Sample Killer Sudoku with 31 dashed cages, including two single-cell cages with sum 1" class="guide-walkthrough-img rounded-xl border border-slate-200 bg-slate-50">
+                            <div class="space-y-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed min-w-0 flex-1">
+                                <p>This is the board you get from <strong>Try a Sample</strong>. It has no given digits, yet four short steps already open it up. R1C9 means row 1, column 9.</p>
+                                <ol class="space-y-1.5">
+                                    <li><strong>Take the free cells.</strong> The two one-cell cages, R8C2 and R9C5, both have sum 1, so both cells are 1.</li>
+                                    <li><strong>Apply the Rule of 45 to column 9.</strong> Three cages sit entirely inside it: 18 + 6 + 17 = 41. The only cell left over is R1C9, so it must be 45 &minus; 41 = <strong>4</strong>.</li>
+                                    <li><strong>Finish the cage that cell belongs to.</strong> R1C9 is part of a three-cell cage with sum 9. The other two cells add up to 5, and since 4 is already used in the cage, they can only be {2, 3}.</li>
+                                    <li><strong>Repeat with the top-left box.</strong> Cages 13, 8 and 7 lie fully inside it and add up to 28. The two remaining cells, R1C3 and R3C3, must total 17, which is only possible with {8, 9}.</li>
+                                </ol>
+                                <p>From here R1C4 is limited to 6 or 7, because it shares a cage of 15 with R1C3. Load the sample, press Play Puzzle and carry on, or ask for a hint when you get stuck.</p>
+                            </div>
                         </div>
                     </article>
-                </div>
 
-                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-2">
-                    <h3 class="text-sm sm:text-base font-bold text-slate-900">Winning Nonogram Tips</h3>
-                    <ul class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs sm:text-sm text-slate-600 list-disc pl-4">
-                        <li><strong>Full-Line Formula:</strong> If <code class="px-1 bg-slate-100 rounded">sum(clues) + count(clues) - 1 = width</code>, the entire row solves in one go.</li>
-                        <li><strong>Big Clues First:</strong> Any clue larger than half the line length (<code class="px-1 bg-slate-100 rounded">&gt; 5</code> on 10&times;10) guarantees overlapping middle squares.</li>
-                        <li><strong>0-Clue Lines:</strong> Lines with <code class="px-1 bg-slate-100 rounded">0</code> immediately fill with <code class="px-1 bg-slate-100 rounded">&times;</code> crosses, trimming adjacent edge blocks.</li>
-                        <li><strong>Review Yellow OCR Cells:</strong> If row/col sums mismatch after screenshot upload, fix yellow boxes before solving.</li>
-                    </ul>
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-2">
+                        <h3 class="text-sm sm:text-base font-bold text-slate-900">Solving a Killer Sudoku from a screenshot</h3>
+                        <ol class="space-y-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            <li>Capture the whole board, including every corner sum. Cropping off the outer border makes the cages harder to detect.</li>
+                            <li>Check the total in the message above the board. A complete puzzle always adds up to 405, because each of the nine rows adds up to 45.</li>
+                            <li>Look for yellow sums and correct them: select the cage, type the right number and press Set Sum.</li>
+                            <li>Choose Solve Puzzle for the full answer, or Play Puzzle to solve it yourself with notes and hints.</li>
+                        </ol>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-4 sm:px-5 text-xs sm:text-sm space-y-3">
+                        <h3 class="font-bold text-slate-900 text-sm sm:text-base">Killer Sudoku solver questions</h3>
+                        <dl class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-slate-600">
+                            <div>
+                                <dt class="font-semibold text-slate-800">Why is one of my cage sums yellow?</dt>
+                                <dd class="mt-0.5">Either the reading was uncertain or the sum is impossible for that cage. A three-cell cage, for example, can only total 6 to 24. We keep the number exactly as it was read so that you can decide what it should be.</dd>
+                            </div>
+                            <div>
+                                <dt class="font-semibold text-slate-800">Can I enter the cages without an image?</dt>
+                                <dd class="mt-0.5">Yes. Press Draw Cage, drag across neighbouring cells and set the sum. This also works by swiping on a phone.</dd>
+                            </div>
+                            <div>
+                                <dt class="font-semibold text-slate-800">Can a digit repeat inside a cage?</dt>
+                                <dd class="mt-0.5">No. This solver uses the standard rule: digits never repeat within a cage, even when the cage crosses into another box.</dd>
+                            </div>
+                        </dl>
+                    </div>
                 </div>
+                <!-- guide:killer:end -->
+
+                <!-- guide:classic:start -->
+                <!-- PANEL 2: CLASSIC SUDOKU -->
+                <div id="guide-panel-classic" class="hidden space-y-4">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600">Classic Sudoku guide</p>
+                        <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900">How to Solve Sudoku: Techniques and a Worked Example</h2>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs sm:text-sm">
+                        <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+                            <div class="font-bold text-slate-800">1. Every Row (1&ndash;9)</div>
+                            <p class="text-slate-600 mt-1">All 9 horizontal rows must hold digits 1&ndash;9 once each.</p>
+                        </div>
+                        <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+                            <div class="font-bold text-slate-800">2. Every Column (1&ndash;9)</div>
+                            <p class="text-slate-600 mt-1">All 9 vertical columns must hold digits 1&ndash;9 without repeats.</p>
+                        </div>
+                        <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+                            <div class="font-bold text-slate-800">3. Every 3&times;3 Box</div>
+                            <p class="text-slate-600 mt-1">Each of the nine bold 3&times;3 regions also contains digits 1&ndash;9.</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <!-- Example 1: Cross-Hatching -->
+                        <article id="demo-classic-hatch" class="guide-demo-card bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col justify-between gap-4">
+                            <div class="space-y-2">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 class="text-base font-bold text-slate-900">Example 1: Cross-Hatching (Hidden Single)</h3>
+                                    <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
+                                        <button type="button" data-demo="classic-hatch" data-step="1" class="guide-step-btn px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm">1. Find 7s</button>
+                                        <button type="button" data-demo="classic-hatch" data-step="2" class="guide-step-btn px-2.5 py-1 rounded-md font-medium text-slate-600">2. Place 7</button>
+                                    </div>
+                                </div>
+                                <p class="demo-step1-only text-xs sm:text-sm text-slate-600">Where does <strong>7</strong> go inside this 3&times;3 box? Look at the <strong>7</strong>s already placed along Row 1, Row 3, and Column 1.</p>
+                                <p class="demo-step2-only text-xs sm:text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 font-medium">The red beams block every empty square except the center cell &rarr; it must be <strong>7</strong>!</p>
+                            </div>
+
+                            <div class="flex justify-center bg-slate-50 rounded-xl border border-slate-100 p-3">
+                                <svg viewBox="0 0 236 226" class="w-full max-w-[235px] h-auto" role="img" aria-label="Cross-hatching hidden single diagram">
+                                    <!-- External 7 indicators -->
+                                    <text x="20" y="84" text-anchor="middle" font-size="18" font-weight="800" fill="#4f46e5">7</text>
+                                    <text x="20" y="192" text-anchor="middle" font-size="18" font-weight="800" fill="#4f46e5">7</text>
+                                    <text x="72" y="30" text-anchor="middle" font-size="18" font-weight="800" fill="#4f46e5">7</text>
+                                    <!-- 3x3 box at x=45, y=48, 162x162 (54px per cell) -->
+                                    <rect x="45" y="48" width="162" height="162" fill="#ffffff" stroke="#1e293b" stroke-width="3"/>
+                                    <!-- Crossing red beams (step 2) -->
+                                    <rect x="47" y="50" width="158" height="52" fill="#ffe4e6" class="demo-shade"/>
+                                    <rect x="47" y="158" width="158" height="50" fill="#ffe4e6" class="demo-shade"/>
+                                    <rect x="47" y="50" width="52" height="158" fill="#ffe4e6" class="demo-shade"/>
+                                    <rect x="100" y="103" width="52" height="52" fill="#d1fae5" class="demo-shade"/>
+                                    <!-- Grid lines -->
+                                    <path d="M99 48V210 M153 48V210 M45 102H207 M45 156H207" stroke="#cbd5e1" stroke-width="1"/>
+                                    <!-- Existing box givens -->
+                                    <text x="72" y="83" text-anchor="middle" font-size="19" font-weight="700" fill="#334155">4</text>
+                                    <text x="180" y="137" text-anchor="middle" font-size="19" font-weight="700" fill="#334155">9</text>
+                                    <text x="126" y="191" text-anchor="middle" font-size="19" font-weight="700" fill="#334155">2</text>
+                                    <!-- Target cell center -->
+                                    <text x="126" y="138" text-anchor="middle" font-size="22" font-weight="800" fill="#047857" class="demo-reveal">7</text>
+                                </svg>
+                            </div>
+                        </article>
+
+                        <!-- Example 2: Naked Pair -->
+                        <article id="demo-classic-pair" class="guide-demo-card bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col justify-between gap-4">
+                            <div class="space-y-2">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 class="text-base font-bold text-slate-900">Example 2: Naked Pair Elimination</h3>
+                                    <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
+                                        <button type="button" data-demo="classic-pair" data-step="1" class="guide-step-btn px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm">1. Spot Pair</button>
+                                        <button type="button" data-demo="classic-pair" data-step="2" class="guide-step-btn px-2.5 py-1 rounded-md font-medium text-slate-600">2. Eliminate</button>
+                                    </div>
+                                </div>
+                                <p class="demo-step1-only text-xs sm:text-sm text-slate-600">Using <strong>Note</strong> mode, two cells in this row share the exact same two candidates: <code class="px-1 bg-slate-100 rounded">{3, 8}</code>.</p>
+                                <p class="demo-step2-only text-xs sm:text-sm text-indigo-900 bg-indigo-50 border border-indigo-200 rounded-lg px-2.5 py-1.5 font-medium">Because 3 and 8 are locked into those two cells, cross them out of the middle cell &rarr; it must be <strong>6</strong>!</p>
+                            </div>
+
+                            <div class="flex flex-col items-center justify-center bg-slate-50 rounded-xl border border-slate-100 p-4 gap-3">
+                                <div class="grid grid-cols-5 border-2 border-slate-800 bg-white w-full max-w-[300px] h-14 text-center">
+                                    <div class="flex items-center justify-center border-r border-slate-300 font-bold text-lg text-slate-800">2</div>
+                                    <div class="flex items-center justify-center border-r border-slate-300 font-bold text-xs sm:text-sm text-emerald-700 bg-emerald-50">3, 8</div>
+                                    <div class="flex items-center justify-center border-r border-slate-300 font-bold text-xs sm:text-sm">
+                                        <span class="demo-step1-only text-slate-700">3, 6, 8</span>
+                                        <span class="demo-step2-only inline-flex items-center gap-1">
+                                            <span class="demo-strike">3</span>
+                                            <span class="text-indigo-700 text-lg font-extrabold">6</span>
+                                            <span class="demo-strike">8</span>
+                                        </span>
+                                    </div>
+                                    <div class="flex items-center justify-center border-r border-slate-300 font-bold text-xs sm:text-sm text-emerald-700 bg-emerald-50">3, 8</div>
+                                    <div class="flex items-center justify-center font-bold text-lg text-slate-800">9</div>
+                                </div>
+                                <div class="text-[11px] text-slate-500">Tip: Turn on <strong>Note</strong> in Play Mode to spot pairs fast.</div>
+                            </div>
+                        </article>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-2">
+                        <h3 class="text-sm sm:text-base font-bold text-slate-900">Essential Sudoku Tips</h3>
+                        <ul class="guide-tips-list grid grid-cols-1 md:grid-cols-2 gap-2 text-xs sm:text-sm text-slate-600 list-disc pl-4">
+                            <li><strong>Start With Most-Common Digits:</strong> Scan digits that already appear 4+ times first using Cross-Hatching.</li>
+                            <li><strong>Bivalue Notes:</strong> In medium/hard puzzles, pencil-mark pairs of candidates inside a box to unlock Naked &amp; Pointing Pairs.</li>
+                            <li><strong>Last Remaining Cell:</strong> Whenever a row, column, or box reaches 7&ndash;8 filled digits, check the missing digits immediately.</li>
+                            <li><strong>Use Single-Step Hint:</strong> In Play Mode, press <em>Hint</em> to see the exact logic rule without revealing the whole solution.</li>
+                        </ul>
+                    </div>
+
+                    <article class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3">
+                        <h3 class="text-base font-bold text-slate-900">Worked example: seven cells narrowed down without guessing</h3>
+                        <div class="guide-walkthrough-body">
+                            <img src="/sample-puzzles/classic.png" width="960" height="960" loading="lazy" alt="Sample 9 by 9 Sudoku with 30 given digits" class="guide-walkthrough-img rounded-xl border border-slate-200 bg-slate-50">
+                            <div class="space-y-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed min-w-0 flex-1">
+                                <p>Our sample puzzle starts with 30 digits. Row 3 is nearly full, which makes it the natural place to begin. R3C8 means row 3, column 8.</p>
+                                <ol class="space-y-1.5">
+                                    <li><strong>List what is missing.</strong> Row 3 reads 9 _ _ 8 4 5 1 _ 3, so it still needs 2, 6 and 7.</li>
+                                    <li><strong>Place the 7.</strong> The top-left box already has a 7 in R1C3. That rules out R3C2 and R3C3, so <strong>R3C8 is 7</strong>.</li>
+                                    <li><strong>Split the 2 and the 6.</strong> Column 2 already contains a 6, so <strong>R3C2 is 2</strong> and <strong>R3C3 is 6</strong>. Row 3 is complete.</li>
+                                    <li><strong>Move to the top-middle box.</strong> It needs 2, 3, 7 and 9. Row 1 already has 3 and 7, and column 4 already has a 2, so <strong>R1C4 is 9</strong> and <strong>R1C5 is 2</strong>.</li>
+                                    <li><strong>Use the pair that remains.</strong> R2C4 and R2C6 must hold 3 and 7 in some order. No other cell in row 2 can be a 3 or a 7.</li>
+                                </ol>
+                                <p>The last step is a naked pair, the same pattern as Example 2 above. You do not need to know which cell is the 3 to make use of it.</p>
+                            </div>
+                        </div>
+                    </article>
+
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-2">
+                        <h3 class="text-sm sm:text-base font-bold text-slate-900">Getting a clean read from a photo or newspaper</h3>
+                        <ol class="space-y-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            <li>Fit the entire grid in the frame. A slight tilt is fine, because the board is straightened before the digits are read.</li>
+                            <li>Avoid hard shadows and glare across the page. Dark-mode screenshots work as they are.</li>
+                            <li>Small pencil notes are filtered out, while larger handwritten answers are read as filled digits. Erase wrong answers before you take the photo.</li>
+                            <li>Compare any yellow cells with your puzzle and correct them before you press Solve Puzzle.</li>
+                        </ol>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-4 sm:px-5 text-xs sm:text-sm space-y-3">
+                        <h3 class="font-bold text-slate-900 text-sm sm:text-base">Sudoku solver questions</h3>
+                        <dl class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-slate-600">
+                            <div>
+                                <dt class="font-semibold text-slate-800">Can I get a hint without seeing the solution?</dt>
+                                <dd class="mt-0.5">Yes. In Play Mode a hint opens in three steps: where to look, which technique applies, and finally the digit itself. You can stop after any step.</dd>
+                            </div>
+                            <div>
+                                <dt class="font-semibold text-slate-800">The solver cannot find a solution. What now?</dt>
+                                <dd class="mt-0.5">A misread or mistyped digit is the usual cause. Look for the same digit twice in a row, column or box, correct it and solve again.</dd>
+                            </div>
+                            <div>
+                                <dt class="font-semibold text-slate-800">Which techniques do the hints cover?</dt>
+                                <dd class="mt-0.5">They start with singles and pairs and go up to patterns such as Skyscraper, XY-Wing and Swordfish. Simpler steps are offered first.</dd>
+                            </div>
+                        </dl>
+                    </div>
+                </div>
+                <!-- guide:classic:end -->
+
+                <!-- guide:nonogram:start -->
+                <!-- PANEL 3: NONOGRAM -->
+                <div id="guide-panel-nonogram" class="hidden space-y-4">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600">Nonogram guide</p>
+                        <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900">How to Solve Nonograms (Picross): Line Logic &amp; a Worked Example</h2>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs sm:text-sm">
+                        <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+                            <div class="font-bold text-slate-800">1. Ordered Blocks</div>
+                            <p class="text-slate-600 mt-1">Each clue number is a contiguous run of black squares in that exact left-to-right or top-to-bottom order.</p>
+                        </div>
+                        <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+                            <div class="font-bold text-slate-800">2. Mandatory Gap</div>
+                            <p class="text-slate-600 mt-1">Separate blocks on the same line must have at least <strong>1 empty (&times;) square</strong> between them.</p>
+                        </div>
+                        <div class="rounded-xl bg-slate-50 border border-slate-200/70 p-3">
+                            <div class="font-bold text-slate-800">3. Cross Out Empties</div>
+                            <p class="text-slate-600 mt-1">Marking guaranteed empty spaces (&times;) shrinks remaining gaps so more overlaps lock in.</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <!-- Example 1: Overlap Rule -->
+                        <article id="demo-nono-overlap" class="guide-demo-card bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col justify-between gap-4">
+                            <div class="space-y-2">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 class="text-base font-bold text-slate-900">Example 1: The Overlap Rule (10 cells, clue 7)</h3>
+                                    <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
+                                        <button type="button" data-demo="nono-overlap" data-step="1" class="guide-step-btn px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm">1. Shift Left/Right</button>
+                                        <button type="button" data-demo="nono-overlap" data-step="2" class="guide-step-btn px-2.5 py-1 rounded-md font-medium text-slate-600">2. Lock Overlap</button>
+                                    </div>
+                                </div>
+                                <p class="demo-step1-only text-xs sm:text-sm text-slate-600">Slide block <strong>7</strong> all the way left (cells 1&ndash;7) and all the way right (cells 4&ndash;10). Notice which cells appear in both shifts.</p>
+                                <p class="demo-step2-only text-xs sm:text-sm text-indigo-900 bg-indigo-50 border border-indigo-200 rounded-lg px-2.5 py-1.5 font-medium">Cells <strong>4, 5, 6, 7</strong> are covered no matter where the 7-block slides &rarr; fill them dark immediately!</p>
+                            </div>
+
+                            <div class="bg-slate-50 rounded-xl border border-slate-100 p-3 space-y-2">
+                                <!-- Left shift helper -->
+                                <div class="flex items-center gap-2 text-[11px]">
+                                    <span class="w-12 text-right font-semibold text-slate-400">Left</span>
+                                    <div class="flex-1 grid grid-cols-10 gap-0.5 h-3.5">
+                                        <div class="bg-sky-300 rounded-xs"></div><div class="bg-sky-300 rounded-xs"></div><div class="bg-sky-300 rounded-xs"></div>
+                                        <div class="bg-indigo-400 rounded-xs"></div><div class="bg-indigo-400 rounded-xs"></div><div class="bg-indigo-400 rounded-xs"></div><div class="bg-indigo-400 rounded-xs"></div>
+                                        <div class="bg-slate-200 rounded-xs"></div><div class="bg-slate-200 rounded-xs"></div><div class="bg-slate-200 rounded-xs"></div>
+                                    </div>
+                                </div>
+                                <!-- Right shift helper -->
+                                <div class="flex items-center gap-2 text-[11px]">
+                                    <span class="w-12 text-right font-semibold text-slate-400">Right</span>
+                                    <div class="flex-1 grid grid-cols-10 gap-0.5 h-3.5">
+                                        <div class="bg-slate-200 rounded-xs"></div><div class="bg-slate-200 rounded-xs"></div><div class="bg-slate-200 rounded-xs"></div>
+                                        <div class="bg-indigo-400 rounded-xs"></div><div class="bg-indigo-400 rounded-xs"></div><div class="bg-indigo-400 rounded-xs"></div><div class="bg-indigo-400 rounded-xs"></div>
+                                        <div class="bg-amber-300 rounded-xs"></div><div class="bg-amber-300 rounded-xs"></div><div class="bg-amber-300 rounded-xs"></div>
+                                    </div>
+                                </div>
+                                <!-- Actual board row -->
+                                <div class="flex items-center gap-2 pt-1">
+                                    <span class="w-12 text-right font-extrabold text-sm text-indigo-700 bg-white border border-slate-300 rounded px-1.5 py-1">7</span>
+                                    <div class="flex-1 grid grid-cols-10 border-2 border-slate-800 bg-white h-8 text-[10px] font-bold text-slate-400">
+                                        <div class="border-r border-slate-300 flex items-center justify-center">1</div>
+                                        <div class="border-r border-slate-300 flex items-center justify-center">2</div>
+                                        <div class="border-r border-slate-300 flex items-center justify-center">3</div>
+                                        <div class="demo-fill demo-fill-indigo border-r border-slate-300 flex items-center justify-center">4</div>
+                                        <div class="demo-fill demo-fill-indigo border-r-2 border-r-slate-800 flex items-center justify-center">5</div>
+                                        <div class="demo-fill demo-fill-indigo border-r border-slate-300 flex items-center justify-center">6</div>
+                                        <div class="demo-fill demo-fill-indigo border-r border-slate-300 flex items-center justify-center">7</div>
+                                        <div class="border-r border-slate-300 flex items-center justify-center">8</div>
+                                        <div class="border-r border-slate-300 flex items-center justify-center">9</div>
+                                        <div class="flex items-center justify-center">10</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </article>
+
+                        <!-- Example 2: Edge Clamping & Multi-Clue -->
+                        <article id="demo-nono-clamp" class="guide-demo-card bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 flex flex-col justify-between gap-4">
+                            <div class="space-y-2">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <h3 class="text-base font-bold text-slate-900">Example 2: Edge Clamp &amp; Next Clue (clues 4 3)</h3>
+                                    <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-xs">
+                                        <button type="button" data-demo="nono-clamp" data-step="1" class="guide-step-btn px-2.5 py-1 rounded-md font-semibold bg-white text-indigo-700 shadow-sm">1. Edge Start</button>
+                                        <button type="button" data-demo="nono-clamp" data-step="2" class="guide-step-btn px-2.5 py-1 rounded-md font-medium text-slate-600">2. Clamp &amp; Overlap</button>
+                                    </div>
+                                </div>
+                                <p class="demo-step1-only text-xs sm:text-sm text-slate-600">Cell 1 touches the left border, so it must start the first clue <strong>4</strong>. What else can we deduce on this 10-cell line?</p>
+                                <p class="demo-step2-only text-xs sm:text-sm text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 font-medium">Cells <strong>1&ndash;4</strong> complete clue 4, Cell <strong>5</strong> gets an <strong>&times;</strong>, and in remaining cells 6&ndash;10 clue 3 always hits Cell <strong>8</strong>!</p>
+                            </div>
+
+                            <div class="bg-slate-50 rounded-xl border border-slate-100 p-3 flex flex-col justify-center gap-2">
+                                <div class="flex items-center gap-2">
+                                    <span class="w-12 text-right font-extrabold text-sm text-indigo-700 bg-white border border-slate-300 rounded px-1.5 py-1">4 3</span>
+                                    <div class="flex-1 grid grid-cols-10 border-2 border-slate-800 bg-white h-9 text-[11px] font-bold text-slate-400">
+                                        <div class="border-r border-slate-300 bg-slate-800 text-white flex items-center justify-center">1</div>
+                                        <div class="demo-fill demo-fill-dark border-r border-slate-300 flex items-center justify-center">2</div>
+                                        <div class="demo-fill demo-fill-dark border-r border-slate-300 flex items-center justify-center">3</div>
+                                        <div class="demo-fill demo-fill-dark border-r border-slate-300 flex items-center justify-center">4</div>
+                                        <div class="border-r-2 border-r-slate-800 flex items-center justify-center relative">
+                                            <span class="demo-step1-only">5</span>
+                                            <span class="demo-mark-x font-extrabold text-rose-600 text-sm">&times;</span>
+                                        </div>
+                                        <div class="border-r border-slate-300 flex items-center justify-center">6</div>
+                                        <div class="border-r border-slate-300 flex items-center justify-center">7</div>
+                                        <div class="demo-fill demo-fill-indigo border-r border-slate-300 flex items-center justify-center">8</div>
+                                        <div class="border-r border-slate-300 flex items-center justify-center">9</div>
+                                        <div class="flex items-center justify-center">10</div>
+                                    </div>
+                                </div>
+                                <div class="text-[11px] text-slate-500 text-center">Remaining space (cells 6&ndash;10 = 5 wide) with clue 3 &rarr; overlap formula locks cell 8!</div>
+                            </div>
+                        </article>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-2">
+                        <h3 class="text-sm sm:text-base font-bold text-slate-900">Winning Nonogram Tips</h3>
+                        <ul class="guide-tips-list grid grid-cols-1 md:grid-cols-2 gap-2 text-xs sm:text-sm text-slate-600 list-disc pl-4">
+                            <li><strong>Full-Line Formula:</strong> If <code class="px-1 bg-slate-100 rounded">sum(clues) + count(clues) - 1 = width</code>, the entire row solves in one go.</li>
+                            <li><strong>Big Clues First:</strong> Any clue larger than half the line length (<code class="px-1 bg-slate-100 rounded">&gt; 5</code> on 10&times;10) guarantees overlapping middle squares.</li>
+                            <li><strong>0-Clue Lines:</strong> Lines with <code class="px-1 bg-slate-100 rounded">0</code> immediately fill with <code class="px-1 bg-slate-100 rounded">&times;</code> crosses, trimming adjacent edge blocks.</li>
+                            <li><strong>Review Yellow OCR Cells:</strong> If row/col sums mismatch after screenshot upload, fix yellow boxes before solving.</li>
+                        </ul>
+                    </div>
+
+                    <article class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-3">
+                        <h3 class="text-base font-bold text-slate-900">Worked example: starting a 10&times;10 picture</h3>
+                        <div class="guide-walkthrough-body">
+                            <img src="/sample-puzzles/nonogram.png" width="960" height="960" loading="lazy" alt="Sample 10 by 10 nonogram with row and column clues and an empty grid" class="guide-walkthrough-img rounded-xl border border-slate-200 bg-slate-50">
+                            <div class="space-y-2.5 text-xs sm:text-sm text-slate-600 leading-relaxed min-w-0 flex-1">
+                                <p>This is our sample nonogram. Work through the lines that leave the least freedom, and the picture starts to appear.</p>
+                                <ol class="space-y-1.5">
+                                    <li><strong>Fill the complete lines.</strong> Rows 3, 4 and 7 have the clue 10 on a grid that is 10 wide, so every cell in them is black.</li>
+                                    <li><strong>Overlap the long columns.</strong> Columns 1 and 10 have the clue 8. Pushed fully up the block covers rows 1&ndash;8, pushed fully down it covers rows 3&ndash;10, so rows 3&ndash;8 are certain.</li>
+                                    <li><strong>Anchor from the edge.</strong> That fills the first and last cells of rows 5 and 6, whose clues are 2 2 2. The outer blocks must therefore be cells 1&ndash;2 and 9&ndash;10, and cells 3 and 8 get a cross.</li>
+                                    <li><strong>Squeeze row 8.</strong> The clue 4 4 needs 4 + 1 + 4 = 9 of the 10 cells. With only one cell of slack, cells 2&ndash;4 and 7&ndash;9 are black. Column 1 also fills cell 1, so the first block is cells 1&ndash;4 and, by the same reasoning, the second is 7&ndash;10.</li>
+                                </ol>
+                                <p>Every remaining line can be solved with the same three ideas. We will not spoil the picture: press Play Puzzle to uncover it.</p>
+                            </div>
+                        </div>
+                    </article>
+
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-2">
+                        <h3 class="text-sm sm:text-base font-bold text-slate-900">Reading clues from a screenshot</h3>
+                        <ol class="space-y-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            <li>Include the clue numbers above and to the left of the grid. A picture of the empty grid alone is not enough.</li>
+                            <li>Zoom in on large puzzles before you capture them, so that two-digit clues stay sharp.</li>
+                            <li>Check the clue totals. The row clues and the column clues count the same black cells, so both totals must match.</li>
+                            <li>Correct any yellow clue, then choose Solve Puzzle or Play Puzzle.</li>
+                        </ol>
+                    </div>
+
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-4 sm:px-5 text-xs sm:text-sm space-y-3">
+                        <h3 class="font-bold text-slate-900 text-sm sm:text-base">Nonogram solver questions</h3>
+                        <dl class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-slate-600">
+                            <div>
+                                <dt class="font-semibold text-slate-800">Which grid sizes can I solve?</dt>
+                                <dd class="mt-0.5">Square and rectangular grids from 4&times;4 up to 35&times;35 and beyond, from an image or with clues you type in.</dd>
+                            </div>
+                            <div>
+                                <dt class="font-semibold text-slate-800">Is this the same as Picross, Hanjie or Griddlers?</dt>
+                                <dd class="mt-0.5">Yes. They are different names for the same black-and-white puzzle, and they all follow the rules above.</dd>
+                            </div>
+                            <div>
+                                <dt class="font-semibold text-slate-800">Can I keep the finished picture?</dt>
+                                <dd class="mt-0.5">Yes. After solving, use Download PNG to save the picture or Copy Result to copy it.</dd>
+                            </div>
+                        </dl>
+                    </div>
+                </div>
+                <!-- guide:nonogram:end -->
             </div>
 
-            <!-- Visible FAQ (matches FAQPage JSON-LD) -->
-            <div class="bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-4 sm:px-5 text-xs sm:text-sm space-y-3">
-                <h3 class="font-bold text-slate-900 text-sm sm:text-base">Frequently Asked Questions (OCR Formats, Sizes &amp; Privacy)</h3>
-                <dl class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-slate-600">
-                    <div>
-                        <dt class="font-semibold text-slate-800">What screenshots work best for solving?</dt>
-                        <dd class="mt-0.5">Clean in-app screenshots or cropped board photos in PNG, JPG, or WEBP (up to 10 MB) give the highest accuracy when the entire grid and clues are visible.</dd>
-                    </div>
-                    <div>
-                        <dt class="font-semibold text-slate-800">What Nonogram grid sizes are supported?</dt>
-                        <dd class="mt-0.5">Both the screenshot solver and manual Nonogram solver handle rectangular and square grids from 4&times;4 up to 35&times;35+ (yellow highlights mark uncertain OCR reads).</dd>
-                    </div>
-                    <div>
-                        <dt class="font-semibold text-slate-800">Are my uploaded puzzle screenshots saved?</dt>
-                        <dd class="mt-0.5">No. Uploaded images are processed transiently to extract clues and deleted right afterward (<a href="/privacy" class="text-indigo-600 hover:underline">Privacy Policy</a>).</dd>
-                    </div>
-                </dl>
+            <!-- home-overview:start -->
+            <div id="home-overview" class="space-y-4">
+                <div class="space-y-1">
+                    <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600">Choose your puzzle</p>
+                    <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900">Three Puzzle Solvers That Read Your Screenshot</h2>
+                    <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">PuzzleSolver turns a picture of a puzzle into a board you can edit, play or solve. Pick the page for your puzzle to find its rules, worked examples and tips.</p>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <a href="/killer-sudoku-solver" class="block bg-white rounded-2xl border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 shadow-sm p-4 sm:p-5 transition-colors space-y-1.5">
+                        <h3 class="text-base font-bold text-slate-900">Killer Sudoku Solver</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">Finds the dashed cages and their sums, checks that everything adds up to 405, and explains moves with the Rule of 45.</p>
+                    </a>
+                    <a href="/sudoku-solver" class="block bg-white rounded-2xl border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 shadow-sm p-4 sm:p-5 transition-colors space-y-1.5">
+                        <h3 class="text-base font-bold text-slate-900">Classic Sudoku Solver</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">Reads app screenshots, dark mode, tilted photos and newspaper grids, and leaves out small pencil notes.</p>
+                    </a>
+                    <a href="/nonogram-solver" class="block bg-white rounded-2xl border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 shadow-sm p-4 sm:p-5 transition-colors space-y-1.5">
+                        <h3 class="text-base font-bold text-slate-900">Nonogram Solver</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">Reads row and column clues for Picross-style grids from 4&times;4 to 35&times;35 and beyond, then reveals the picture.</p>
+                    </a>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-4 sm:px-5 text-xs sm:text-sm space-y-3">
+                    <h3 class="font-bold text-slate-900 text-sm sm:text-base">About PuzzleSolver</h3>
+                    <dl class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-slate-600">
+                        <div>
+                            <dt class="font-semibold text-slate-800">Is it free?</dt>
+                            <dd class="mt-0.5">Yes. All three solvers are free and you do not need an account.</dd>
+                        </div>
+                        <div>
+                            <dt class="font-semibold text-slate-800">Which image files can I use?</dt>
+                            <dd class="mt-0.5">JPG, PNG and WEBP files up to 25 MB. You can upload, paste, drop or photograph a puzzle.</dd>
+                        </div>
+                        <div>
+                            <dt class="font-semibold text-slate-800">Can I play instead of seeing the answer?</dt>
+                            <dd class="mt-0.5">Yes. Play Mode keeps the puzzle unsolved and gives you notes, undo and step-by-step hints.</dd>
+                        </div>
+                    </dl>
+                </div>
             </div>
+            <!-- home-overview:end -->
+
+            <p class="text-xs text-slate-500 text-center">Uploaded images are used only to read the puzzle and are deleted right afterwards. See the <a href="/privacy" class="text-indigo-600 hover:underline">Privacy Policy</a>.</p>
         </section>
 
     </main>
@@ -1307,6 +1526,6 @@
         </div>
     </footer>
 
-    <script src="/app.js?v=20261215" defer></script>
+    <script src="/app.js?v=20261226" defer></script>
 </body>
 </html>

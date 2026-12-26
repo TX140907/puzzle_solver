@@ -2,12 +2,8 @@ const ACTIVE_MODE_CLS =
   'px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm whitespace-nowrap text-center';
 const INACTIVE_MODE_CLS =
   'px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap text-center';
-const ACTIVE_GUIDE_TAB_CLS =
-  'px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm text-center whitespace-nowrap';
-const INACTIVE_GUIDE_TAB_CLS =
-  'px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 text-center whitespace-nowrap';
 
-function buildRouteJsonLd(name, url, description, faqItems) {
+function buildRouteJsonLd(name, url, description) {
   return JSON.stringify({
     '@context': 'https://schema.org',
     '@graph': [
@@ -19,14 +15,6 @@ function buildRouteJsonLd(name, url, description, faqItems) {
         operatingSystem: 'Web',
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
         description,
-      },
-      {
-        '@type': 'FAQPage',
-        mainEntity: faqItems.map(([q, a]) => ({
-          '@type': 'Question',
-          name: q,
-          acceptedAnswer: { '@type': 'Answer', text: a },
-        })),
       },
     ],
   });
@@ -46,21 +34,7 @@ const ROUTE_SEO_META = {
     jsonLd: buildRouteJsonLd(
       'PuzzleSolver Killer Sudoku Solver',
       'https://puzzlesolver.xyz/killer-sudoku-solver',
-      'Free Killer Sudoku solver. Enter dashed cages manually or upload a Killer Sudoku screenshot for instant C++ solving and Rule of 45 hints.',
-      [
-        [
-          'How does the Killer Sudoku screenshot solver work?',
-          'Upload or paste a Killer Sudoku screenshot in PNG, JPG, or WEBP (up to 10 MB). Our OCR detects dashed cages, corner sum clues, and given digits automatically.',
-        ],
-        [
-          'Can I draw Killer Sudoku cages manually?',
-          'Yes. Use Draw Cage (or swipe on mobile) to trace adjacent cells and assign each cage sum from 1 to 45, or switch into Play Mode with Rule of 45 hints.',
-        ],
-        [
-          'Are my uploaded puzzle screenshots saved?',
-          'No. Uploaded images are processed transiently to extract clues and automatically deleted afterward.',
-        ],
-      ]
+      'Free Killer Sudoku solver. Enter dashed cages manually or upload a Killer Sudoku screenshot for instant C++ solving and Rule of 45 hints.'
     ),
   },
   '/sudoku-solver': {
@@ -76,21 +50,7 @@ const ROUTE_SEO_META = {
     jsonLd: buildRouteJsonLd(
       'PuzzleSolver Classic Sudoku Solver',
       'https://puzzlesolver.xyz/sudoku-solver',
-      'Free online 9x9 Sudoku solver. Enter given digits manually or upload a Sudoku screenshot for instant solving, pencil notes, and logical hints.',
-      [
-        [
-          'What Classic Sudoku images can the OCR read?',
-          'It reads clean phone screenshots, dark-mode themes, skewed camera photos, and newspaper Sudoku scans while filtering out small pencil notes.',
-        ],
-        [
-          'Does it offer step-by-step Sudoku hints instead of spoiling the board?',
-          'Yes. Switch to Play Mode to use pencil marks and request single-step hints like Cross-Hatching (Hidden Single) and Naked Pairs.',
-        ],
-        [
-          'Are my uploaded puzzle screenshots saved?',
-          'No. Uploaded images are processed transiently to extract clues and automatically deleted afterward.',
-        ],
-      ]
+      'Free online 9x9 Sudoku solver. Enter given digits manually or upload a Sudoku screenshot for instant solving, pencil notes, and logical hints.'
     ),
   },
   '/nonogram-solver': {
@@ -106,21 +66,7 @@ const ROUTE_SEO_META = {
     jsonLd: buildRouteJsonLd(
       'PuzzleSolver Nonogram & Picross Solver',
       'https://puzzlesolver.xyz/nonogram-solver',
-      'Free Nonogram and Picross solver supporting screenshot OCR and manual entry for grids from 4x4 up to 35x35+, progressive hints, and PNG export.',
-      [
-        [
-          'What Nonogram grid sizes are supported?',
-          'Both the screenshot solver and manual Nonogram solver handle rectangular and square grids from 4x4 up to 35x35+, including multi-digit clues and zero-clue lines.',
-        ],
-        [
-          'What happens if a Nonogram screenshot clue is blurry?',
-          'Uncertain OCR clues are highlighted in yellow so you can review or fix them in the editor before solving, and row/column sum totals are checked automatically.',
-        ],
-        [
-          'Are my uploaded puzzle screenshots saved?',
-          'No. Uploaded images are processed transiently to extract clues and automatically deleted afterward.',
-        ],
-      ]
+      'Free Nonogram and Picross solver supporting screenshot OCR and manual entry for grids from 4x4 up to 35x35+, progressive hints, and PNG export.'
     ),
   },
 };
@@ -169,6 +115,19 @@ export async function onRequest(context) {
   }
 
   if (!meta) {
+    if (cleanPath === '/') {
+      const response = await context.next();
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('text/html')) {
+        return response;
+      }
+      const removeEl = { element(el) { el.remove(); } };
+      return new HTMLRewriter()
+        .on('#guide-panel-killer', removeEl)
+        .on('#guide-panel-classic', removeEl)
+        .on('#guide-panel-nonogram', removeEl)
+        .transform(response);
+    }
     return context.next();
   }
 
@@ -194,18 +153,13 @@ export async function onRequest(context) {
     },
   });
 
-  const setGuideTabAttr = (targetMode) => ({
-    element(el) {
-      const isOn = meta.mode === targetMode;
-      el.setAttribute('class', isOn ? ACTIVE_GUIDE_TAB_CLS : INACTIVE_GUIDE_TAB_CLS);
-      el.setAttribute('aria-selected', String(isOn));
-    },
-  });
-
   const setGuidePanelAttr = (targetMode) => ({
     element(el) {
-      const isOn = meta.mode === targetMode;
-      el.setAttribute('class', isOn ? 'space-y-4' : 'hidden space-y-4');
+      if (meta.mode === targetMode) {
+        el.setAttribute('class', 'space-y-4');
+      } else {
+        el.remove();
+      }
     },
   });
 
@@ -273,11 +227,13 @@ export async function onRequest(context) {
     .on('#btn-mode-killer', setModeAttr('killer'))
     .on('#btn-mode-classic', setModeAttr('classic'))
     .on('#btn-mode-nonogram', setModeAttr('nonogram'))
-    .on('#guide-tab-killer', setGuideTabAttr('killer'))
-    .on('#guide-tab-classic', setGuideTabAttr('classic'))
-    .on('#guide-tab-nonogram', setGuideTabAttr('nonogram'))
     .on('#guide-panel-killer', setGuidePanelAttr('killer'))
     .on('#guide-panel-classic', setGuidePanelAttr('classic'))
     .on('#guide-panel-nonogram', setGuidePanelAttr('nonogram'))
+    .on('#home-overview', {
+      element(el) {
+        el.remove();
+      },
+    })
     .transform(response);
 }

@@ -59,8 +59,15 @@ const state = {
 
 const DRAFT_STORAGE_KEY = 'puzzle_solver_draft_v1';
 const DRAFT_TTL_MS = 24 * 60 * 60 * 1000; // Auto-clear saved puzzles after 24 hours of inactivity
+const SAMPLE_PUZZLE_PATHS = {
+    killer: '/sample-puzzles/killer.png',
+    classic: '/sample-puzzles/classic.png',
+    nonogram: '/sample-puzzles/nonogram.png',
+};
+let isFetchingSample = false;
 
 // ======================== THAM CHIẾU DOM ========================
+const appHeaderEl = document.getElementById('app-header');
 const boardFrameEl = document.getElementById('sudoku-board-frame');
 const boardEl = document.getElementById('sudoku-board');
 const cageSvgEl = document.getElementById('cage-svg');
@@ -69,6 +76,9 @@ const loadingLabelEl = document.getElementById('loading-label');
 const statusBannerEl = document.getElementById('status-banner');
 const statusIconEl = document.getElementById('status-icon');
 const statusTextEl = document.getElementById('status-text');
+const bannerActionsEl = document.getElementById('banner-actions');
+const btnBannerSolveEl = document.getElementById('btn-banner-solve');
+const btnBannerPlayEl = document.getElementById('btn-banner-play');
 const btnCloseBannerEl = document.getElementById('btn-close-banner');
 
 const sudokuWorkspaceEl = document.getElementById('sudoku-workspace');
@@ -142,11 +152,13 @@ const solveMetaBadgeEl = document.getElementById('solve-meta-badge');
 const uploadInputEl = document.getElementById('upload-image');
 const cameraInputEl = document.getElementById('camera-image');
 const btnCameraCaptureEl = document.getElementById('btn-camera-capture');
+const btnTrySampleEl = document.getElementById('btn-try-sample');
 const dropzoneLabelEl = document.getElementById('dropzone-label');
 const boardHintEl = document.getElementById('board-hint');
 
 const nonogramBoardTitleEl = document.getElementById('nonogram-board-title');
 const nonogramBoardHintEl = document.getElementById('nonogram-board-hint');
+const nonogramBoardScrollEl = document.getElementById('nonogram-board-scroll');
 const nonogramBoardGridEl = document.getElementById('nonogram-board-grid');
 const nonogramPlayToolbarEl = document.getElementById('nonogram-play-toolbar');
 const btnNonoToolFillEl = document.getElementById('btn-nono-tool-fill');
@@ -186,16 +198,8 @@ const btnNonogramPlayEl = document.getElementById('btn-nonogram-play');
 const btnNonogramGuideEl = document.getElementById('btn-nonogram-guide');
 const btnNonogramToggleSolutionEl = document.getElementById('btn-nonogram-toggle-solution');
 const puzzleGuidesEl = document.getElementById('puzzle-guides');
-const guideTabBtns = {
-    killer: document.getElementById('guide-tab-killer'),
-    classic: document.getElementById('guide-tab-classic'),
-    nonogram: document.getElementById('guide-tab-nonogram'),
-};
-const guidePanels = {
-    killer: document.getElementById('guide-panel-killer'),
-    classic: document.getElementById('guide-panel-classic'),
-    nonogram: document.getElementById('guide-panel-nonogram'),
-};
+const GUIDE_MODES = ['killer', 'classic', 'nonogram'];
+const guidePanelPromises = {};
 const nonogramExportActionsEl = document.getElementById('nonogram-export-actions');
 const btnNonogramDownloadPngEl = document.getElementById('btn-nonogram-download-png');
 const btnNonogramCopyTextEl = document.getElementById('btn-nonogram-copy-text');
@@ -313,7 +317,7 @@ function isCageSumUnreasonable(cage) {
     return false;
 }
 
-function showBanner(type, message) {
+function showBanner(type, message, options = {}) {
     const styles = {
         info: 'banner-info',
         success: 'banner-success',
@@ -326,14 +330,61 @@ function showBanner(type, message) {
         warning: '⚠️',
         error: '❌',
     };
-    statusBannerEl.className = `rounded-xl px-4 py-3 text-sm font-medium border flex items-center justify-between gap-3 ${styles[type] || styles.info}`;
+    statusBannerEl.className = `rounded-xl px-4 py-3 text-sm font-medium border flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 ${styles[type] || styles.info}`;
     statusIconEl.textContent = icons[type] || icons.info;
     statusTextEl.textContent = message;
+    if (bannerActionsEl) {
+        bannerActionsEl.classList.toggle('hidden', !options.showActions);
+    }
     statusBannerEl.classList.remove('hidden');
 }
 
 function hideBanner() {
+    if (bannerActionsEl) {
+        bannerActionsEl.classList.add('hidden');
+    }
     statusBannerEl.classList.add('hidden');
+}
+
+function scrollBoardIntoView() {
+    const targetEl = state.gameMode === 'nonogram' ? nonogramBoardScrollEl : boardFrameEl;
+    if (!targetEl) return;
+    let headerBottom = 0;
+    if (appHeaderEl) {
+        const headerStyle = window.getComputedStyle(appHeaderEl);
+        if (headerStyle.position === 'sticky' || headerStyle.position === 'fixed') {
+            headerBottom = Math.max(0, appHeaderEl.getBoundingClientRect().bottom);
+        }
+    }
+    const rect = targetEl.getBoundingClientRect();
+    const viewportH = window.innerHeight || document.documentElement.clientHeight;
+    const pad = 12;
+    const topLimit = headerBottom + pad;
+    const bottomLimit = viewportH - pad;
+    if (rect.top >= topLimit && rect.bottom <= bottomLimit) return;
+    const availableH = bottomLimit - topLimit;
+    let deltaY = 0;
+    if (rect.height > availableH || rect.top < topLimit) {
+        deltaY = rect.top - topLimit;
+    } else {
+        deltaY = rect.bottom - bottomLimit;
+    }
+    const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollBy({
+        top: deltaY,
+        behavior: reducedMotion ? 'auto' : 'smooth',
+    });
+}
+
+function isCurrentModeEmptyForSample() {
+    if (state.gameMode === 'nonogram') {
+        const ng = state.nonogram;
+        const hasNonogramClues = ng.rowTexts.some(t => t.trim() !== '') || ng.colTexts.some(t => t.trim() !== '');
+        return !hasNonogramClues && !ng.isSolved && !ng.isPlayMode;
+    }
+    const givenCount = state.givenGrid.reduce((acc, row) => acc + row.filter(v => v > 0).length, 0);
+    const hasSudokuData = state.gameMode === 'classic' ? (givenCount > 0) : (state.cages.length > 0 || givenCount > 0);
+    return !hasSudokuData && !state.isSolvedView && !state.isPlayMode;
 }
 
 function showUploadError(message, suggestedMode = null) {
@@ -814,25 +865,69 @@ function syncSeoMetaForMode(mode, updatePath = false) {
     }
 }
 
-function setActiveGuideTab(mode) {
-    const target = guidePanels[mode] ? mode : 'killer';
-    const activeTabCls = 'px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm text-center whitespace-nowrap';
-    const inactiveTabCls = 'px-2.5 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 text-center whitespace-nowrap';
-    Object.entries(guideTabBtns).forEach(([k, btn]) => {
-        if (!btn) return;
-        const isOn = k === target;
-        btn.className = isOn ? activeTabCls : inactiveTabCls;
-        btn.setAttribute('aria-selected', String(isOn));
-    });
-    Object.entries(guidePanels).forEach(([k, panel]) => {
-        if (panel) panel.classList.toggle('hidden', k !== target);
-    });
+function getGuidePanelEl(mode) {
+    return document.getElementById(`guide-panel-${mode}`);
 }
 
-function scrollToGameGuide(mode) {
-    setActiveGuideTab(mode);
-    if (puzzleGuidesEl) {
-        puzzleGuidesEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+function getHomeOverviewEl() {
+    return document.getElementById('home-overview');
+}
+
+function ensureGuidePanel(mode) {
+    if (!MODE_SEO_META[mode]) return Promise.resolve(null);
+    const existing = getGuidePanelEl(mode);
+    if (existing) return Promise.resolve(existing);
+    if (guidePanelPromises[mode]) return guidePanelPromises[mode];
+
+    const container = document.getElementById('guide-panels');
+    if (!container) return Promise.resolve(null);
+
+    const promise = fetch(MODE_SEO_META[mode].path, { credentials: 'same-origin' })
+        .then(res => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.text();
+        })
+        .then(html => {
+            const already = getGuidePanelEl(mode);
+            if (already) return already;
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const fetchedPanel = doc.getElementById(`guide-panel-${mode}`);
+            if (!fetchedPanel) throw new Error(`Missing guide panel for ${mode}`);
+            const imported = document.importNode(fetchedPanel, true);
+            imported.className = 'hidden space-y-4';
+            container.appendChild(imported);
+            return imported;
+        })
+        .catch(() => {
+            delete guidePanelPromises[mode];
+            return null;
+        });
+
+    guidePanelPromises[mode] = promise;
+    return promise;
+}
+
+async function showGuidePanel(mode) {
+    const target = MODE_SEO_META[mode] ? mode : 'killer';
+    GUIDE_MODES.forEach(k => {
+        const panel = getGuidePanelEl(k);
+        if (panel) panel.classList.add('hidden');
+    });
+    const loaded = await ensureGuidePanel(target);
+    if (state.gameMode !== target) return null;
+    GUIDE_MODES.forEach(k => {
+        const panel = getGuidePanelEl(k);
+        if (panel) panel.classList.toggle('hidden', k !== target || !loaded);
+    });
+    return loaded;
+}
+
+async function scrollToGameGuide(mode) {
+    const panel = await showGuidePanel(mode);
+    const targetEl = panel || puzzleGuidesEl;
+    if (targetEl) {
+        const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        targetEl.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
     }
 }
 
@@ -865,7 +960,9 @@ function switchGameMode(newMode, preserveBoard = false) {
         applySudokuDraftToState(slot);
         renderAll();
     }
-    setActiveGuideTab(newMode);
+    const homeOverviewEl = getHomeOverviewEl();
+    if (homeOverviewEl) homeOverviewEl.classList.add('hidden');
+    showGuidePanel(newMode);
     syncSeoMetaForMode(newMode, true);
     saveDraftToStorage();
 }
@@ -1339,6 +1436,18 @@ function updateControlsUI() {
 
         btnNonogramSolveEl.classList.toggle('hidden', ng.isSolved);
         btnNonogramSolveEl.disabled = locked;
+        if (bannerActionsEl) {
+            if (isPlay || ng.isSolved || !hasNonogramClues) {
+                bannerActionsEl.classList.add('hidden');
+            }
+            if (btnBannerSolveEl) btnBannerSolveEl.disabled = btnNonogramSolveEl.disabled;
+            if (btnBannerPlayEl) btnBannerPlayEl.disabled = btnNonogramPlayEl.disabled;
+        }
+        if (btnTrySampleEl) {
+            const showSample = !hasNonogramClues && !ng.isSolved && !isPlay;
+            btnTrySampleEl.classList.toggle('hidden', !showSample);
+            btnTrySampleEl.disabled = locked || isFetchingSample;
+        }
         btnNonogramResizeEl.disabled = locked || isPlay;
         btnNonogramNewEl.classList.toggle('hidden', !ng.isSolved);
         btnNonogramNewTopEl.classList.toggle('hidden', !ng.isSolved);
@@ -1611,6 +1720,18 @@ function updateControlsUI() {
     // Solve / Solve New visibility
     btnSolveManualEl.classList.toggle('hidden', state.isSolvedView);
     btnSolveManualEl.disabled = locked || state.isDrawingMode;
+    if (bannerActionsEl) {
+        if (state.isPlayMode || state.isSolvedView || !hasSudokuData) {
+            bannerActionsEl.classList.add('hidden');
+        }
+        if (btnBannerSolveEl) btnBannerSolveEl.disabled = btnSolveManualEl.disabled;
+        if (btnBannerPlayEl) btnBannerPlayEl.disabled = btnPlayPuzzleEl.disabled;
+    }
+    if (btnTrySampleEl) {
+        const showSample = !hasSudokuData && !state.isSolvedView && !state.isPlayMode;
+        btnTrySampleEl.classList.toggle('hidden', !showSample);
+        btnTrySampleEl.disabled = locked || isFetchingSample;
+    }
     btnNewPuzzleEl.classList.toggle('hidden', !state.isSolvedView);
     btnNewPuzzleTopEl.classList.toggle('hidden', !state.isSolvedView);
     btnClearBoardEl.classList.toggle('hidden', state.isSolvedView);
@@ -6825,12 +6946,12 @@ async function handleNonogramImageFile(file) {
                 ng.statusText = (ng.uncertainRows.size || ng.uncertainCols.size) ? 'Needs Review' : 'Check Clues';
                 ng.statusKind = (ng.serverInvalidRows.size || ng.serverInvalidCols.size) ? 'error' : 'warning';
                 ng.resultMessage = data.warning || 'Please inspect the highlighted clues and click Play Puzzle or Solve Puzzle.';
-                showBanner('warning', ng.resultMessage);
+                showBanner('warning', ng.resultMessage, { showActions: true });
             } else {
                 ng.statusText = 'Clues Ready';
                 ng.statusKind = 'neutral';
                 ng.resultMessage = `Extracted ${ng.rows}\u00d7${ng.cols} clues. Click Play Puzzle to solve yourself with Hints, or click Solve Puzzle.`;
-                showBanner('info', ng.resultMessage);
+                showBanner('info', ng.resultMessage, { showActions: true });
             }
         }
         saveDraftToStorage();
@@ -7024,6 +7145,44 @@ async function prepareImageDataUrl(file, maxDim = 2200) {
     return await readFileAsDataUrl(file);
 }
 
+async function loadSamplePuzzle() {
+    if (state.isLoading || isFetchingSample) return;
+    const targetMode = state.gameMode;
+    const samplePath = SAMPLE_PUZZLE_PATHS[targetMode];
+    if (!samplePath || !isCurrentModeEmptyForSample()) return;
+
+    isFetchingSample = true;
+    updateControlsUI();
+    let file = null;
+    try {
+        const res = await fetch(samplePath);
+        if (state.gameMode !== targetMode || state.isLoading || !isCurrentModeEmptyForSample()) {
+            return;
+        }
+        if (!res.ok) {
+            showUploadError("Couldn't load the sample puzzle. Please try again.");
+            return;
+        }
+        const blob = await res.blob();
+        if (state.gameMode !== targetMode || state.isLoading || !isCurrentModeEmptyForSample()) {
+            return;
+        }
+        file = new File([blob], `${targetMode}.png`, { type: 'image/png' });
+    } catch (err) {
+        if (state.gameMode === targetMode && !state.isLoading && isCurrentModeEmptyForSample()) {
+            showUploadError("Couldn't load the sample puzzle. Please try again.");
+        }
+        return;
+    } finally {
+        isFetchingSample = false;
+        updateControlsUI();
+    }
+
+    if (file && state.gameMode === targetMode && !state.isLoading && isCurrentModeEmptyForSample()) {
+        await handleImageFile(file);
+    }
+}
+
 // ======================== API CALLS: IMAGE & MANUAL SOLVING ========================
 async function handleImageFile(file) {
     if (!file) return;
@@ -7133,12 +7292,14 @@ async function handleImageFile(file) {
             if (data.warning || state.uncertainCells.size > 0) {
                 showBanner(
                     'warning',
-                    data.warning || `${summary} with ${state.uncertainCells.size} uncertain cell(s) highlighted in yellow. Edit if needed, then click Play Puzzle or Solve Puzzle.`
+                    data.warning || `${summary} with ${state.uncertainCells.size} uncertain cell(s) highlighted in yellow. Edit if needed, then click Play Puzzle or Solve Puzzle.`,
+                    { showActions: true }
                 );
             } else {
                 showBanner(
                     'info',
-                    `${summary}. Edit if needed, click Play Puzzle to play yourself, or click Solve Puzzle.`
+                    `${summary}. Edit if needed, click Play Puzzle to play yourself, or click Solve Puzzle.`,
+                    { showActions: true }
                 );
             }
         } else {
@@ -7248,12 +7409,13 @@ if (btnSudokuGuideEl) {
 if (btnNonogramGuideEl) {
     btnNonogramGuideEl.addEventListener('click', () => scrollToGameGuide('nonogram'));
 }
-Object.entries(guideTabBtns).forEach(([mode, btn]) => {
-    if (btn) btn.addEventListener('click', () => setActiveGuideTab(mode));
-});
-document.querySelectorAll('.guide-step-btn').forEach(btn => {
-    btn.addEventListener('click', () => setGuideDemoStep(btn.dataset.demo, btn.dataset.step));
-});
+if (puzzleGuidesEl) {
+    puzzleGuidesEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.guide-step-btn');
+        if (!btn || !puzzleGuidesEl.contains(btn)) return;
+        setGuideDemoStep(btn.dataset.demo, btn.dataset.step);
+    });
+}
 btnNonogramResizeEl.addEventListener('click', () => {
     resizeNonogramGrid(nonogramRowsInputEl.value, nonogramColsInputEl.value);
     nonogramRowsInputEl.blur();
@@ -7305,6 +7467,36 @@ document.querySelectorAll('.nono-preset-btn').forEach(btn => {
     });
 });
 btnCloseBannerEl.addEventListener('click', hideBanner);
+if (btnBannerSolveEl) {
+    btnBannerSolveEl.addEventListener('click', async () => {
+        if (state.gameMode === 'nonogram') {
+            await solveNonogramManual();
+            if (state.gameMode === 'nonogram' && state.nonogram.isSolved) {
+                scrollBoardIntoView();
+            }
+        } else {
+            await solveManualPuzzle();
+            if (state.gameMode !== 'nonogram' && state.isSolvedView) {
+                scrollBoardIntoView();
+            }
+        }
+    });
+}
+if (btnBannerPlayEl) {
+    btnBannerPlayEl.addEventListener('click', async () => {
+        if (state.gameMode === 'nonogram') {
+            await startNonogramPlayMode();
+            if (state.gameMode === 'nonogram' && state.nonogram.isPlayMode && !state.nonogram.isSolved) {
+                scrollBoardIntoView();
+            }
+        } else {
+            await startPlayMode();
+            if (state.gameMode !== 'nonogram' && state.isPlayMode && !state.isSolvedView) {
+                scrollBoardIntoView();
+            }
+        }
+    });
+}
 btnCloseUploadErrorEl.addEventListener('click', hideUploadError);
 btnSwitchSuggestedModeEl.addEventListener('click', async () => {
     const targetMode = state.suggestedMode;
@@ -7314,16 +7506,25 @@ btnSwitchSuggestedModeEl.addEventListener('click', async () => {
     await handleImageFile(file);
 });
 dropzoneLabelEl.addEventListener('click', (e) => {
-    if (e.target.closest('#btn-camera-capture, #btn-upload-image') || state.isLoading) return;
+    if (e.target.closest('#btn-camera-capture, #btn-upload-image, #btn-try-sample') || state.isLoading) return;
     uploadInputEl.click();
 });
 dropzoneLabelEl.addEventListener('keydown', (e) => {
-    if (e.target.closest('#btn-camera-capture')) return;
+    if (e.target.closest('#btn-camera-capture, #btn-try-sample')) return;
     if ((e.key === 'Enter' || e.key === ' ') && !state.isLoading) {
         e.preventDefault();
         uploadInputEl.click();
     }
 });
+if (btnTrySampleEl) {
+    btnTrySampleEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+        loadSamplePuzzle();
+    });
+    btnTrySampleEl.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+    });
+}
 const btnUploadImageEl = document.getElementById('btn-upload-image');
 if (btnUploadImageEl) {
     btnUploadImageEl.addEventListener('click', (e) => {
@@ -7618,7 +7819,11 @@ const initialModeOverride = pathMode
     || ((urlMode === 'killer' || urlMode === 'classic' || urlMode === 'nonogram') ? urlMode : null);
 loadDraftFromStorage(initialModeOverride);
 syncSeoMetaForMode(state.gameMode, false);
-setActiveGuideTab(state.gameMode);
+if (pathMode) {
+    const homeOverviewEl = getHomeOverviewEl();
+    if (homeOverviewEl) homeOverviewEl.classList.add('hidden');
+    showGuidePanel(state.gameMode);
+}
 initBoardDOM();
 renderAll();
 buildNonogramBoardDOM();
