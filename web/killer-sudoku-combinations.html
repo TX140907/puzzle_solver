@@ -1,0 +1,997 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Find every digit combination for a Killer Sudoku cage. Filter by digits you need or can rule out, and print the full cheat sheet for cages of 2 to 8 cells.">
+    <meta name="theme-color" content="#4f46e5">
+    <link rel="canonical" href="https://puzzlesolver.xyz/killer-sudoku-combinations">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="PuzzleSolver">
+    <meta property="og:title" content="Killer Sudoku Combinations Calculator &amp; Printable Cheat Sheet | PuzzleSolver">
+    <meta property="og:description" content="Find every digit combination for a Killer Sudoku cage. Filter by digits you need or can rule out, and print the full cheat sheet for cages of 2 to 8 cells.">
+    <meta property="og:url" content="https://puzzlesolver.xyz/killer-sudoku-combinations">
+    <meta property="og:image" content="https://puzzlesolver.xyz/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Killer Sudoku Combinations Calculator &amp; Printable Cheat Sheet | PuzzleSolver">
+    <meta name="twitter:description" content="Find every digit combination for a Killer Sudoku cage. Filter by digits you need or can rule out, and print the full cheat sheet for cages of 2 to 8 cells.">
+    <meta name="twitter:image" content="https://puzzlesolver.xyz/og-image.png">
+    <title>Killer Sudoku Combinations Calculator &amp; Printable Cheat Sheet | PuzzleSolver</title>
+    <script id="page-jsonld" type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebApplication",
+          "name": "Killer Sudoku Combinations Calculator",
+          "url": "https://puzzlesolver.xyz/killer-sudoku-combinations",
+          "applicationCategory": "GameApplication",
+          "operatingSystem": "Web",
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+          },
+          "description": "Find every digit combination for a Killer Sudoku cage. Filter by digits you need or can rule out, and print the full cheat sheet for cages of 2 to 8 cells."
+        }
+      ]
+    }
+    </script>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="96x96" href="/icon-96.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="/styles.css?v=20261202">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+
+        /* Compact above-the-fold layout */
+        .calc-main {
+            padding-top: 0.75rem;
+            padding-bottom: 2rem;
+        }
+        .calc-main > * + * {
+            margin-top: 0.875rem;
+        }
+        .calc-intro h1 {
+            font-size: 1.25rem;
+            line-height: 1.2;
+        }
+        .calc-intro p {
+            margin-top: 0.25rem;
+            font-size: 0.8125rem;
+            line-height: 1.4;
+        }
+        @media (min-width: 640px) {
+            .calc-main {
+                padding-top: 1.25rem;
+                padding-bottom: 2.5rem;
+            }
+            .calc-main > * + * {
+                margin-top: 1.25rem;
+            }
+            .calc-intro h1 {
+                font-size: 1.75rem;
+            }
+            .calc-intro p {
+                font-size: 0.9375rem;
+            }
+        }
+
+        /* Calculator card & controls */
+        .calc-card {
+            padding: 0.875rem;
+        }
+        @media (min-width: 640px) {
+            .calc-card {
+                padding: 1.5rem;
+            }
+        }
+        .calc-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 0.625rem;
+        }
+        @media (min-width: 768px) {
+            .calc-grid {
+                grid-template-columns: 1.25fr 1fr;
+                gap: 1rem 1.25rem;
+                align-items: end;
+            }
+            .calc-digits-block,
+            .calc-results-box {
+                grid-column: 1 / -1;
+            }
+        }
+        .calc-label-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            margin-bottom: 0.25rem;
+        }
+        .calc-size-group {
+            display: grid;
+            grid-template-columns: repeat(8, minmax(0, 1fr));
+            gap: 0.25rem;
+        }
+        @media (min-width: 640px) {
+            .calc-size-group {
+                gap: 0.375rem;
+            }
+        }
+        .calc-size-btn {
+            min-height: 44px;
+            border: 1px solid #cbd5e1;
+            border-radius: 0.625rem;
+            background-color: #ffffff;
+            color: #334155;
+            font-weight: 700;
+            font-size: 0.9375rem;
+            font-variant-numeric: tabular-nums;
+            transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+        }
+        .calc-size-btn:hover {
+            border-color: #818cf8;
+            background-color: #eef2ff;
+            color: #4338ca;
+        }
+        .calc-size-btn[aria-checked="true"] {
+            background-color: #4f46e5;
+            border-color: #4f46e5;
+            color: #ffffff;
+            box-shadow: 0 1px 2px rgba(79, 70, 229, 0.25);
+        }
+        .calc-size-btn:focus-visible,
+        .calc-step-btn:focus-visible,
+        .calc-sum-input:focus-visible,
+        .calc-digit-btn:focus-visible,
+        .calc-reset-btn:focus-visible,
+        .calc-jump-link:focus-visible,
+        #btn-print-sheet:focus-visible {
+            outline: 2px solid #4f46e5;
+            outline-offset: 2px;
+        }
+
+        .calc-sum-row {
+            display: grid;
+            grid-template-columns: 44px minmax(0, 1fr) 44px;
+            gap: 0.375rem;
+        }
+        .calc-step-btn {
+            min-height: 44px;
+            border: 1px solid #cbd5e1;
+            border-radius: 0.625rem;
+            background-color: #ffffff;
+            color: #1e293b;
+            font-size: 1.25rem;
+            font-weight: 700;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.12s ease, border-color 0.12s ease;
+        }
+        .calc-step-btn:hover:not(:disabled) {
+            background-color: #eef2ff;
+            border-color: #818cf8;
+            color: #4338ca;
+        }
+        .calc-step-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+        .calc-sum-input {
+            min-height: 44px;
+            width: 100%;
+            border: 1px solid #cbd5e1;
+            border-radius: 0.625rem;
+            background-color: #ffffff;
+            color: #0f172a;
+            text-align: center;
+            font-size: 1.0625rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            padding: 0 0.5rem;
+        }
+        .calc-sum-input[aria-invalid="true"] {
+            border-color: #e11d48;
+            background-color: #fff1f2;
+            color: #9f1239;
+        }
+
+        .calc-digits-header {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.375rem 0.75rem;
+            margin-bottom: 0.25rem;
+        }
+        .calc-digits-header > div {
+            flex: 1 1 0;
+            min-width: 0;
+        }
+        .calc-reset-btn {
+            flex-shrink: 0;
+            min-height: 44px;
+            padding: 0 0.75rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 0.625rem;
+            background-color: #ffffff;
+            color: #334155;
+            font-size: 0.8125rem;
+            font-weight: 600;
+            white-space: nowrap;
+            transition: background-color 0.12s ease, border-color 0.12s ease;
+        }
+        .calc-reset-btn:hover:not(:disabled) {
+            background-color: #f1f5f9;
+            border-color: #94a3b8;
+        }
+        .calc-reset-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        .calc-digits-grid {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 0.375rem;
+            margin-top: 0.375rem;
+        }
+        @media (min-width: 768px) {
+            .calc-digits-grid {
+                grid-template-columns: repeat(9, minmax(0, 1fr));
+                gap: 0.5rem;
+            }
+        }
+        .calc-digit-btn {
+            position: relative;
+            min-height: 44px;
+            border: 1.5px solid #cbd5e1;
+            border-radius: 0.625rem;
+            background-color: #ffffff;
+            color: #1e293b;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.25rem;
+            font-size: 1rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+        }
+        .calc-digit-btn:hover {
+            border-color: #818cf8;
+            background-color: #f8fafc;
+        }
+        .calc-digit-btn[data-state="include"] {
+            background-color: #ecfdf5;
+            border-color: #059669;
+            color: #065f46;
+        }
+        .calc-digit-btn[data-state="exclude"] {
+            background-color: #fff1f2;
+            border-color: #e11d48;
+            color: #9f1239;
+        }
+        .calc-digit-btn[data-state="exclude"] .digit-num {
+            text-decoration: line-through;
+            text-decoration-thickness: 2px;
+        }
+        .digit-mark {
+            font-size: 0.75rem;
+            font-weight: 800;
+            line-height: 1;
+        }
+        .digit-mark:empty {
+            display: none;
+        }
+
+        .calc-results-box {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.875rem;
+            padding: 0.75rem;
+            min-height: 126px;
+        }
+        @media (min-width: 640px) {
+            .calc-results-box {
+                padding: 1rem;
+                min-height: 124px;
+            }
+        }
+        .calc-summary {
+            font-size: 0.875rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .calc-summary.is-error {
+            color: #9f1239;
+        }
+        .calc-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.375rem;
+            margin-top: 0.5rem;
+            min-height: 30px;
+        }
+        .calc-chips[hidden],
+        .calc-insights[hidden] {
+            display: none;
+        }
+        .combo-chip {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.25rem 0.55rem;
+            border-radius: 0.5rem;
+            border: 1px solid #c7d2fe;
+            background-color: #ffffff;
+            color: #1e293b;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            font-size: 0.8125rem;
+            font-weight: 700;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+        .calc-insights {
+            margin-top: 0.625rem;
+            padding-top: 0.5rem;
+            border-top: 1px solid #e2e8f0;
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 0.2rem;
+            font-size: 0.8125rem;
+            color: #334155;
+        }
+        @media (min-width: 640px) {
+            .calc-insights {
+                grid-template-columns: 1fr 1fr;
+                gap: 0.5rem;
+            }
+        }
+        .calc-insights strong {
+            color: #0f172a;
+        }
+        .calc-insights .insight-digits {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            font-variant-numeric: tabular-nums;
+            font-weight: 600;
+        }
+        .calc-noscript {
+            margin-top: 0.625rem;
+            padding: 0.625rem 0.75rem;
+            border-radius: 0.625rem;
+            background-color: #fffbeb;
+            border: 1px solid #fde68a;
+            color: #92400e;
+            font-size: 0.8125rem;
+        }
+
+        /* Cheat sheet section */
+        #cheat-sheet {
+            scroll-margin-top: 84px;
+        }
+        .cheat-jump-links {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.375rem;
+        }
+        .calc-jump-link {
+            min-height: 44px;
+            padding: 0 0.75rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 0.625rem;
+            border: 1px solid #cbd5e1;
+            background-color: #f8fafc;
+            color: #334155;
+            font-size: 0.8125rem;
+            font-weight: 600;
+            transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+        }
+        .calc-jump-link:hover {
+            border-color: #818cf8;
+            background-color: #eef2ff;
+            color: #4338ca;
+        }
+        .cheat-print-btn {
+            min-height: 44px;
+        }
+        .print-sheet-header {
+            display: none;
+        }
+        @media screen {
+            #cheat-sheet > .cheat-screen-header {
+                margin-top: 0;
+            }
+        }
+
+        /* Combination tables wrapper & sections */
+        .combo-tables {
+            column-count: 1;
+            column-gap: 1.5rem;
+        }
+        @media (min-width: 768px) {
+            .combo-tables {
+                column-count: 2;
+            }
+        }
+        .combo-size {
+            break-inside: avoid;
+            page-break-inside: avoid;
+            scroll-margin-top: 84px;
+            margin-bottom: 1.25rem;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.75rem;
+            overflow: hidden;
+            background-color: #ffffff;
+        }
+        .combo-size h3 {
+            margin: 0;
+            padding: 0.5rem 0.75rem;
+            background-color: #f1f5f9;
+            border-bottom: 1px solid #e2e8f0;
+            font-size: 0.9375rem;
+            font-weight: 700;
+            color: #0f172a;
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+        .combo-range {
+            font-size: 0.75rem;
+            font-weight: 500;
+            color: #64748b;
+            font-variant-numeric: tabular-nums;
+        }
+        .combo-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.8125rem;
+        }
+        .combo-table thead th {
+            padding: 0.35rem 0.625rem;
+            text-align: left;
+            font-size: 0.6875rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #64748b;
+            background-color: #f8fafc;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        .combo-table thead th:first-child {
+            width: 3rem;
+            text-align: right;
+        }
+        .combo-table tr {
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .combo-table tbody tr {
+            border-bottom: 1px solid #f1f5f9;
+        }
+        .combo-table tbody tr:last-child {
+            border-bottom: none;
+        }
+        .combo-table tbody th {
+            padding: 0.3rem 0.625rem;
+            text-align: right;
+            vertical-align: top;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            font-variant-numeric: tabular-nums;
+            font-weight: 600;
+            color: #334155;
+            white-space: nowrap;
+        }
+        .combo-table tbody td {
+            padding: 0.3rem 0.625rem 0.2rem 0.5rem;
+            vertical-align: top;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.45;
+            color: #1e293b;
+        }
+        .combo-table tbody td span {
+            display: inline-block;
+            margin: 0 0.45em 0.12em 0;
+            white-space: nowrap;
+        }
+        .combo-table tbody tr.combo-unique {
+            background-color: #ecfdf5;
+        }
+        .combo-table tbody tr.combo-unique th {
+            font-weight: 800;
+            color: #065f46;
+        }
+        .combo-table tbody tr.combo-unique td {
+            color: #064e3b;
+            font-weight: 600;
+        }
+
+        /* Print styles: crisp 1-page A4/Letter portrait cheat sheet */
+        @page {
+            size: portrait;
+            margin: 10mm;
+        }
+        @media print {
+            body {
+                background: #ffffff !important;
+                color: #000000 !important;
+            }
+            header,
+            footer,
+            .calc-intro,
+            #calculator-card,
+            .cheat-screen-header,
+            .cheat-jump-links,
+            .article-section,
+            #faq-section,
+            .cheat-nine-note {
+                display: none !important;
+            }
+            .calc-main {
+                max-width: none !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            #cheat-sheet {
+                border: none !important;
+                border-radius: 0 !important;
+                box-shadow: none !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                background: #ffffff !important;
+            }
+            #cheat-sheet > * + * {
+                margin-top: 2mm !important;
+            }
+            .print-sheet-header {
+                display: flex !important;
+                align-items: baseline;
+                justify-content: space-between;
+                gap: 4mm;
+                border-bottom: 1pt solid #000000;
+                padding-bottom: 1.5mm;
+                margin-bottom: 2.5mm;
+            }
+            .print-sheet-title {
+                font-size: 11pt;
+                font-weight: 800;
+                color: #000000;
+                margin: 0;
+            }
+            .print-sheet-meta {
+                font-size: 7pt;
+                color: #000000;
+                white-space: nowrap;
+            }
+            .combo-tables {
+                display: flex !important;
+                flex-flow: column wrap !important;
+                align-content: space-between !important;
+                column-count: auto !important;
+                gap: 0 !important;
+                height: 244mm !important;
+            }
+            .combo-size {
+                width: 32% !important;
+                flex: none !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+                border: 0.5pt solid #475569 !important;
+                border-radius: 1.5mm !important;
+                margin-bottom: 2mm !important;
+                background: #ffffff !important;
+            }
+            #cells-2 { order: 1; }
+            #cells-3 { order: 2; }
+            #cells-8 { order: 3; }
+            #cells-4 { order: 4; }
+            #cells-7 { order: 5; }
+            #cells-5 { order: 6; }
+            #cells-6 { order: 7; }
+            .combo-size h3 {
+                padding: 0.8mm 1.5mm !important;
+                font-size: 7.5pt !important;
+                background: #f1f5f9 !important;
+                border-bottom: 0.5pt solid #475569 !important;
+                color: #000000 !important;
+            }
+            .combo-range {
+                font-size: 6pt !important;
+                color: #334155 !important;
+            }
+            .combo-table {
+                font-size: 6.8pt !important;
+            }
+            .combo-table thead th {
+                padding: 0.5mm 1.2mm !important;
+                font-size: 5.8pt !important;
+                background: #ffffff !important;
+                color: #000000 !important;
+                border-bottom: 0.5pt solid #64748b !important;
+            }
+            .combo-table thead th:first-child {
+                width: 7mm !important;
+            }
+            .combo-table tbody tr {
+                border-bottom: 0.35pt solid #cbd5e1 !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+            .combo-table tbody th {
+                padding: 0.3mm 1mm 0.2mm !important;
+                color: #000000 !important;
+            }
+            .combo-table tbody td {
+                padding: 0.3mm 1mm 0.2mm 0.8mm !important;
+                line-height: 1.2 !important;
+                color: #000000 !important;
+            }
+            .combo-table tbody td span {
+                margin: 0 0.38em 0 0 !important;
+            }
+            .combo-table tbody tr.combo-unique {
+                background-color: #ecfdf5 !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+            .combo-table tbody tr.combo-unique th,
+            .combo-table tbody tr.combo-unique td {
+                font-weight: 800 !important;
+                color: #000000 !important;
+            }
+            .combo-table tbody tr.combo-unique th::after {
+                content: "*";
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+    <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-50">
+        <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+            <a href="/" class="flex items-center gap-2 shrink-0 hover:opacity-90 transition-opacity">
+                <svg class="w-7 h-7 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path>
+                </svg>
+                <span class="text-lg font-bold text-slate-800 tracking-tight">Puzzle<span class="text-indigo-600">Solver</span></span>
+            </a>
+            <nav aria-label="Site navigation" class="flex items-center gap-4 text-sm font-medium text-slate-600">
+                <a href="/" class="hover:text-indigo-600 transition-colors">Solver</a>
+                <a href="/about" class="hover:text-indigo-600 transition-colors">About</a>
+                <a href="/contact" class="hover:text-indigo-600 transition-colors">Contact</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="calc-main flex-1 max-w-5xl w-full mx-auto px-4">
+        <div class="calc-intro">
+            <h1 class="font-extrabold text-slate-900 tracking-tight">Killer Sudoku Combinations Calculator</h1>
+            <p class="text-slate-600">Pick a cage size and its sum to see every set of digits that fits. Mark digits you already know or have ruled out, and the list gets shorter.</p>
+        </div>
+
+        <!-- 1) CALCULATOR CARD -->
+        <section id="calculator-card" aria-label="Cage combinations calculator" class="calc-card bg-white rounded-2xl border border-slate-200 shadow-sm">
+            <div class="calc-grid">
+                <div>
+                    <div class="calc-label-row">
+                        <span id="calc-size-label" class="text-xs sm:text-sm font-semibold text-slate-700">Cage size</span>
+                    </div>
+                    <div id="calc-size-group" role="radiogroup" aria-labelledby="calc-size-label" class="calc-size-group">
+                        <button type="button" role="radio" aria-checked="false" tabindex="-1" data-size="2" class="calc-size-btn">2</button>
+                        <button type="button" role="radio" aria-checked="true" tabindex="0" data-size="3" class="calc-size-btn">3</button>
+                        <button type="button" role="radio" aria-checked="false" tabindex="-1" data-size="4" class="calc-size-btn">4</button>
+                        <button type="button" role="radio" aria-checked="false" tabindex="-1" data-size="5" class="calc-size-btn">5</button>
+                        <button type="button" role="radio" aria-checked="false" tabindex="-1" data-size="6" class="calc-size-btn">6</button>
+                        <button type="button" role="radio" aria-checked="false" tabindex="-1" data-size="7" class="calc-size-btn">7</button>
+                        <button type="button" role="radio" aria-checked="false" tabindex="-1" data-size="8" class="calc-size-btn">8</button>
+                        <button type="button" role="radio" aria-checked="false" tabindex="-1" data-size="9" class="calc-size-btn">9</button>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="calc-label-row">
+                        <label for="calc-sum" class="text-xs sm:text-sm font-semibold text-slate-700">Sum</label>
+                        <span id="calc-sum-range" class="text-xs font-medium text-slate-500">Possible sums: 6-24</span>
+                    </div>
+                    <div class="calc-sum-row">
+                        <button id="calc-sum-dec" type="button" aria-label="Decrease sum" class="calc-step-btn">&minus;</button>
+                        <input id="calc-sum" type="number" inputmode="numeric" enterkeyhint="done" min="6" max="24" value="15" aria-describedby="calc-sum-range" class="calc-sum-input">
+                        <button id="calc-sum-inc" type="button" aria-label="Increase sum" class="calc-step-btn">+</button>
+                    </div>
+                </div>
+
+                <div class="calc-digits-block">
+                    <div class="calc-digits-header">
+                        <div class="min-w-0">
+                            <span id="calc-digits-label" class="text-xs sm:text-sm font-semibold text-slate-700">Filter digits</span>
+                            <p class="text-xs text-slate-500">Tap once if the cage must contain the digit, twice to rule it out.</p>
+                        </div>
+                        <button id="calc-reset-digits" type="button" disabled class="calc-reset-btn">Reset digits</button>
+                    </div>
+                    <div id="calc-digits-group" role="group" aria-labelledby="calc-digits-label" class="calc-digits-grid">
+                        <button type="button" data-digit="1" data-state="neutral" aria-label="Digit 1: neutral" class="calc-digit-btn"><span class="digit-num">1</span><span class="digit-mark" aria-hidden="true"></span></button>
+                        <button type="button" data-digit="2" data-state="neutral" aria-label="Digit 2: neutral" class="calc-digit-btn"><span class="digit-num">2</span><span class="digit-mark" aria-hidden="true"></span></button>
+                        <button type="button" data-digit="3" data-state="neutral" aria-label="Digit 3: neutral" class="calc-digit-btn"><span class="digit-num">3</span><span class="digit-mark" aria-hidden="true"></span></button>
+                        <button type="button" data-digit="4" data-state="neutral" aria-label="Digit 4: neutral" class="calc-digit-btn"><span class="digit-num">4</span><span class="digit-mark" aria-hidden="true"></span></button>
+                        <button type="button" data-digit="5" data-state="neutral" aria-label="Digit 5: neutral" class="calc-digit-btn"><span class="digit-num">5</span><span class="digit-mark" aria-hidden="true"></span></button>
+                        <button type="button" data-digit="6" data-state="neutral" aria-label="Digit 6: neutral" class="calc-digit-btn"><span class="digit-num">6</span><span class="digit-mark" aria-hidden="true"></span></button>
+                        <button type="button" data-digit="7" data-state="neutral" aria-label="Digit 7: neutral" class="calc-digit-btn"><span class="digit-num">7</span><span class="digit-mark" aria-hidden="true"></span></button>
+                        <button type="button" data-digit="8" data-state="neutral" aria-label="Digit 8: neutral" class="calc-digit-btn"><span class="digit-num">8</span><span class="digit-mark" aria-hidden="true"></span></button>
+                        <button type="button" data-digit="9" data-state="neutral" aria-label="Digit 9: neutral" class="calc-digit-btn"><span class="digit-num">9</span><span class="digit-mark" aria-hidden="true"></span></button>
+                    </div>
+                </div>
+
+                <div class="calc-results-box">
+                    <p id="calc-summary" aria-live="polite" class="calc-summary">8 combinations</p>
+                    <div id="calc-chips" class="calc-chips">
+                        <span class="combo-chip">1 5 9</span>
+                        <span class="combo-chip">1 6 8</span>
+                        <span class="combo-chip">2 4 9</span>
+                        <span class="combo-chip">2 5 8</span>
+                        <span class="combo-chip">2 6 7</span>
+                        <span class="combo-chip">3 4 8</span>
+                        <span class="combo-chip">3 5 7</span>
+                        <span class="combo-chip">4 5 6</span>
+                    </div>
+                    <div id="calc-insights" class="calc-insights">
+                        <p><strong>In every combination:</strong> <span id="calc-common" class="insight-digits">none</span></p>
+                        <p><strong>Never possible:</strong> <span id="calc-never" class="insight-digits">none</span></p>
+                    </div>
+                </div>
+            </div>
+
+            <noscript>
+                <p class="calc-noscript">JavaScript is turned off, so the interactive calculator is unavailable. Use the <a href="#cheat-sheet" class="font-semibold underline">cheat sheet tables below</a> for every cage size from 2 to 8 cells.</p>
+            </noscript>
+        </section>
+
+        <!-- 2) CHEAT SHEET CARD -->
+        <section id="cheat-sheet" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
+            <div class="print-sheet-header">
+                <p class="print-sheet-title">Killer Sudoku cage combinations</p>
+                <p class="print-sheet-meta">* only one combination &middot; 9 cells: all digits, sum 45 &middot; puzzlesolver.xyz/killer-sudoku-combinations</p>
+            </div>
+
+            <div class="cheat-screen-header flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="space-y-1">
+                    <h2 class="text-lg sm:text-xl font-bold text-slate-900">Cheat sheet: all combinations by cage size</h2>
+                    <p class="text-sm text-slate-600">A green row means only one combination exists, so the digits are certain even before you know their order.</p>
+                </div>
+                <button id="btn-print-sheet" type="button" class="cheat-print-btn shrink-0 inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl shadow-sm transition-colors whitespace-nowrap">
+                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"></path>
+                    </svg>
+                    Print cheat sheet
+                </button>
+            </div>
+
+            <nav aria-label="Jump to cage size" class="cheat-jump-links">
+                <a href="#cells-2" class="calc-jump-link">2 cells</a>
+                <a href="#cells-3" class="calc-jump-link">3 cells</a>
+                <a href="#cells-4" class="calc-jump-link">4 cells</a>
+                <a href="#cells-5" class="calc-jump-link">5 cells</a>
+                <a href="#cells-6" class="calc-jump-link">6 cells</a>
+                <a href="#cells-7" class="calc-jump-link">7 cells</a>
+                <a href="#cells-8" class="calc-jump-link">8 cells</a>
+            </nav>
+
+            <div class="combo-tables">
+<section class="combo-size" id="cells-2"><h3>2 cells <span class="combo-range">sums 3&ndash;17</span></h3><table class="combo-table"><thead><tr><th scope="col">Sum</th><th scope="col">Combinations</th></tr></thead><tbody>
+                    <tr class="combo-unique"><th scope="row">3</th><td><span>12</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">4</th><td><span>13</span></td></tr>
+                    <tr><th scope="row">5</th><td><span>14</span> <span>23</span></td></tr>
+                    <tr><th scope="row">6</th><td><span>15</span> <span>24</span></td></tr>
+                    <tr><th scope="row">7</th><td><span>16</span> <span>25</span> <span>34</span></td></tr>
+                    <tr><th scope="row">8</th><td><span>17</span> <span>26</span> <span>35</span></td></tr>
+                    <tr><th scope="row">9</th><td><span>18</span> <span>27</span> <span>36</span> <span>45</span></td></tr>
+                    <tr><th scope="row">10</th><td><span>19</span> <span>28</span> <span>37</span> <span>46</span></td></tr>
+                    <tr><th scope="row">11</th><td><span>29</span> <span>38</span> <span>47</span> <span>56</span></td></tr>
+                    <tr><th scope="row">12</th><td><span>39</span> <span>48</span> <span>57</span></td></tr>
+                    <tr><th scope="row">13</th><td><span>49</span> <span>58</span> <span>67</span></td></tr>
+                    <tr><th scope="row">14</th><td><span>59</span> <span>68</span></td></tr>
+                    <tr><th scope="row">15</th><td><span>69</span> <span>78</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">16</th><td><span>79</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">17</th><td><span>89</span></td></tr>
+                </tbody></table></section>
+                <section class="combo-size" id="cells-3"><h3>3 cells <span class="combo-range">sums 6&ndash;24</span></h3><table class="combo-table"><thead><tr><th scope="col">Sum</th><th scope="col">Combinations</th></tr></thead><tbody>
+                    <tr class="combo-unique"><th scope="row">6</th><td><span>123</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">7</th><td><span>124</span></td></tr>
+                    <tr><th scope="row">8</th><td><span>125</span> <span>134</span></td></tr>
+                    <tr><th scope="row">9</th><td><span>126</span> <span>135</span> <span>234</span></td></tr>
+                    <tr><th scope="row">10</th><td><span>127</span> <span>136</span> <span>145</span> <span>235</span></td></tr>
+                    <tr><th scope="row">11</th><td><span>128</span> <span>137</span> <span>146</span> <span>236</span> <span>245</span></td></tr>
+                    <tr><th scope="row">12</th><td><span>129</span> <span>138</span> <span>147</span> <span>156</span> <span>237</span> <span>246</span> <span>345</span></td></tr>
+                    <tr><th scope="row">13</th><td><span>139</span> <span>148</span> <span>157</span> <span>238</span> <span>247</span> <span>256</span> <span>346</span></td></tr>
+                    <tr><th scope="row">14</th><td><span>149</span> <span>158</span> <span>167</span> <span>239</span> <span>248</span> <span>257</span> <span>347</span> <span>356</span></td></tr>
+                    <tr><th scope="row">15</th><td><span>159</span> <span>168</span> <span>249</span> <span>258</span> <span>267</span> <span>348</span> <span>357</span> <span>456</span></td></tr>
+                    <tr><th scope="row">16</th><td><span>169</span> <span>178</span> <span>259</span> <span>268</span> <span>349</span> <span>358</span> <span>367</span> <span>457</span></td></tr>
+                    <tr><th scope="row">17</th><td><span>179</span> <span>269</span> <span>278</span> <span>359</span> <span>368</span> <span>458</span> <span>467</span></td></tr>
+                    <tr><th scope="row">18</th><td><span>189</span> <span>279</span> <span>369</span> <span>378</span> <span>459</span> <span>468</span> <span>567</span></td></tr>
+                    <tr><th scope="row">19</th><td><span>289</span> <span>379</span> <span>469</span> <span>478</span> <span>568</span></td></tr>
+                    <tr><th scope="row">20</th><td><span>389</span> <span>479</span> <span>569</span> <span>578</span></td></tr>
+                    <tr><th scope="row">21</th><td><span>489</span> <span>579</span> <span>678</span></td></tr>
+                    <tr><th scope="row">22</th><td><span>589</span> <span>679</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">23</th><td><span>689</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">24</th><td><span>789</span></td></tr>
+                </tbody></table></section>
+                <section class="combo-size" id="cells-4"><h3>4 cells <span class="combo-range">sums 10&ndash;30</span></h3><table class="combo-table"><thead><tr><th scope="col">Sum</th><th scope="col">Combinations</th></tr></thead><tbody>
+                    <tr class="combo-unique"><th scope="row">10</th><td><span>1234</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">11</th><td><span>1235</span></td></tr>
+                    <tr><th scope="row">12</th><td><span>1236</span> <span>1245</span></td></tr>
+                    <tr><th scope="row">13</th><td><span>1237</span> <span>1246</span> <span>1345</span></td></tr>
+                    <tr><th scope="row">14</th><td><span>1238</span> <span>1247</span> <span>1256</span> <span>1346</span> <span>2345</span></td></tr>
+                    <tr><th scope="row">15</th><td><span>1239</span> <span>1248</span> <span>1257</span> <span>1347</span> <span>1356</span> <span>2346</span></td></tr>
+                    <tr><th scope="row">16</th><td><span>1249</span> <span>1258</span> <span>1267</span> <span>1348</span> <span>1357</span> <span>1456</span> <span>2347</span> <span>2356</span></td></tr>
+                    <tr><th scope="row">17</th><td><span>1259</span> <span>1268</span> <span>1349</span> <span>1358</span> <span>1367</span> <span>1457</span> <span>2348</span> <span>2357</span> <span>2456</span></td></tr>
+                    <tr><th scope="row">18</th><td><span>1269</span> <span>1278</span> <span>1359</span> <span>1368</span> <span>1458</span> <span>1467</span> <span>2349</span> <span>2358</span> <span>2367</span> <span>2457</span> <span>3456</span></td></tr>
+                    <tr><th scope="row">19</th><td><span>1279</span> <span>1369</span> <span>1378</span> <span>1459</span> <span>1468</span> <span>1567</span> <span>2359</span> <span>2368</span> <span>2458</span> <span>2467</span> <span>3457</span></td></tr>
+                    <tr><th scope="row">20</th><td><span>1289</span> <span>1379</span> <span>1469</span> <span>1478</span> <span>1568</span> <span>2369</span> <span>2378</span> <span>2459</span> <span>2468</span> <span>2567</span> <span>3458</span> <span>3467</span></td></tr>
+                    <tr><th scope="row">21</th><td><span>1389</span> <span>1479</span> <span>1569</span> <span>1578</span> <span>2379</span> <span>2469</span> <span>2478</span> <span>2568</span> <span>3459</span> <span>3468</span> <span>3567</span></td></tr>
+                    <tr><th scope="row">22</th><td><span>1489</span> <span>1579</span> <span>1678</span> <span>2389</span> <span>2479</span> <span>2569</span> <span>2578</span> <span>3469</span> <span>3478</span> <span>3568</span> <span>4567</span></td></tr>
+                    <tr><th scope="row">23</th><td><span>1589</span> <span>1679</span> <span>2489</span> <span>2579</span> <span>2678</span> <span>3479</span> <span>3569</span> <span>3578</span> <span>4568</span></td></tr>
+                    <tr><th scope="row">24</th><td><span>1689</span> <span>2589</span> <span>2679</span> <span>3489</span> <span>3579</span> <span>3678</span> <span>4569</span> <span>4578</span></td></tr>
+                    <tr><th scope="row">25</th><td><span>1789</span> <span>2689</span> <span>3589</span> <span>3679</span> <span>4579</span> <span>4678</span></td></tr>
+                    <tr><th scope="row">26</th><td><span>2789</span> <span>3689</span> <span>4589</span> <span>4679</span> <span>5678</span></td></tr>
+                    <tr><th scope="row">27</th><td><span>3789</span> <span>4689</span> <span>5679</span></td></tr>
+                    <tr><th scope="row">28</th><td><span>4789</span> <span>5689</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">29</th><td><span>5789</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">30</th><td><span>6789</span></td></tr>
+                </tbody></table></section>
+                <section class="combo-size" id="cells-5"><h3>5 cells <span class="combo-range">sums 15&ndash;35</span></h3><table class="combo-table"><thead><tr><th scope="col">Sum</th><th scope="col">Combinations</th></tr></thead><tbody>
+                    <tr class="combo-unique"><th scope="row">15</th><td><span>12345</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">16</th><td><span>12346</span></td></tr>
+                    <tr><th scope="row">17</th><td><span>12347</span> <span>12356</span></td></tr>
+                    <tr><th scope="row">18</th><td><span>12348</span> <span>12357</span> <span>12456</span></td></tr>
+                    <tr><th scope="row">19</th><td><span>12349</span> <span>12358</span> <span>12367</span> <span>12457</span> <span>13456</span></td></tr>
+                    <tr><th scope="row">20</th><td><span>12359</span> <span>12368</span> <span>12458</span> <span>12467</span> <span>13457</span> <span>23456</span></td></tr>
+                    <tr><th scope="row">21</th><td><span>12369</span> <span>12378</span> <span>12459</span> <span>12468</span> <span>12567</span> <span>13458</span> <span>13467</span> <span>23457</span></td></tr>
+                    <tr><th scope="row">22</th><td><span>12379</span> <span>12469</span> <span>12478</span> <span>12568</span> <span>13459</span> <span>13468</span> <span>13567</span> <span>23458</span> <span>23467</span></td></tr>
+                    <tr><th scope="row">23</th><td><span>12389</span> <span>12479</span> <span>12569</span> <span>12578</span> <span>13469</span> <span>13478</span> <span>13568</span> <span>14567</span> <span>23459</span> <span>23468</span> <span>23567</span></td></tr>
+                    <tr><th scope="row">24</th><td><span>12489</span> <span>12579</span> <span>12678</span> <span>13479</span> <span>13569</span> <span>13578</span> <span>14568</span> <span>23469</span> <span>23478</span> <span>23568</span> <span>24567</span></td></tr>
+                    <tr><th scope="row">25</th><td><span>12589</span> <span>12679</span> <span>13489</span> <span>13579</span> <span>13678</span> <span>14569</span> <span>14578</span> <span>23479</span> <span>23569</span> <span>23578</span> <span>24568</span> <span>34567</span></td></tr>
+                    <tr><th scope="row">26</th><td><span>12689</span> <span>13589</span> <span>13679</span> <span>14579</span> <span>14678</span> <span>23489</span> <span>23579</span> <span>23678</span> <span>24569</span> <span>24578</span> <span>34568</span></td></tr>
+                    <tr><th scope="row">27</th><td><span>12789</span> <span>13689</span> <span>14589</span> <span>14679</span> <span>15678</span> <span>23589</span> <span>23679</span> <span>24579</span> <span>24678</span> <span>34569</span> <span>34578</span></td></tr>
+                    <tr><th scope="row">28</th><td><span>13789</span> <span>14689</span> <span>15679</span> <span>23689</span> <span>24589</span> <span>24679</span> <span>25678</span> <span>34579</span> <span>34678</span></td></tr>
+                    <tr><th scope="row">29</th><td><span>14789</span> <span>15689</span> <span>23789</span> <span>24689</span> <span>25679</span> <span>34589</span> <span>34679</span> <span>35678</span></td></tr>
+                    <tr><th scope="row">30</th><td><span>15789</span> <span>24789</span> <span>25689</span> <span>34689</span> <span>35679</span> <span>45678</span></td></tr>
+                    <tr><th scope="row">31</th><td><span>16789</span> <span>25789</span> <span>34789</span> <span>35689</span> <span>45679</span></td></tr>
+                    <tr><th scope="row">32</th><td><span>26789</span> <span>35789</span> <span>45689</span></td></tr>
+                    <tr><th scope="row">33</th><td><span>36789</span> <span>45789</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">34</th><td><span>46789</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">35</th><td><span>56789</span></td></tr>
+                </tbody></table></section>
+                <section class="combo-size" id="cells-6"><h3>6 cells <span class="combo-range">sums 21&ndash;39</span></h3><table class="combo-table"><thead><tr><th scope="col">Sum</th><th scope="col">Combinations</th></tr></thead><tbody>
+                    <tr class="combo-unique"><th scope="row">21</th><td><span>123456</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">22</th><td><span>123457</span></td></tr>
+                    <tr><th scope="row">23</th><td><span>123458</span> <span>123467</span></td></tr>
+                    <tr><th scope="row">24</th><td><span>123459</span> <span>123468</span> <span>123567</span></td></tr>
+                    <tr><th scope="row">25</th><td><span>123469</span> <span>123478</span> <span>123568</span> <span>124567</span></td></tr>
+                    <tr><th scope="row">26</th><td><span>123479</span> <span>123569</span> <span>123578</span> <span>124568</span> <span>134567</span></td></tr>
+                    <tr><th scope="row">27</th><td><span>123489</span> <span>123579</span> <span>123678</span> <span>124569</span> <span>124578</span> <span>134568</span> <span>234567</span></td></tr>
+                    <tr><th scope="row">28</th><td><span>123589</span> <span>123679</span> <span>124579</span> <span>124678</span> <span>134569</span> <span>134578</span> <span>234568</span></td></tr>
+                    <tr><th scope="row">29</th><td><span>123689</span> <span>124589</span> <span>124679</span> <span>125678</span> <span>134579</span> <span>134678</span> <span>234569</span> <span>234578</span></td></tr>
+                    <tr><th scope="row">30</th><td><span>123789</span> <span>124689</span> <span>125679</span> <span>134589</span> <span>134679</span> <span>135678</span> <span>234579</span> <span>234678</span></td></tr>
+                    <tr><th scope="row">31</th><td><span>124789</span> <span>125689</span> <span>134689</span> <span>135679</span> <span>145678</span> <span>234589</span> <span>234679</span> <span>235678</span></td></tr>
+                    <tr><th scope="row">32</th><td><span>125789</span> <span>134789</span> <span>135689</span> <span>145679</span> <span>234689</span> <span>235679</span> <span>245678</span></td></tr>
+                    <tr><th scope="row">33</th><td><span>126789</span> <span>135789</span> <span>145689</span> <span>234789</span> <span>235689</span> <span>245679</span> <span>345678</span></td></tr>
+                    <tr><th scope="row">34</th><td><span>136789</span> <span>145789</span> <span>235789</span> <span>245689</span> <span>345679</span></td></tr>
+                    <tr><th scope="row">35</th><td><span>146789</span> <span>236789</span> <span>245789</span> <span>345689</span></td></tr>
+                    <tr><th scope="row">36</th><td><span>156789</span> <span>246789</span> <span>345789</span></td></tr>
+                    <tr><th scope="row">37</th><td><span>256789</span> <span>346789</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">38</th><td><span>356789</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">39</th><td><span>456789</span></td></tr>
+                </tbody></table></section>
+                <section class="combo-size" id="cells-7"><h3>7 cells <span class="combo-range">sums 28&ndash;42</span></h3><table class="combo-table"><thead><tr><th scope="col">Sum</th><th scope="col">Combinations</th></tr></thead><tbody>
+                    <tr class="combo-unique"><th scope="row">28</th><td><span>1234567</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">29</th><td><span>1234568</span></td></tr>
+                    <tr><th scope="row">30</th><td><span>1234569</span> <span>1234578</span></td></tr>
+                    <tr><th scope="row">31</th><td><span>1234579</span> <span>1234678</span></td></tr>
+                    <tr><th scope="row">32</th><td><span>1234589</span> <span>1234679</span> <span>1235678</span></td></tr>
+                    <tr><th scope="row">33</th><td><span>1234689</span> <span>1235679</span> <span>1245678</span></td></tr>
+                    <tr><th scope="row">34</th><td><span>1234789</span> <span>1235689</span> <span>1245679</span> <span>1345678</span></td></tr>
+                    <tr><th scope="row">35</th><td><span>1235789</span> <span>1245689</span> <span>1345679</span> <span>2345678</span></td></tr>
+                    <tr><th scope="row">36</th><td><span>1236789</span> <span>1245789</span> <span>1345689</span> <span>2345679</span></td></tr>
+                    <tr><th scope="row">37</th><td><span>1246789</span> <span>1345789</span> <span>2345689</span></td></tr>
+                    <tr><th scope="row">38</th><td><span>1256789</span> <span>1346789</span> <span>2345789</span></td></tr>
+                    <tr><th scope="row">39</th><td><span>1356789</span> <span>2346789</span></td></tr>
+                    <tr><th scope="row">40</th><td><span>1456789</span> <span>2356789</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">41</th><td><span>2456789</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">42</th><td><span>3456789</span></td></tr>
+                </tbody></table></section>
+                <section class="combo-size" id="cells-8"><h3>8 cells <span class="combo-range">sums 36&ndash;44</span></h3><table class="combo-table"><thead><tr><th scope="col">Sum</th><th scope="col">Combinations</th></tr></thead><tbody>
+                    <tr class="combo-unique"><th scope="row">36</th><td><span>12345678</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">37</th><td><span>12345679</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">38</th><td><span>12345689</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">39</th><td><span>12345789</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">40</th><td><span>12346789</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">41</th><td><span>12356789</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">42</th><td><span>12456789</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">43</th><td><span>13456789</span></td></tr>
+                    <tr class="combo-unique"><th scope="row">44</th><td><span>23456789</span></td></tr>
+                </tbody></table></section>
+            </div>
+
+            <p class="cheat-nine-note text-sm text-slate-600">A 9-cell cage always contains every digit from 1 to 9 and totals 45.</p>
+        </section>
+
+        <!-- 4) ARTICLE SECTIONS -->
+        <section class="article-section bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-8 space-y-4">
+            <h2 class="text-xl font-bold text-slate-900">How to use cage combinations</h2>
+
+            <div class="space-y-1.5">
+                <h3 class="text-base font-bold text-slate-800">Start with the sums that have one answer</h3>
+                <p class="text-sm sm:text-base text-slate-600 leading-relaxed">Very small and very large sums leave no choice. Two cells with sum 3 must be 1 and 2, and three cells with sum 24 must be 7, 8 and 9. Mark these cages first, because they remove digits from the rest of their row, column or box.</p>
+            </div>
+
+            <div class="space-y-1.5">
+                <h3 class="text-base font-bold text-slate-800">Look for digits that are always there</h3>
+                <p class="text-sm sm:text-base text-slate-600 leading-relaxed">Four cells with sum 12 can only be 1 2 3 6 or 1 2 4 5. You do not know which one is right yet, but 1 and 2 are in both. If the whole cage lies in one row, no other cell in that row can be a 1 or a 2. The digits 7, 8 and 9 are impossible in this cage.</p>
+            </div>
+
+            <div class="space-y-1.5">
+                <h3 class="text-base font-bold text-slate-800">Narrow the list with what you know</h3>
+                <p class="text-sm sm:text-base text-slate-600 leading-relaxed">Three cells with sum 15 have eight combinations. If 9 is already used in their box, six remain. If you also know that one of the cells is a 7, only 2 6 7 and 3 5 7 are left.</p>
+            </div>
+
+            <div class="space-y-1.5">
+                <h3 class="text-base font-bold text-slate-800">Two shortcuts worth remembering</h3>
+                <ul class="list-disc pl-5 space-y-1.5 text-sm sm:text-base text-slate-600 leading-relaxed">
+                    <li>Each table is a mirror image. Replace every digit d with 10 &minus; d and a combination for one sum becomes a combination for another: two cells with sum 3 mirror two cells with sum 17.</li>
+                    <li>A cage of eight cells is missing exactly one digit. Subtract its sum from 45 to find it.</li>
+                </ul>
+            </div>
+        </section>
+
+        <section id="faq-section" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-8 space-y-3">
+            <h2 class="text-xl font-bold text-slate-900">Questions about combinations</h2>
+            <dl class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm text-slate-600 leading-relaxed">
+                <div>
+                    <dt class="font-bold text-slate-800">Can a digit repeat in a cage?</dt>
+                    <dd class="mt-1">Not in standard Killer Sudoku. All lists on this page use each digit at most once.</dd>
+                </div>
+                <div>
+                    <dt class="font-bold text-slate-800">Does the order of the digits matter?</dt>
+                    <dd class="mt-1">The lists show which digits belong in a cage, not where they go. Rows, columns and boxes decide the order.</dd>
+                </div>
+                <div>
+                    <dt class="font-bold text-slate-800">Can I get help with a whole puzzle?</dt>
+                    <dd class="mt-1">Yes. The <a href="/killer-sudoku-solver" class="font-semibold text-indigo-700 hover:underline">Killer Sudoku solver</a> reads a screenshot, then gives you hints or the full solution.</dd>
+                </div>
+            </dl>
+        </section>
+    </main>
+
+    <footer class="bg-white border-t border-slate-200 mt-auto">
+        <div class="max-w-5xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-500">
+            <div>&copy; 2026 <span class="font-semibold text-slate-700">PuzzleSolver</span></div>
+            <nav aria-label="Footer navigation" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs">
+                <a href="/" class="hover:text-indigo-600 transition-colors">Home</a>
+                <a href="/killer-sudoku-solver" class="hover:text-indigo-600 transition-colors">Killer Sudoku Solver</a>
+                <a href="/sudoku-solver" class="hover:text-indigo-600 transition-colors">Sudoku Solver</a>
+                <a href="/nonogram-solver" class="hover:text-indigo-600 transition-colors">Nonogram Solver</a>
+                <a href="/killer-sudoku-combinations" class="text-indigo-600 font-semibold">Killer Combinations</a>
+                <a href="/about" class="hover:text-indigo-600 transition-colors">About</a>
+                <a href="/privacy" class="hover:text-indigo-600 transition-colors">Privacy Policy</a>
+                <a href="/terms" class="hover:text-indigo-600 transition-colors">Terms of Service</a>
+                <a href="/contact" class="hover:text-indigo-600 transition-colors">Contact</a>
+            </nav>
+        </div>
+    </footer>
+
+    <script src="/cage-calculator.js?v=20261226" defer></script>
+</body>
+</html>

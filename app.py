@@ -1019,6 +1019,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             "/sudoku-solver": ("index.html", "text/html; charset=utf-8", True),
             "/killer-sudoku-solver": ("index.html", "text/html; charset=utf-8", True),
             "/nonogram-solver": ("index.html", "text/html; charset=utf-8", True),
+            "/killer-sudoku-combinations": ("killer-sudoku-combinations.html", "text/html; charset=utf-8", True),
             "/about": ("about.html", "text/html; charset=utf-8", True),
             "/privacy": ("privacy.html", "text/html; charset=utf-8", True),
             "/terms": ("terms.html", "text/html; charset=utf-8", True),
@@ -1036,6 +1037,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             "/sample-puzzles/classic.png": ("sample-puzzles/classic.png", "image/png", False),
             "/sample-puzzles/nonogram.png": ("sample-puzzles/nonogram.png", "image/png", False),
             "/app.js": ("app.js", "application/javascript; charset=utf-8", False),
+            "/cage-calculator.js": ("cage-calculator.js", "application/javascript; charset=utf-8", False),
             "/styles.css": ("styles.css", "text/css; charset=utf-8", False),
         }
 
