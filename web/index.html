@@ -84,25 +84,488 @@
         .board-error-flash {
             animation: boardErrorPulse 0.65s ease-in-out;
         }
-        .banner-info {
-            background-color: #eef2ff;
-            color: #3730a3;
-            border-color: #c7d2fe;
+        /* Shared calm notification card (#status-banner, #upload-error-banner, #toast) */
+        .notice-card {
+            --notice-accent: #4f46e5;
+            --notice-soft: #eef2ff;
+            --notice-ink: #4338ca;
+            --notice-border: #c7d2fe;
+            background-color: #ffffff;
+            color: #0f172a;
+            border: 1px solid var(--notice-border);
+            border-radius: 14px;
+            box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
+            padding: 0.75rem 0.875rem;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.625rem 0.75rem;
         }
-        .banner-success {
-            background-color: #ecfdf5;
-            color: #065f46;
-            border-color: #a7f3d0;
+        .notice-card.hidden {
+            display: none;
         }
-        .banner-warning {
+        .notice-card[data-tone="indigo"] {
+            --notice-accent: #4f46e5;
+            --notice-soft: #eef2ff;
+            --notice-ink: #4338ca;
+            --notice-border: #c7d2fe;
+        }
+        .notice-card[data-tone="emerald"] {
+            --notice-accent: #059669;
+            --notice-soft: #ecfdf5;
+            --notice-ink: #047857;
+            --notice-border: #a7f3d0;
+        }
+        .notice-card[data-tone="amber"] {
+            --notice-accent: #d97706;
+            --notice-soft: #fffbeb;
+            --notice-ink: #b45309;
+            --notice-border: #fde68a;
+        }
+        .notice-card[data-tone="rose"] {
+            --notice-accent: #e11d48;
+            --notice-soft: #fff1f2;
+            --notice-ink: #be123c;
+            --notice-border: #fecdd3;
+        }
+        .notice-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 9999px;
+            background-color: var(--notice-soft);
+            color: var(--notice-ink);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .notice-icon svg {
+            width: 17px;
+            height: 17px;
+            display: block;
+        }
+        .notice-main {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.625rem;
+            flex: 1 1 180px;
+            min-width: 0;
+        }
+        .notice-body {
+            flex: 1 1 0%;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 0.125rem;
+        }
+        .notice-title {
+            font-size: 0.875rem;
+            line-height: 1.35;
+            font-weight: 600;
+            color: #0f172a;
+            overflow-wrap: break-word;
+        }
+        .notice-detail {
+            font-size: 0.8125rem;
+            line-height: 1.4;
+            font-weight: 400;
+            color: #475569;
+            overflow-wrap: break-word;
+        }
+        .notice-detail.hidden {
+            display: none;
+        }
+        .notice-close {
+            width: 32px;
+            height: 32px;
+            min-width: 32px;
+            min-height: 32px;
+            border-radius: 8px;
+            color: #475569;
+            background: transparent;
+            border: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+            line-height: 1;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+        .notice-close:hover {
+            background-color: #f1f5f9;
+            color: #0f172a;
+        }
+        .notice-close:focus-visible {
+            outline: 2px solid #4f46e5;
+            outline-offset: 2px;
+        }
+        .upload-error-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            flex-shrink: 0;
+        }
+        .upload-error-switch-btn {
+            min-height: 40px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background-color: #be123c;
+            color: #ffffff;
+            font-size: 0.75rem;
+            font-weight: 600;
+            padding: 0.5rem 0.75rem;
+            border-radius: 0.5rem;
+            white-space: nowrap;
+            transition: background-color 0.15s ease;
+        }
+        .upload-error-switch-btn:hover {
+            background-color: #9f1239;
+        }
+        .upload-error-switch-btn.hidden {
+            display: none;
+        }
+
+        /* Fixed non-blocking toast */
+        .toast-host {
+            position: fixed;
+            left: 50%;
+            top: var(--toast-top, 74px);
+            transform: translateX(-50%);
+            width: min(440px, calc(100vw - 24px));
+            z-index: 60;
+            pointer-events: none;
+        }
+        .toast-card {
+            width: 100%;
+            flex-wrap: nowrap;
+            align-items: flex-start;
+            box-shadow: 0 12px 28px -8px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08);
+            opacity: 0;
+            transform: translateY(-10px) scale(0.98);
+            visibility: hidden;
+            pointer-events: none;
+            transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s ease;
+        }
+        .toast-host.is-visible .toast-card {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+            visibility: visible;
+        }
+        .toast-host.is-visible #btn-close-toast {
+            pointer-events: auto;
+        }
+
+        /* Shared progressive hint panel (#classic-hint-panel, #nonogram-hint-panel) */
+        .hint-panel {
+            display: flex;
+            flex-direction: column;
+            gap: 0.625rem;
+            width: 100%;
+        }
+        .hint-panel.hidden {
+            display: none;
+        }
+        .hint-panel.is-active {
+            --hint-accent: #d97706;
+            --hint-soft: #fffbeb;
+            --hint-ink: #b45309;
+            --hint-btn-bg: #b45309;
+            --hint-btn-hover: #92400e;
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-left: 3px solid var(--hint-accent);
+            border-radius: 14px;
+            box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
+            padding: 0.875rem;
+        }
+        .hint-panel.is-active[data-tone="amber"] {
+            --hint-accent: #d97706;
+            --hint-soft: #fffbeb;
+            --hint-ink: #b45309;
+            --hint-btn-bg: #b45309;
+            --hint-btn-hover: #92400e;
+        }
+        .hint-panel.is-active[data-tone="rose"] {
+            --hint-accent: #e11d48;
+            --hint-soft: #fff1f2;
+            --hint-ink: #be123c;
+            --hint-btn-bg: #be123c;
+            --hint-btn-hover: #9f1239;
+        }
+        .hint-panel.is-active[data-tone="violet"] {
+            --hint-accent: #7c3aed;
+            --hint-soft: #f5f3ff;
+            --hint-ink: #6d28d9;
+            --hint-btn-bg: #6d28d9;
+            --hint-btn-hover: #5b21b6;
+        }
+        .hint-card-body {
+            display: flex;
+            flex-direction: column;
+            gap: 0.625rem;
+            text-align: left;
+        }
+        .hint-card-body.hidden {
+            display: none;
+        }
+        .hint-card-header {
+            display: flex;
+            align-items: center;
+            gap: 0.625rem;
+        }
+        .hint-icon-circle {
+            width: 32px;
+            height: 32px;
+            border-radius: 9999px;
+            background-color: var(--hint-soft, #fffbeb);
+            color: var(--hint-ink, #b45309);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        .hint-icon-circle svg {
+            width: 17px;
+            height: 17px;
+            display: block;
+        }
+        .hint-title {
+            flex: 1 1 0%;
+            min-width: 0;
+            font-size: 0.9375rem;
+            line-height: 1.3;
+            font-weight: 700;
+            color: #0f172a;
+            text-transform: none;
+            letter-spacing: -0.01em;
+            overflow-wrap: break-word;
+            margin: 0;
+        }
+        .hint-stepper {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 0.375rem;
+        }
+        .hint-stepper[data-steps="2"] {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .hint-stepper.hidden {
+            display: none;
+        }
+        .hint-step-item {
+            display: flex;
+            flex-direction: column;
+            gap: 0.25rem;
+            min-width: 0;
+        }
+        .hint-step-bar {
+            height: 4px;
+            border-radius: 9999px;
+            background-color: #e2e8f0;
+            transition: background-color 0.2s ease;
+        }
+        .hint-step-item.is-done .hint-step-bar,
+        .hint-step-item.is-current .hint-step-bar {
+            background-color: var(--hint-accent, #d97706);
+        }
+        .hint-step-label {
+            font-size: 0.6875rem;
+            line-height: 1.2;
+            font-weight: 500;
+            color: #475569;
+        }
+        .hint-step-item.is-current .hint-step-label {
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .hint-step-item.is-done .hint-step-label {
+            font-weight: 600;
+            color: #334155;
+        }
+        .hint-msg {
+            font-size: 0.875rem;
+            line-height: 1.5;
+            color: #334155;
+            margin: 0;
+            overflow-wrap: break-word;
+        }
+        .hint-formula {
+            width: 100%;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+            font-size: 0.8125rem;
+            line-height: 1.45;
+            font-weight: 600;
+            color: #0f172a;
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 0.5rem 0.625rem;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+        .hint-formula.hidden {
+            display: none;
+        }
+        .hint-legend {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.375rem 0.875rem;
+            font-size: 0.75rem;
+            line-height: 1.3;
+            font-weight: 500;
+            color: #475569;
+        }
+        .hint-legend.hidden {
+            display: none;
+        }
+        .hint-legend-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.375rem;
+        }
+        .hint-legend-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 9999px;
+            flex-shrink: 0;
+        }
+        .hint-legend-dot[data-dot="sky"] { background-color: #0284c7; }
+        .hint-legend-dot[data-dot="emerald"] { background-color: #059669; }
+        .hint-legend-dot[data-dot="rose"] { background-color: #e11d48; }
+        .hint-legend-dot[data-dot="amber"] { background-color: #d97706; }
+        .hint-btn {
+            width: 100%;
+            min-height: 44px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            padding: 0.625rem 1rem;
+            border-radius: 12px;
+            font-size: 0.9375rem;
+            line-height: 1.25;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        }
+        .hint-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        .hint-btn:focus-visible {
+            outline: 2px solid #4f46e5;
+            outline-offset: 2px;
+        }
+        .hint-btn[data-mode="idle"] {
             background-color: #fffbeb;
-            color: #92400e;
-            border-color: #fde68a;
+            border: 1px solid #fcd34d;
+            color: #78350f;
         }
-        .banner-error {
-            background-color: #fff1f2;
-            color: #9f1239;
-            border-color: #fecdd3;
+        .hint-btn[data-mode="idle"]:hover:not(:disabled) {
+            background-color: #fef3c7;
+            border-color: #fbbf24;
+        }
+        .hint-btn[data-mode="step"] {
+            background-color: var(--hint-btn-bg, #b45309);
+            border: 1px solid transparent;
+            color: #ffffff;
+        }
+        .hint-btn[data-mode="step"]:hover:not(:disabled) {
+            background-color: var(--hint-btn-hover, #92400e);
+        }
+        .hint-btn[data-mode="apply"] {
+            background-color: #047857;
+            border: 1px solid transparent;
+            color: #ffffff;
+        }
+        .hint-btn[data-mode="apply"]:hover:not(:disabled) {
+            background-color: #065f46;
+        }
+        .hint-panel.is-active .hint-btn-bulb {
+            display: none;
+        }
+        .hint-digit-preview {
+            color: #047857;
+            font-weight: 700;
+            opacity: 0.55;
+        }
+
+        /* Board card header wrapping */
+        .board-card-header {
+            display: flex;
+            flex-direction: column;
+            gap: 0.375rem;
+        }
+        .board-card-header-top {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.375rem 0.75rem;
+        }
+        .board-card-title {
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .board-card-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 0.25rem 0.5rem;
+        }
+        @media (min-width: 640px) {
+            .board-card-actions {
+                justify-content: flex-end;
+            }
+        }
+        .board-card-hint {
+            width: 100%;
+            margin: 0;
+            line-height: 1.4;
+        }
+
+        /* Screen-reader-only helper */
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .cell-invalid-flash,
+            .board-error-flash {
+                animation: none;
+            }
+            .toast-card,
+            .hint-step-bar,
+            .hint-btn,
+            .notice-close,
+            .upload-error-switch-btn,
+            .guide-demo-card .demo-fade,
+            .guide-demo-card .demo-reveal,
+            .guide-demo-card .demo-fill,
+            .guide-demo-card .demo-mark,
+            .guide-demo-card .demo-shade {
+                transition: none;
+            }
+            .toast-card {
+                transform: none;
+            }
+            .toast-host.is-visible .toast-card {
+                transform: none;
+            }
         }
 
         /* Touch ergonomics & safe areas */
@@ -393,27 +856,34 @@
             <input type="file" id="camera-image" class="hidden" accept="image/*" capture="environment">
 
             <!-- Image Upload Error Banner (immediately below the upload bar) -->
-            <div id="upload-error-banner" role="alert" class="hidden banner-error mt-2.5 rounded-xl px-4 py-3 text-sm font-medium border flex flex-wrap items-center justify-between gap-3">
-                <div class="flex items-center gap-2.5 flex-1 min-w-[200px]">
-                    <svg class="w-4 h-4 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 9v3.75m9-.75a9 9 0 11-18 0 9 9 0 0118 0zm-9 3.75h.008v.008H12v-.008z"></path>
-                    </svg>
-                    <span id="upload-error-text"></span>
+            <div id="upload-error-banner" role="alert" data-tone="rose" class="hidden notice-card mt-2.5">
+                <div class="notice-main">
+                    <span class="notice-icon" aria-hidden="true">
+                        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <circle cx="12" cy="12" r="9"></circle>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01"></path>
+                        </svg>
+                    </span>
+                    <div class="notice-body">
+                        <span id="upload-error-text" class="notice-title"></span>
+                    </div>
                 </div>
-                <div class="flex items-center gap-2 shrink-0">
-                    <button id="btn-switch-suggested-mode" type="button"
-                            class="hidden bg-rose-700 hover:bg-rose-800 text-white text-xs font-semibold px-3 py-1.5 rounded-lg shadow-sm transition-colors whitespace-nowrap">
+                <div class="upload-error-actions">
+                    <button id="btn-switch-suggested-mode" type="button" class="hidden upload-error-switch-btn">
                     </button>
-                    <button id="btn-close-upload-error" type="button" aria-label="Close error message" class="text-current opacity-60 hover:opacity-100 text-lg leading-none px-1">&times;</button>
+                    <button id="btn-close-upload-error" type="button" aria-label="Close error message" class="notice-close">&times;</button>
                 </div>
             </div>
         </section>
 
         <!-- Status / Error Banner -->
-        <div id="status-banner" role="status" aria-live="polite" class="hidden rounded-xl px-4 py-3 text-sm font-medium border flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 transition-all">
-            <div class="banner-text flex items-center gap-2.5 flex-1 min-w-0">
-                <span id="status-icon"></span>
-                <span id="status-text"></span>
+        <div id="status-banner" role="status" aria-live="polite" data-tone="indigo" class="hidden notice-card">
+            <div class="banner-text notice-main">
+                <span id="status-icon" class="notice-icon" aria-hidden="true"></span>
+                <div class="notice-body">
+                    <span id="status-text" class="notice-title"></span>
+                    <span id="status-detail" class="notice-detail hidden"></span>
+                </div>
             </div>
             <div id="banner-actions" class="hidden shrink-0">
                 <button id="btn-banner-solve" type="button"
@@ -425,7 +895,7 @@
                     Play Puzzle
                 </button>
             </div>
-            <button id="btn-close-banner" type="button" aria-label="Dismiss notification" class="text-current opacity-60 hover:opacity-100 text-lg leading-none px-1 shrink-0">&times;</button>
+            <button id="btn-close-banner" type="button" aria-label="Dismiss notification" class="notice-close">&times;</button>
         </div>
 
         <!-- MAIN WORKSPACE: Sudoku Board & Tools -->
@@ -433,29 +903,29 @@
 
             <!-- LEFT COLUMN: Sudoku Board -->
             <section id="sudoku-board-card" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-6 flex flex-col">
-                <div class="flex justify-between items-start gap-2 sm:gap-3 mb-2.5 sm:mb-4">
-                    <div>
-                        <h2 class="text-base sm:text-lg font-semibold text-slate-800">Sudoku Board (9&times;9)</h2>
-                        <p id="board-hint" class="text-xs text-slate-500 mt-0.5">Click once to select a cell; click twice to select its entire cage.</p>
+                <div class="board-card-header mb-2.5 sm:mb-4">
+                    <div class="board-card-header-top">
+                        <h2 class="board-card-title text-base sm:text-lg font-semibold text-slate-800">Sudoku Board (9&times;9)</h2>
+                        <div class="board-card-actions">
+                            <button id="btn-new-puzzle-top" type="button" class="hidden text-xs sm:text-sm font-semibold px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-sm whitespace-nowrap">
+                                Solve New
+                            </button>
+                            <button id="btn-exit-play" type="button" class="hidden text-xs sm:text-sm font-medium text-slate-600 hover:text-indigo-600 border border-slate-300 rounded-lg px-2 sm:px-2.5 py-1 transition-colors whitespace-nowrap">
+                                Edit Puzzle
+                            </button>
+                            <button id="btn-undo-sudoku" type="button" disabled title="Undo (Ctrl+Z)"
+                                    class="text-xs sm:text-sm font-medium text-slate-600 hover:text-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors px-1.5 sm:px-2 py-1 whitespace-nowrap">
+                                Undo
+                            </button>
+                            <button id="btn-reset-play" type="button" class="hidden text-xs sm:text-sm font-medium text-amber-700 hover:text-amber-800 border border-amber-300 bg-amber-50 hover:bg-amber-100 rounded-lg px-2 sm:px-2.5 py-1 transition-colors whitespace-nowrap">
+                                Reset
+                            </button>
+                            <button id="btn-clear-board" type="button" class="text-xs sm:text-sm text-slate-500 hover:text-red-500 transition-colors px-1.5 sm:px-2 py-1 whitespace-nowrap">
+                                Clear Board
+                            </button>
+                        </div>
                     </div>
-                    <div class="flex flex-wrap items-center justify-end gap-1 sm:gap-2 shrink-0">
-                        <button id="btn-new-puzzle-top" type="button" class="hidden text-xs sm:text-sm font-semibold px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-sm whitespace-nowrap">
-                            Solve New
-                        </button>
-                        <button id="btn-exit-play" type="button" class="hidden text-xs sm:text-sm font-medium text-slate-600 hover:text-indigo-600 border border-slate-300 rounded-lg px-2 sm:px-2.5 py-1 transition-colors whitespace-nowrap">
-                            Edit Puzzle
-                        </button>
-                        <button id="btn-undo-sudoku" type="button" disabled title="Undo (Ctrl+Z)"
-                                class="text-xs sm:text-sm font-medium text-slate-600 hover:text-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors px-1.5 sm:px-2 py-1 whitespace-nowrap">
-                            Undo
-                        </button>
-                        <button id="btn-reset-play" type="button" class="hidden text-xs sm:text-sm font-medium text-amber-700 hover:text-amber-800 border border-amber-300 bg-amber-50 hover:bg-amber-100 rounded-lg px-2 sm:px-2.5 py-1 transition-colors whitespace-nowrap">
-                            Reset
-                        </button>
-                        <button id="btn-clear-board" type="button" class="text-xs sm:text-sm text-slate-500 hover:text-red-500 transition-colors px-1.5 sm:px-2 py-1 whitespace-nowrap">
-                            Clear Board
-                        </button>
-                    </div>
+                    <p id="board-hint" class="board-card-hint text-xs text-slate-500">Click once to select a cell; click twice to select its entire cage.</p>
                 </div>
 
                 <!-- Board Container -->
@@ -472,12 +942,6 @@
                             </svg>
                             <p id="loading-label" class="text-sm font-semibold text-slate-700">Analyzing puzzle and finding solution...</p>
                         </div>
-                    </div>
-
-                    <!-- Killer / Classic Hint Arithmetic Formula Bar -->
-                    <div id="board-hint-formula-bar" class="hidden mt-2.5 w-full max-w-[450px] rounded-xl border border-indigo-200 bg-indigo-50/95 px-3.5 py-2 text-center shadow-sm">
-                        <div id="board-hint-formula-title" class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-700"></div>
-                        <div id="board-hint-formula-text" class="mt-0.5 font-mono text-xs sm:text-sm font-bold text-indigo-950"></div>
                     </div>
 
                     <!-- Solution Color Legend -->
@@ -505,9 +969,31 @@
 
             <!-- RIGHT COLUMN: Setup Tools -->
             <section id="sudoku-tools-card" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5 sm:p-6 flex flex-col gap-3.5 sm:gap-5">
-                <div class="hidden sm:block">
-                    <h2 class="text-base sm:text-lg font-semibold text-slate-800 mb-0.5 sm:mb-1">Setup Tools</h2>
+                <div id="sudoku-tools-heading" class="hidden sm:block">
+                    <h2 id="sudoku-tools-title" class="text-base sm:text-lg font-semibold text-slate-800 mb-0.5 sm:mb-1">Setup Tools</h2>
                     <p id="tool-subtitle" class="hidden sm:block text-sm text-slate-500">Select a cell to enter a digit, or click twice on a caged cell to select the whole cage and set its sum.</p>
+                </div>
+
+                <!-- Progressive Hint Panel (Play Mode only, top of tools card) -->
+                <div id="classic-hint-panel" class="hidden hint-panel">
+                    <div id="classic-hint-card" class="hidden hint-card-body">
+                        <div class="hint-card-header">
+                            <span id="classic-hint-icon" class="hint-icon-circle" aria-hidden="true"></span>
+                            <h3 id="classic-hint-title" class="hint-title"></h3>
+                            <span id="classic-hint-level-badge" class="sr-only"></span>
+                            <button id="btn-dismiss-classic-hint" type="button" aria-label="Dismiss hint" class="notice-close">&times;</button>
+                        </div>
+                        <div id="classic-hint-stepper" class="hidden hint-stepper" role="group" aria-label=""></div>
+                        <p id="classic-hint-msg" class="hint-msg" aria-live="polite"></p>
+                        <div id="classic-hint-formula" class="hidden hint-formula"></div>
+                        <div id="classic-hint-legend" class="hidden hint-legend" aria-hidden="true"></div>
+                    </div>
+                    <button id="btn-classic-hint" type="button" class="hint-btn" data-mode="idle">
+                        <svg class="hint-btn-bulb w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+                        </svg>
+                        <span id="btn-classic-hint-label">Get a hint</span>
+                    </button>
                 </div>
 
                 <!-- Cage Sum Input -->
@@ -529,7 +1015,7 @@
 
                 <!-- Number Pad 1-9 / Confirm & Cancel during Draw Cage mode -->
                 <div id="sudoku-keypad-section" class="order-1 lg:order-2">
-                    <div class="flex items-center justify-between mb-1.5 sm:mb-2">
+                    <div id="keypad-label-row" class="flex items-center justify-between mb-1.5 sm:mb-2">
                         <label id="keypad-label" class="block text-xs sm:text-sm font-medium text-slate-700">Enter or Clear Digit</label>
                     </div>
 
@@ -552,7 +1038,7 @@
                     </div>
 
                     <!-- Mode 1: Number Pad 1-9 -->
-                    <div id="numpad-grid" class="grid grid-cols-5 lg:grid-cols-3 gap-1.5 sm:gap-2 lg:gap-3">
+                    <div id="numpad-grid" role="group" aria-label="Digit pad" class="grid grid-cols-5 lg:grid-cols-3 gap-1.5 sm:gap-2 lg:gap-3">
                         <button type="button" data-digit="1" class="numpad-btn h-12 sm:h-12 lg:h-auto lg:aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-lg lg:text-xl font-semibold rounded-xl transition-all shadow-sm">1</button>
                         <button type="button" data-digit="2" class="numpad-btn h-12 sm:h-12 lg:h-auto lg:aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-lg lg:text-xl font-semibold rounded-xl transition-all shadow-sm">2</button>
                         <button type="button" data-digit="3" class="numpad-btn h-12 sm:h-12 lg:h-auto lg:aspect-square bg-white border border-slate-200 hover:border-indigo-500 hover:bg-indigo-50 hover:text-indigo-700 text-slate-700 text-lg lg:text-xl font-semibold rounded-xl transition-all shadow-sm">3</button>
@@ -607,29 +1093,6 @@
                             class="col-span-1 bg-rose-100 hover:bg-rose-200 disabled:opacity-45 disabled:cursor-not-allowed text-rose-700 font-medium text-sm py-2.5 sm:py-3 px-3 sm:px-4 rounded-xl transition-colors">
                         Delete Cage
                     </button>
-                    <div id="classic-hint-panel" class="hidden col-span-2 space-y-2.5">
-                        <div id="classic-hint-card" class="hidden rounded-xl border border-amber-200 bg-amber-50/95 px-3.5 py-2.5 text-left shadow-sm">
-                            <div class="flex items-center justify-between gap-2">
-                                <div class="flex items-center gap-1.5 flex-wrap">
-                                    <span id="classic-hint-title" class="text-xs font-extrabold uppercase tracking-wider text-amber-800"></span>
-                                    <span id="classic-hint-level-badge" class="hidden px-1.5 py-0.5 rounded bg-amber-200/80 text-[10px] font-bold text-amber-900"></span>
-                                </div>
-                                <button id="btn-dismiss-classic-hint" type="button" aria-label="Dismiss hint"
-                                        class="text-amber-600 hover:text-amber-900 rounded-md px-1.5 py-0.5 text-sm font-bold leading-none transition-colors">
-                                    &times;
-                                </button>
-                            </div>
-                            <p id="classic-hint-msg" class="mt-1 text-xs sm:text-sm text-amber-950 leading-snug"></p>
-                            <div id="classic-hint-formula" class="hidden mt-2 rounded-lg border border-amber-300 bg-amber-100/80 px-2.5 py-1.5 font-mono text-xs sm:text-sm font-bold text-amber-950"></div>
-                        </div>
-                        <button id="btn-classic-hint" type="button"
-                                class="w-full inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-colors">
-                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
-                            </svg>
-                            <span id="btn-classic-hint-label">Hint</span>
-                        </button>
-                    </div>
                     <div id="play-quick-actions" class="hidden col-span-2 grid grid-cols-2 gap-2.5">
                         <button id="btn-undo-play-side" type="button" disabled title="Undo last move (Ctrl+Z)"
                                 class="bg-white hover:bg-slate-50 border border-slate-300 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 font-semibold py-2.5 px-3 rounded-xl text-sm transition-colors flex items-center justify-center gap-1.5 shadow-sm">
@@ -698,31 +1161,31 @@
 
             <!-- LEFT COLUMN: Nonogram Board + Size Selector immediately below -->
             <section id="nonogram-board-card" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-6 flex flex-col gap-3 sm:gap-4">
-                <div class="flex justify-between items-start gap-2 sm:gap-3">
-                    <div>
-                        <h2 id="nonogram-board-title" class="text-base sm:text-lg font-semibold text-slate-800">Nonogram Board (10&times;10)</h2>
-                        <p id="nonogram-board-hint" class="text-xs text-slate-500 mt-0.5">
-                            Enter space-separated clues per row/column. Leave empty or enter 0 for blank lines.
-                        </p>
+                <div class="board-card-header">
+                    <div class="board-card-header-top">
+                        <h2 id="nonogram-board-title" class="board-card-title text-base sm:text-lg font-semibold text-slate-800">Nonogram Board (10&times;10)</h2>
+                        <div class="board-card-actions">
+                            <button id="btn-nonogram-new-top" type="button" class="hidden text-xs sm:text-sm font-semibold px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-sm whitespace-nowrap">
+                                Solve New
+                            </button>
+                            <button id="btn-nonogram-exit-play" type="button" class="hidden text-xs sm:text-sm font-medium text-slate-600 hover:text-indigo-600 border border-slate-300 rounded-lg px-2 sm:px-2.5 py-1 transition-colors whitespace-nowrap">
+                                Edit Puzzle
+                            </button>
+                            <button id="btn-nonogram-undo" type="button" disabled title="Undo (Ctrl+Z)"
+                                    class="text-xs sm:text-sm font-medium text-slate-600 hover:text-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors px-1.5 sm:px-2 py-1 whitespace-nowrap">
+                                Undo
+                            </button>
+                            <button id="btn-nonogram-reset-play" type="button" class="hidden text-xs sm:text-sm font-medium text-amber-700 hover:text-amber-800 border border-amber-300 bg-amber-50 hover:bg-amber-100 rounded-lg px-2 sm:px-2.5 py-1 transition-colors whitespace-nowrap">
+                                Reset
+                            </button>
+                            <button id="btn-nonogram-clear" type="button" class="text-xs sm:text-sm text-slate-500 hover:text-red-500 transition-colors px-1.5 sm:px-2 py-1 whitespace-nowrap">
+                                Clear Board
+                            </button>
+                        </div>
                     </div>
-                    <div class="flex flex-wrap items-center justify-end gap-1 sm:gap-2 shrink-0">
-                        <button id="btn-nonogram-new-top" type="button" class="hidden text-xs sm:text-sm font-semibold px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-sm whitespace-nowrap">
-                            Solve New
-                        </button>
-                        <button id="btn-nonogram-exit-play" type="button" class="hidden text-xs sm:text-sm font-medium text-slate-600 hover:text-indigo-600 border border-slate-300 rounded-lg px-2 sm:px-2.5 py-1 transition-colors whitespace-nowrap">
-                            Edit Puzzle
-                        </button>
-                        <button id="btn-nonogram-undo" type="button" disabled title="Undo (Ctrl+Z)"
-                                class="text-xs sm:text-sm font-medium text-slate-600 hover:text-indigo-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors px-1.5 sm:px-2 py-1 whitespace-nowrap">
-                            Undo
-                        </button>
-                        <button id="btn-nonogram-reset-play" type="button" class="hidden text-xs sm:text-sm font-medium text-amber-700 hover:text-amber-800 border border-amber-300 bg-amber-50 hover:bg-amber-100 rounded-lg px-2 sm:px-2.5 py-1 transition-colors whitespace-nowrap">
-                            Reset
-                        </button>
-                        <button id="btn-nonogram-clear" type="button" class="text-xs sm:text-sm text-slate-500 hover:text-red-500 transition-colors px-1.5 sm:px-2 py-1 whitespace-nowrap">
-                            Clear Board
-                        </button>
-                    </div>
+                    <p id="nonogram-board-hint" class="board-card-hint text-xs text-slate-500">
+                        Enter space-separated clues per row/column. Leave empty or enter 0 for blank lines.
+                    </p>
                 </div>
 
                 <!-- Play Mode Tool Switcher (Fill vs Cross) -->
@@ -768,12 +1231,6 @@
                     </div>
                 </div>
 
-                <!-- Progressive Nonogram Hint Bar directly below the board -->
-                <div id="nonogram-board-hint-bar" class="hidden rounded-xl border border-amber-200 bg-amber-50/95 px-3.5 py-2 text-center shadow-sm">
-                    <div id="nonogram-board-hint-title" class="text-[11px] font-extrabold uppercase tracking-wider text-amber-800"></div>
-                    <div id="nonogram-board-hint-text" class="mt-0.5 text-xs sm:text-sm font-medium text-amber-950"></div>
-                </div>
-
                 <!-- Grid Size Selector immediately below the board (Setup only) -->
                 <div id="nonogram-size-bar" class="bg-slate-50 border border-slate-200 rounded-xl p-3 sm:p-3.5 flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
                     <div class="flex flex-wrap items-center gap-1.5">
@@ -802,37 +1259,34 @@
             <!-- RIGHT COLUMN: Play, Hint, Solve & Result Information -->
             <section id="nonogram-tools-card" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5 sm:p-6 flex flex-col gap-3.5 sm:gap-5">
                 <div>
-                    <h2 class="text-lg font-semibold text-slate-800 mb-1">Play, Hint &amp; Solve</h2>
+                    <h2 id="nonogram-tools-title" class="text-lg font-semibold text-slate-800 mb-1">Play, Hint &amp; Solve</h2>
                     <p id="nonogram-tools-subtitle" class="text-sm text-slate-500">Upload a screenshot above or enter clues, then click Play Puzzle to solve step-by-step or Solve Puzzle for the full answer.</p>
+                </div>
+
+                <!-- Progressive Hint Panel (Play Mode only, first in tools card) -->
+                <div id="nonogram-hint-panel" class="hidden hint-panel">
+                    <div id="nonogram-hint-card" class="hidden hint-card-body">
+                        <div class="hint-card-header">
+                            <span id="nonogram-hint-icon" class="hint-icon-circle" aria-hidden="true"></span>
+                            <h3 id="nonogram-hint-title" class="hint-title"></h3>
+                            <span id="nonogram-hint-level-badge" class="sr-only"></span>
+                            <button id="btn-dismiss-nonogram-hint" type="button" aria-label="Dismiss hint" class="notice-close">&times;</button>
+                        </div>
+                        <div id="nonogram-hint-stepper" class="hidden hint-stepper" role="group" aria-label=""></div>
+                        <p id="nonogram-hint-msg" class="hint-msg" aria-live="polite"></p>
+                        <div id="nonogram-hint-detail" class="hidden hint-formula"></div>
+                        <div id="nonogram-hint-legend" class="hidden hint-legend" aria-hidden="true"></div>
+                    </div>
+                    <button id="btn-nonogram-hint" type="button" class="hint-btn" data-mode="idle">
+                        <svg class="hint-btn-bulb w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+                        </svg>
+                        <span id="btn-nonogram-hint-label">Get a hint</span>
+                    </button>
                 </div>
 
                 <!-- Action Buttons -->
                 <div class="grid grid-cols-2 gap-2.5">
-                    <!-- Progressive Hint Panel (Play Mode only, mirrors Sudoku classic-hint-panel) -->
-                    <div id="nonogram-hint-panel" class="hidden col-span-2 space-y-2.5">
-                        <div id="nonogram-hint-card" class="hidden rounded-xl border border-amber-200 bg-amber-50/95 px-3.5 py-2.5 text-left shadow-sm">
-                            <div class="flex items-center justify-between gap-2">
-                                <div class="flex items-center gap-1.5 flex-wrap">
-                                    <span id="nonogram-hint-title" class="text-xs font-extrabold uppercase tracking-wider text-amber-800"></span>
-                                    <span id="nonogram-hint-level-badge" class="px-1.5 py-0.5 rounded bg-amber-200/80 text-[10px] font-bold text-amber-900"></span>
-                                </div>
-                                <button id="btn-dismiss-nonogram-hint" type="button" aria-label="Dismiss hint"
-                                        class="text-amber-600 hover:text-amber-900 rounded-md px-1.5 py-0.5 text-sm font-bold leading-none transition-colors">
-                                    &times;
-                                </button>
-                            </div>
-                            <p id="nonogram-hint-msg" class="mt-1 text-xs sm:text-sm text-amber-950 leading-snug"></p>
-                            <div id="nonogram-hint-detail" class="hidden mt-2 rounded-lg border border-amber-300 bg-amber-100/80 px-2.5 py-1.5 text-xs font-semibold text-amber-950"></div>
-                        </div>
-                        <button id="btn-nonogram-hint" type="button"
-                                class="w-full inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-colors">
-                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
-                            </svg>
-                            <span id="btn-nonogram-hint-label">Hint</span>
-                        </button>
-                    </div>
-
                     <!-- Play Mode Quick Actions (Undo | Reset) -->
                     <div id="nonogram-play-quick-actions" class="hidden col-span-2 grid grid-cols-2 gap-2.5">
                         <button id="btn-nonogram-undo-side" type="button" disabled title="Undo last mark (Ctrl+Z)"
@@ -1528,6 +1982,19 @@
         </div>
     </footer>
 
-    <script src="/app.js?v=20261226" defer></script>
+    <div id="toast" role="status" aria-live="polite" aria-hidden="true" class="toast-host">
+        <div id="toast-card" data-tone="indigo" class="notice-card toast-card">
+            <div class="notice-main">
+                <span id="toast-icon" class="notice-icon" aria-hidden="true"></span>
+                <div class="notice-body">
+                    <span id="toast-title" class="notice-title"></span>
+                    <span id="toast-detail" class="notice-detail hidden"></span>
+                </div>
+            </div>
+            <button id="btn-close-toast" type="button" aria-label="Dismiss notification" class="notice-close">&times;</button>
+        </div>
+    </div>
+
+    <script src="/app.js?v=20261226b" defer></script>
 </body>
 </html>

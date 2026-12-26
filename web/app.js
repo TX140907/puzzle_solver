@@ -76,10 +76,17 @@ const loadingLabelEl = document.getElementById('loading-label');
 const statusBannerEl = document.getElementById('status-banner');
 const statusIconEl = document.getElementById('status-icon');
 const statusTextEl = document.getElementById('status-text');
+const statusDetailEl = document.getElementById('status-detail');
 const bannerActionsEl = document.getElementById('banner-actions');
 const btnBannerSolveEl = document.getElementById('btn-banner-solve');
 const btnBannerPlayEl = document.getElementById('btn-banner-play');
 const btnCloseBannerEl = document.getElementById('btn-close-banner');
+const toastEl = document.getElementById('toast');
+const toastCardEl = document.getElementById('toast-card');
+const toastIconEl = document.getElementById('toast-icon');
+const toastTitleEl = document.getElementById('toast-title');
+const toastDetailEl = document.getElementById('toast-detail');
+const btnCloseToastEl = document.getElementById('btn-close-toast');
 
 const sudokuWorkspaceEl = document.getElementById('sudoku-workspace');
 const nonogramWorkspaceEl = document.getElementById('nonogram-workspace');
@@ -87,6 +94,8 @@ const btnModeKillerEl = document.getElementById('btn-mode-killer');
 const btnModeClassicEl = document.getElementById('btn-mode-classic');
 const btnModeNonogramEl = document.getElementById('btn-mode-nonogram');
 const cageSumSectionEl = document.getElementById('cage-sum-section');
+const sudokuToolsHeadingEl = document.getElementById('sudoku-tools-heading');
+const sudokuToolsTitleEl = document.getElementById('sudoku-tools-title');
 const toolSubtitleEl = document.getElementById('tool-subtitle');
 const uploadTitleEl = document.getElementById('upload-title');
 const uploadSubtitleEl = document.getElementById('upload-subtitle');
@@ -102,6 +111,7 @@ const numpadGridEl = document.getElementById('numpad-grid');
 const drawActionsPanelEl = document.getElementById('draw-actions-panel');
 const drawActionsGridEl = document.getElementById('draw-actions-grid');
 const actionsFooterEl = document.getElementById('actions-footer');
+const keypadLabelRowEl = document.getElementById('keypad-label-row');
 const keypadLabelEl = document.getElementById('keypad-label');
 const sudokuInputToolsEl = document.getElementById('sudoku-input-tools');
 const btnEraseDigitEl = document.getElementById('btn-erase-digit');
@@ -116,13 +126,13 @@ const btnStopDrawEl = document.getElementById('btn-stop-draw');
 const btnDeleteCageEl = document.getElementById('btn-delete-cage');
 const classicHintPanelEl = document.getElementById('classic-hint-panel');
 const classicHintCardEl = document.getElementById('classic-hint-card');
+const classicHintIconEl = document.getElementById('classic-hint-icon');
 const classicHintTitleEl = document.getElementById('classic-hint-title');
 const classicHintLevelBadgeEl = document.getElementById('classic-hint-level-badge');
+const classicHintStepperEl = document.getElementById('classic-hint-stepper');
 const classicHintMsgEl = document.getElementById('classic-hint-msg');
 const classicHintFormulaEl = document.getElementById('classic-hint-formula');
-const boardHintFormulaBarEl = document.getElementById('board-hint-formula-bar');
-const boardHintFormulaTitleEl = document.getElementById('board-hint-formula-title');
-const boardHintFormulaTextEl = document.getElementById('board-hint-formula-text');
+const classicHintLegendEl = document.getElementById('classic-hint-legend');
 const btnDismissClassicHintEl = document.getElementById('btn-dismiss-classic-hint');
 const btnClassicHintEl = document.getElementById('btn-classic-hint');
 const btnClassicHintLabelEl = document.getElementById('btn-classic-hint-label');
@@ -165,10 +175,8 @@ const btnNonoToolFillEl = document.getElementById('btn-nono-tool-fill');
 const btnNonoToolCrossEl = document.getElementById('btn-nono-tool-cross');
 const btnNonoAutoCrossEl = document.getElementById('btn-nono-auto-cross');
 const nonoAutoCrossDotEl = document.getElementById('nono-auto-cross-dot');
-const nonogramBoardHintBarEl = document.getElementById('nonogram-board-hint-bar');
-const nonogramBoardHintTitleEl = document.getElementById('nonogram-board-hint-title');
-const nonogramBoardHintTextEl = document.getElementById('nonogram-board-hint-text');
 const nonogramSizeBarEl = document.getElementById('nonogram-size-bar');
+const nonogramToolsTitleEl = document.getElementById('nonogram-tools-title');
 const nonogramToolsSubtitleEl = document.getElementById('nonogram-tools-subtitle');
 const nonogramLoadingEl = document.getElementById('nonogram-loading');
 const nonogramLoadingLabelEl = document.getElementById('nonogram-loading-label');
@@ -184,10 +192,13 @@ const btnNonogramUndoEl = document.getElementById('btn-nonogram-undo');
 const btnNonogramClearEl = document.getElementById('btn-nonogram-clear');
 const nonogramHintPanelEl = document.getElementById('nonogram-hint-panel');
 const nonogramHintCardEl = document.getElementById('nonogram-hint-card');
+const nonogramHintIconEl = document.getElementById('nonogram-hint-icon');
 const nonogramHintTitleEl = document.getElementById('nonogram-hint-title');
 const nonogramHintLevelBadgeEl = document.getElementById('nonogram-hint-level-badge');
+const nonogramHintStepperEl = document.getElementById('nonogram-hint-stepper');
 const nonogramHintMsgEl = document.getElementById('nonogram-hint-msg');
 const nonogramHintDetailEl = document.getElementById('nonogram-hint-detail');
+const nonogramHintLegendEl = document.getElementById('nonogram-hint-legend');
 const btnDismissNonogramHintEl = document.getElementById('btn-dismiss-nonogram-hint');
 const btnNonogramHintEl = document.getElementById('btn-nonogram-hint');
 const btnNonogramHintLabelEl = document.getElementById('btn-nonogram-hint-label');
@@ -317,26 +328,253 @@ function isCageSumUnreasonable(cage) {
     return false;
 }
 
-function showBanner(type, message, options = {}) {
-    const styles = {
-        info: 'banner-info',
-        success: 'banner-success',
-        warning: 'banner-warning',
-        error: 'banner-error',
-    };
-    const icons = {
-        info: 'ℹ️',
-        success: '✅',
-        warning: '⚠️',
-        error: '❌',
-    };
-    statusBannerEl.className = `rounded-xl px-4 py-3 text-sm font-medium border flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 ${styles[type] || styles.info}`;
-    statusIconEl.textContent = icons[type] || icons.info;
-    statusTextEl.textContent = message;
-    if (bannerActionsEl) {
-        bannerActionsEl.classList.toggle('hidden', !options.showActions);
+const NOTICE_TONE_BY_TYPE = {
+    info: 'indigo',
+    success: 'emerald',
+    warning: 'amber',
+    error: 'rose',
+};
+
+let _toastTimerId = null;
+
+function prefersReducedMotion() {
+    return Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
+
+function getStickyHeaderBottom() {
+    if (!appHeaderEl) return 0;
+    const headerStyle = window.getComputedStyle(appHeaderEl);
+    if (headerStyle.position === 'sticky' || headerStyle.position === 'fixed') {
+        return Math.max(0, appHeaderEl.getBoundingClientRect().bottom);
     }
-    statusBannerEl.classList.remove('hidden');
+    return 0;
+}
+
+function createNoticeIconSvg(kind) {
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '2');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+
+    const addPath = (d) => {
+        const p = document.createElementNS(svgNS, 'path');
+        p.setAttribute('d', d);
+        svg.appendChild(p);
+    };
+    const addCircle = (cx, cy, r) => {
+        const c = document.createElementNS(svgNS, 'circle');
+        c.setAttribute('cx', cx);
+        c.setAttribute('cy', cy);
+        c.setAttribute('r', r);
+        svg.appendChild(c);
+    };
+
+    if (kind === 'success') {
+        addPath('M5 13l4 4L19 7');
+    } else if (kind === 'warning') {
+        addPath('M12 9v4m0 4h.01');
+        addPath('M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z');
+    } else if (kind === 'error') {
+        addCircle('12', '12', '9');
+        addPath('M12 8v4m0 4h.01');
+    } else if (kind === 'bulb') {
+        addPath('M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z');
+    } else {
+        addCircle('12', '12', '9');
+        addPath('M12 16v-4m0-4h.01');
+    }
+    return svg;
+}
+
+function setIconElement(el, kind) {
+    if (!el) return;
+    el.textContent = '';
+    el.appendChild(createNoticeIconSvg(kind));
+}
+
+function normalizeNoticeText(text) {
+    if (text === undefined || text === null) return '';
+    let out = String(text);
+    out = out.replace(/\bRow\s+(\d+)\s*,?\s*Column\s+(\d+)\b/gi, 'R$1C$2');
+    out = out.replace(/\(\s*([1-9])\s*,\s*([1-9])\s*\)/g, 'R$1C$2');
+    out = out.replace(/((?:\b(\d+)(?:\s+[A-Za-z\u25a0\u00d7-]+){0,2}\s+)?)([A-Za-z-]+)\(s\)/g, (match, prefix, num, word) => {
+        const suffix = num === '1' ? word : `${word}s`;
+        return `${prefix}${suffix}`;
+    });
+    return out;
+}
+
+function escapeRegExp(str) {
+    return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function formatHintTitle(rawTitle) {
+    const t = String(rawTitle || '').trim().replace(/^Step\s+0[abc]?\s*\u00b7\s*/i, '');
+    if (!t) return '';
+    if (t === 'Wrong Digit Detected') {
+        return 'Wrong digit';
+    }
+    if (t === 'Duplicate Digit in Cage') {
+        return 'Duplicate in cage';
+    }
+    if (t === 'Cage Sum Violation') {
+        return 'Wrong cage sum';
+    }
+    if (t === 'Hint \u00b7 Where to Look' || t === 'Killer Hint \u00b7 Where to Look' || t === 'Direct Hint \u00b7 Where to Look') {
+        return 'Where to look';
+    }
+    if (t === 'Candidate Notes Needed for Next Step') {
+        return 'Notes needed first';
+    }
+    if (t === 'Direct Hint (Fallback)') {
+        return 'No simple step left';
+    }
+    const spotlightMatch = t.match(/^Spotlight \u00b7 (Row|Column) (\d+)$/);
+    if (spotlightMatch) {
+        return `Look at ${spotlightMatch[1].toLowerCase()} ${spotlightMatch[2]}`;
+    }
+    return t;
+}
+
+function formatHintText(text, title) {
+    let out = String(text || '').trim();
+    if (!out) return '';
+
+    const rawTitle = String(title || '').trim();
+    if (rawTitle) {
+        const leadRe = new RegExp(`^${escapeRegExp(rawTitle)}:\\s*`, 'i');
+        if (leadRe.test(out)) {
+            out = out.replace(leadRe, '');
+        }
+    }
+
+    out = out.replace(/\s*Click (?:Apply Fix|Fill|Apply)\b[^.]*\.?\s*$/i, '').trim();
+    out = out.replace(/\(\s*([1-9])\s*,\s*([1-9])\s*\)/g, 'R$1C$2');
+    out = out.replace(/\b[Cc]ell\s+(R[1-9]C[1-9])\b/g, '$1');
+    out = out.replace(/\b([Tt]he\s+(?:highlighted\s+)?)?Cage\s+(\d+)\b/g, (match, prefix, sum, offset, full) => {
+        if (prefix) {
+            const lowerPrefix = prefix.charAt(0).toLowerCase() + prefix.slice(1);
+            const before = full.slice(0, offset);
+            const atStart = offset === 0 || /[.!?:]\s+$/.test(before);
+            const fixed = `${lowerPrefix}cage with sum ${sum}`;
+            return atStart ? fixed.charAt(0).toUpperCase() + fixed.slice(1) : fixed;
+        }
+        const before = full.slice(0, offset);
+        const atStart = offset === 0 || /[.!?:]\s+$/.test(before);
+        return atStart ? `The cage with sum ${sum}` : `the cage with sum ${sum}`;
+    });
+    out = out.replace(/((?:\b(\d+)(?:\s+[A-Za-z\u25a0\u00d7-]+){0,2}\s+)?)([A-Za-z-]+)\(s\)/g, (match, prefix, num, word) => {
+        const suffix = num === '1' ? word : `${word}s`;
+        return `${prefix}${suffix}`;
+    });
+    out = out.replace(/\s{2,}/g, ' ').trim();
+    if (out.length > 0) {
+        out = out.charAt(0).toUpperCase() + out.slice(1);
+    }
+    return out;
+}
+
+function updateToastTopPosition() {
+    if (!toastEl) return;
+    const headerBottom = getStickyHeaderBottom();
+    const topPx = headerBottom > 0 ? Math.round(headerBottom) + 10 : 10;
+    toastEl.style.setProperty('--toast-top', `${topPx}px`);
+}
+
+function hideToast() {
+    if (_toastTimerId) {
+        clearTimeout(_toastTimerId);
+        _toastTimerId = null;
+    }
+    if (!toastEl) return;
+    toastEl.classList.remove('is-visible');
+    toastEl.setAttribute('aria-hidden', 'true');
+}
+
+function showToast(type, title, detail = '') {
+    if (!toastEl || !toastCardEl || !toastTitleEl || !toastDetailEl) return;
+    if (_toastTimerId) {
+        clearTimeout(_toastTimerId);
+        _toastTimerId = null;
+    }
+    const normType = NOTICE_TONE_BY_TYPE[type] ? type : 'info';
+    toastCardEl.setAttribute('data-tone', NOTICE_TONE_BY_TYPE[normType]);
+    setIconElement(toastIconEl, normType);
+    toastTitleEl.textContent = title;
+    if (detail) {
+        toastDetailEl.textContent = detail;
+        toastDetailEl.classList.remove('hidden');
+    } else {
+        toastDetailEl.textContent = '';
+        toastDetailEl.classList.add('hidden');
+    }
+    updateToastTopPosition();
+    toastEl.setAttribute('aria-hidden', 'false');
+    // Force reflow so rapid replacements cleanly restart the entrance
+    void toastCardEl.offsetWidth;
+    toastEl.classList.add('is-visible');
+
+    const totalLen = title.length + (detail ? detail.length : 0);
+    const durationMs = (normType === 'error' || normType === 'warning' || totalLen > 80) ? 6000 : 3500;
+    _toastTimerId = setTimeout(() => {
+        hideToast();
+    }, durationMs);
+}
+
+function isInlineBannerInViewport() {
+    if (!statusBannerEl || statusBannerEl.classList.contains('hidden')) return false;
+    const headerBottom = getStickyHeaderBottom();
+    const viewportH = window.innerHeight || document.documentElement.clientHeight;
+    const rect = statusBannerEl.getBoundingClientRect();
+    return rect.top >= headerBottom && rect.bottom <= viewportH;
+}
+
+function showBanner(type, message, options = {}) {
+    const normType = NOTICE_TONE_BY_TYPE[type] ? type : 'info';
+    const hasExplicitTitle = options.title !== undefined && options.title !== null && String(options.title) !== '';
+    const finalTitle = normalizeNoticeText(hasExplicitTitle ? options.title : message);
+    const finalDetail = options.detail !== undefined && options.detail !== null && String(options.detail) !== ''
+        ? normalizeNoticeText(options.detail)
+        : '';
+
+    const showActions = Boolean(options.showActions);
+    const wantsInline = showActions || Boolean(options.persist) || normType === 'warning' || normType === 'error';
+
+    if (!wantsInline) {
+        const bannerHasActions = bannerActionsEl && !bannerActionsEl.classList.contains('hidden');
+        if (!bannerHasActions) {
+            hideBanner();
+        }
+        showToast(normType, finalTitle, finalDetail);
+        return;
+    }
+
+    statusBannerEl.className = 'notice-card';
+    statusBannerEl.setAttribute('data-tone', NOTICE_TONE_BY_TYPE[normType]);
+    setIconElement(statusIconEl, normType);
+    statusTextEl.textContent = finalTitle;
+    if (statusDetailEl) {
+        if (finalDetail) {
+            statusDetailEl.textContent = finalDetail;
+            statusDetailEl.classList.remove('hidden');
+        } else {
+            statusDetailEl.textContent = '';
+            statusDetailEl.classList.add('hidden');
+        }
+    }
+    if (bannerActionsEl) {
+        bannerActionsEl.classList.toggle('hidden', !showActions);
+    }
+
+    if (!showActions && !isInlineBannerInViewport()) {
+        hideBanner();
+        showToast(normType, finalTitle, finalDetail);
+    }
 }
 
 function hideBanner() {
@@ -346,16 +584,86 @@ function hideBanner() {
     statusBannerEl.classList.add('hidden');
 }
 
+function renderHintStepper(stepperEl, level, maxLevel) {
+    if (!stepperEl) return;
+    if (maxLevel <= 1) {
+        stepperEl.classList.add('hidden');
+        stepperEl.textContent = '';
+        stepperEl.removeAttribute('data-steps');
+        stepperEl.setAttribute('aria-label', '');
+        return;
+    }
+    const labels = maxLevel === 2 ? ['Where', 'Answer'] : ['Where', 'Why', 'Answer'];
+    stepperEl.textContent = '';
+    stepperEl.setAttribute('data-steps', String(maxLevel));
+    stepperEl.setAttribute('aria-label', `Step ${level} of ${maxLevel}`);
+    labels.forEach((lbl, idx) => {
+        const stepNum = idx + 1;
+        const item = document.createElement('div');
+        item.className = stepNum < level
+            ? 'hint-step-item is-done'
+            : (stepNum === level ? 'hint-step-item is-current' : 'hint-step-item');
+        const bar = document.createElement('div');
+        bar.className = 'hint-step-bar';
+        const label = document.createElement('span');
+        label.className = 'hint-step-label';
+        label.textContent = lbl;
+        item.appendChild(bar);
+        item.appendChild(label);
+        stepperEl.appendChild(item);
+    });
+    stepperEl.classList.remove('hidden');
+}
+
+function renderHintLegend(legendEl, items) {
+    if (!legendEl) return;
+    if (!Array.isArray(items) || items.length === 0) {
+        legendEl.classList.add('hidden');
+        legendEl.textContent = '';
+        return;
+    }
+    legendEl.textContent = '';
+    items.forEach(({ dot, label }) => {
+        const item = document.createElement('span');
+        item.className = 'hint-legend-item';
+        const dotEl = document.createElement('span');
+        dotEl.className = 'hint-legend-dot';
+        dotEl.setAttribute('data-dot', dot);
+        const txtEl = document.createElement('span');
+        txtEl.textContent = label;
+        item.appendChild(dotEl);
+        item.appendChild(txtEl);
+        legendEl.appendChild(item);
+    });
+    legendEl.classList.remove('hidden');
+}
+
+function scrollHintPanelIntoView(panelEl) {
+    if (!panelEl) return;
+    const topLimit = getStickyHeaderBottom() + 10;
+    const viewportH = window.innerHeight || document.documentElement.clientHeight;
+    const bottomLimit = viewportH - 10;
+    const rect = panelEl.getBoundingClientRect();
+    if (rect.top >= topLimit && rect.bottom <= bottomLimit) return;
+    let deltaY = 0;
+    if (rect.top < topLimit) {
+        deltaY = rect.top - topLimit;
+    } else if (rect.bottom > bottomLimit) {
+        const overflowBottom = rect.bottom - bottomLimit;
+        const maxScrollUp = Math.max(0, rect.top - topLimit);
+        deltaY = Math.min(overflowBottom, maxScrollUp);
+    }
+    if (Math.abs(deltaY) < 1) return;
+    window.scrollBy({
+        top: deltaY,
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    });
+}
+
 function scrollBoardIntoView() {
     const targetEl = state.gameMode === 'nonogram' ? nonogramBoardScrollEl : boardFrameEl;
     if (!targetEl) return;
-    let headerBottom = 0;
-    if (appHeaderEl) {
-        const headerStyle = window.getComputedStyle(appHeaderEl);
-        if (headerStyle.position === 'sticky' || headerStyle.position === 'fixed') {
-            headerBottom = Math.max(0, appHeaderEl.getBoundingClientRect().bottom);
-        }
-    }
+    const headerBottom = getStickyHeaderBottom();
     const rect = targetEl.getBoundingClientRect();
     const viewportH = window.innerHeight || document.documentElement.clientHeight;
     const pad = 12;
@@ -369,10 +677,9 @@ function scrollBoardIntoView() {
     } else {
         deltaY = rect.bottom - bottomLimit;
     }
-    const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     window.scrollBy({
         top: deltaY,
-        behavior: reducedMotion ? 'auto' : 'smooth',
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
     });
 }
 
@@ -402,7 +709,7 @@ function showUploadError(message, suggestedMode = null) {
         btnSwitchSuggestedModeEl.classList.add('hidden');
     }
     uploadErrorBannerEl.classList.remove('hidden');
-    uploadErrorBannerEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    uploadErrorBannerEl.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
 }
 
 function hideUploadError() {
@@ -496,7 +803,7 @@ function undoSudoku() {
         saveDraftToStorage();
         renderAll();
         if (!state.wrongCell) {
-            showBanner('info', 'Undid last move.');
+            showBanner('info', 'Move undone');
         }
         return;
     }
@@ -511,7 +818,7 @@ function undoSudoku() {
     state.hideSolvedCells = false;
     saveDraftToStorage();
     renderAll();
-    showBanner('info', 'Reverted last Sudoku change.');
+    showBanner('info', 'Move undone');
 }
 
 function createNonogramSnapshot() {
@@ -570,7 +877,7 @@ function undoNonogram() {
         renderNonogramPlayGrid();
         validateNonogramState(false);
         updateControlsUI();
-        showBanner('info', 'Reverted last play move.');
+        showBanner('info', 'Move undone');
         return;
     }
     if (ng.undoStack.length === 0) return;
@@ -597,7 +904,7 @@ function undoNonogram() {
     ng.steps = null;
     saveDraftToStorage();
     renderNonogramAll();
-    showBanner('info', 'Reverted last Nonogram change.');
+    showBanner('info', 'Move undone');
 }
 
 function readDraftPayloadFromStorage() {
@@ -1111,7 +1418,8 @@ function renderBoardCells() {
                 cellEl.classList.add('bg-white', 'hover:bg-indigo-50');
             }
 
-            span.classList.remove('text-slate-900', 'text-indigo-600', 'text-rose-600', 'font-extrabold', 'font-semibold', 'font-bold');
+            span.classList.remove('text-slate-900', 'text-indigo-600', 'text-rose-600', 'font-extrabold', 'font-semibold', 'font-bold', 'hint-digit-preview');
+            span.removeAttribute('aria-hidden');
             if (isWrong) {
                 span.textContent = String(playerVal);
                 span.classList.add('text-rose-600', 'font-extrabold');
@@ -1140,7 +1448,8 @@ function renderBoardCells() {
                         }
                     }
                 }
-                if (notesEl && state.isPlayMode && ((cellNotes && cellNotes.size > 0) || hasVisibleHintNotes)) {
+                const hasNotesVisible = state.isPlayMode && ((cellNotes && cellNotes.size > 0) || hasVisibleHintNotes);
+                if (notesEl && hasNotesVisible) {
                     notesEl.className = state.gameMode === 'killer'
                         ? 'notes-grid absolute inset-0 grid grid-cols-3 grid-rows-3 p-[2px] pt-[15px] sm:pt-[17px] pointer-events-none select-none z-10'
                         : 'notes-grid absolute inset-0 grid grid-cols-3 grid-rows-3 p-0.5 pointer-events-none select-none z-10';
@@ -1162,8 +1471,13 @@ function renderBoardCells() {
                         }
                         nSpan.textContent = showDigit ? String(d) : '';
                     }
-                } else if (notesEl) {
-                    notesEl.classList.add('hidden');
+                } else {
+                    if (notesEl) notesEl.classList.add('hidden');
+                    if (isHintTarget && hint.type === 'fill_digit' && hint.digit && hintMaxLvl === 3 && hintLvl === 3) {
+                        span.textContent = String(hint.digit);
+                        span.classList.add('hint-digit-preview');
+                        span.setAttribute('aria-hidden', 'true');
+                    }
                 }
             }
         }
@@ -1377,15 +1691,19 @@ function updateControlsUI() {
             nonogramBoardHintEl.textContent = ng.isSolved
                 ? 'Puzzle solved! Toggle Hide Solution or click Solve New to start another puzzle.'
                 : (isPlay
-                    ? 'Play mode: Click or drag to paint cells, right-click for \u00d7 (X to switch tool).'
+                    ? 'Clues are locked.'
                     : 'Enter space-separated clues per row/column. Leave empty or enter 0 for blank lines.');
         }
+        if (nonogramToolsTitleEl) {
+            nonogramToolsTitleEl.textContent = isPlay ? 'Play' : 'Play, Hint & Solve';
+        }
         if (nonogramToolsSubtitleEl) {
-            nonogramToolsSubtitleEl.textContent = ng.isSolved
-                ? 'Review or export the solution below, or start a new puzzle.'
-                : (isPlay
-                    ? 'Solve step-by-step on the grid or use progressive 3-level Hints below.'
-                    : 'Upload a screenshot above or enter clues, then click Play Puzzle or Solve Puzzle.');
+            nonogramToolsSubtitleEl.classList.toggle('hidden', isPlay);
+            if (!isPlay) {
+                nonogramToolsSubtitleEl.textContent = ng.isSolved
+                    ? 'Review or export the solution below, or start a new puzzle.'
+                    : 'Upload a screenshot above or enter clues, then click Play Puzzle or Solve Puzzle.';
+            }
         }
 
         nonogramPlayToolbarEl.classList.toggle('hidden', !isPlay);
@@ -1460,69 +1778,60 @@ function updateControlsUI() {
         if (hs && hs.hint) {
             const h = hs.hint;
             const lvl = hs.level || 1;
+            const maxLvl = 3;
             const tone = h.isError ? 'rose' : ((h.isTrial || h.isLookahead) ? 'violet' : 'amber');
-            const activeTitle = (lvl === 1 && h.level1Title) ? h.level1Title : h.title;
-            const cardTone = tone === 'rose'
-                ? 'rounded-xl border border-rose-200 bg-rose-50/95 px-3.5 py-2.5 text-left shadow-sm'
-                : (tone === 'violet'
-                    ? 'rounded-xl border border-violet-200 bg-violet-50/95 px-3.5 py-2.5 text-left shadow-sm'
-                    : 'rounded-xl border border-amber-200 bg-amber-50/95 px-3.5 py-2.5 text-left shadow-sm');
-            const titleTone = tone === 'rose'
-                ? 'text-xs font-extrabold uppercase tracking-wider text-rose-800'
-                : (tone === 'violet'
-                    ? 'text-xs font-extrabold uppercase tracking-wider text-violet-800'
-                    : 'text-xs font-extrabold uppercase tracking-wider text-amber-800');
-            const badgeTone = tone === 'rose'
-                ? 'px-1.5 py-0.5 rounded bg-rose-200/80 text-[10px] font-bold text-rose-900'
-                : (tone === 'violet'
-                    ? 'px-1.5 py-0.5 rounded bg-violet-200/80 text-[10px] font-bold text-violet-900'
-                    : 'px-1.5 py-0.5 rounded bg-amber-200/80 text-[10px] font-bold text-amber-900');
-            const msgTone = tone === 'rose'
-                ? 'mt-1 text-xs sm:text-sm text-rose-950 leading-snug'
-                : (tone === 'violet'
-                    ? 'mt-1 text-xs sm:text-sm text-violet-950 leading-snug'
-                    : 'mt-1 text-xs sm:text-sm text-amber-950 leading-snug');
-            const detailTone = tone === 'rose'
-                ? 'mt-2 rounded-lg border border-rose-300 bg-rose-100/80 px-2.5 py-1.5 text-xs font-semibold text-rose-950'
-                : (tone === 'violet'
-                    ? 'mt-2 rounded-lg border border-violet-300 bg-violet-100/80 px-2.5 py-1.5 text-xs font-semibold text-violet-950'
-                    : 'mt-2 rounded-lg border border-amber-300 bg-amber-100/80 px-2.5 py-1.5 text-xs font-semibold text-amber-950');
-
-            nonogramHintCardEl.className = cardTone;
-            nonogramHintTitleEl.className = titleTone;
-            nonogramHintTitleEl.textContent = activeTitle;
-            nonogramHintLevelBadgeEl.className = badgeTone;
-            nonogramHintLevelBadgeEl.textContent = `Step ${lvl}/3`;
-            nonogramHintMsgEl.className = msgTone;
-            const activeText = lvl === 1 ? h.level1Msg : (lvl === 2 ? h.level2Msg : h.level3Msg);
-            nonogramHintMsgEl.textContent = activeText;
-
+            const rawTitle = (lvl === 1 && h.level1Title) ? h.level1Title : h.title;
+            const displayTitle = formatHintTitle(rawTitle);
+            const rawText = lvl === 1 ? h.level1Msg : (lvl === 2 ? h.level2Msg : h.level3Msg);
             const detailText = lvl >= 2 ? (lvl === 3 && h.level3Detail ? h.level3Detail : h.level2Detail) : '';
+
+            nonogramHintPanelEl.classList.add('is-active');
+            nonogramHintPanelEl.setAttribute('data-tone', tone);
+            nonogramHintCardEl.classList.remove('hidden');
+            setIconElement(nonogramHintIconEl, tone === 'rose' ? 'warning' : 'bulb');
+            nonogramHintTitleEl.textContent = displayTitle;
+            nonogramHintLevelBadgeEl.textContent = `Step ${lvl} of ${maxLvl}`;
+            renderHintStepper(nonogramHintStepperEl, lvl, maxLvl);
+            nonogramHintMsgEl.textContent = formatHintText(rawText, rawTitle);
+
             if (detailText) {
-                nonogramHintDetailEl.className = detailTone;
                 nonogramHintDetailEl.textContent = detailText;
+                nonogramHintDetailEl.classList.remove('hidden');
             } else {
-                nonogramHintDetailEl.className = 'hidden';
+                nonogramHintDetailEl.textContent = '';
+                nonogramHintDetailEl.classList.add('hidden');
             }
 
-            // Under-board compact hint bar (useful on mobile)
-            nonogramBoardHintBarEl.className = `rounded-xl border px-3.5 py-2 text-center shadow-sm ${tone === 'rose' ? 'border-rose-200 bg-rose-50/95 text-rose-950' : (tone === 'violet' ? 'border-violet-200 bg-violet-50/95 text-violet-950' : 'border-amber-200 bg-amber-50/95 text-amber-950')}`;
-            nonogramBoardHintTitleEl.textContent = `${activeTitle} (${lvl}/3)`;
-            nonogramBoardHintTextEl.textContent = activeText;
-
-            if (lvl < 3) {
-                btnNonogramHintLabelEl.textContent = lvl === 1 ? 'Show Technique (2/3)' : 'Show Target Cells (3/3)';
-                btnNonogramHintEl.className = 'w-full inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-colors';
+            if (lvl >= 3 && Array.isArray(h.cells) && h.cells.length > 0) {
+                const legendItems = [];
+                const hasClear = h.cells.some(c => c.action === 'clear' || h.isError);
+                const hasFill = h.cells.some(c => c.action !== 'clear' && !h.isError && !(h.isTrial || h.isLookahead) && c.val === 1);
+                const hasCross = h.cells.some(c => c.action !== 'clear' && !h.isError && !(h.isTrial || h.isLookahead) && c.val === 0);
+                if (hasFill) legendItems.push({ dot: 'emerald', label: 'Fill' });
+                if (hasCross) legendItems.push({ dot: 'amber', label: 'Cross' });
+                if (hasClear) legendItems.push({ dot: 'rose', label: 'Clear' });
+                renderHintLegend(nonogramHintLegendEl, legendItems);
             } else {
-                btnNonogramHintLabelEl.textContent = h.isError ? 'Apply Fix' : 'Apply Hint';
-                btnNonogramHintEl.className = 'w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-colors';
+                renderHintLegend(nonogramHintLegendEl, []);
+            }
+
+            if (lvl < maxLvl) {
+                btnNonogramHintLabelEl.textContent = lvl === 1 ? 'Show why' : 'Show the answer';
+                btnNonogramHintEl.setAttribute('data-mode', 'step');
+            } else {
+                btnNonogramHintLabelEl.textContent = h.isError ? 'Apply fix' : 'Apply hint';
+                btnNonogramHintEl.setAttribute('data-mode', 'apply');
             }
         } else {
-            nonogramHintCardEl.className = 'hidden';
-            nonogramHintDetailEl.className = 'hidden';
-            nonogramBoardHintBarEl.className = 'hidden';
-            btnNonogramHintLabelEl.textContent = 'Hint';
-            btnNonogramHintEl.className = 'w-full inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-colors';
+            nonogramHintPanelEl.classList.remove('is-active');
+            nonogramHintPanelEl.removeAttribute('data-tone');
+            nonogramHintCardEl.classList.add('hidden');
+            nonogramHintDetailEl.classList.add('hidden');
+            nonogramHintLevelBadgeEl.textContent = '';
+            renderHintStepper(nonogramHintStepperEl, 0, 0);
+            renderHintLegend(nonogramHintLegendEl, []);
+            btnNonogramHintLabelEl.textContent = 'Get a hint';
+            btnNonogramHintEl.setAttribute('data-mode', 'idle');
         }
         return;
     }
@@ -1552,9 +1861,16 @@ function updateControlsUI() {
     }
     btnToggleNoteEl.classList.toggle('hidden', !state.isPlayMode);
     btnToggleNoteEl.disabled = locked || !state.isPlayMode || state.isSolvedView;
+    const hideKeypadLabel = !showDrawActions && state.isPlayMode && !state.isNoteMode;
+    if (keypadLabelRowEl) {
+        keypadLabelRowEl.classList.toggle('hidden', hideKeypadLabel);
+    }
     keypadLabelEl.textContent = showDrawActions
         ? 'Cage Actions'
-        : (state.isPlayMode ? (state.isNoteMode ? 'Take Note Mode (1–9)' : 'Play Mode (Enter Digit)') : 'Enter or Clear Digit');
+        : (state.isPlayMode && state.isNoteMode ? 'Note mode (1–9)' : 'Enter or Clear Digit');
+    if (numpadGridEl) {
+        numpadGridEl.setAttribute('aria-label', state.isPlayMode && state.isNoteMode ? 'Note pad' : 'Digit pad');
+    }
 
     // Cage Sum is editable both when selecting a whole cage OR while actively drawing a cage
     const canAssignSum = !isClassic && !state.isPlayMode && !locked && !state.isSolvedView && (
@@ -1621,37 +1937,6 @@ function updateControlsUI() {
         const maxLvl = ah.maxLevel || 3;
         const lvl = Math.min(ah.level || maxLvl, maxLvl);
         const tone = ah.type === 'fix_wrong' ? 'rose' : (ah.isFallback ? 'violet' : 'amber');
-        classicHintCardEl.className = tone === 'rose'
-            ? 'rounded-xl border border-rose-200 bg-rose-50/95 px-3.5 py-2.5 text-left shadow-sm'
-            : (tone === 'violet'
-                ? 'rounded-xl border border-violet-200 bg-violet-50/95 px-3.5 py-2.5 text-left shadow-sm'
-                : 'rounded-xl border border-amber-200 bg-amber-50/95 px-3.5 py-2.5 text-left shadow-sm');
-        classicHintTitleEl.className = tone === 'rose'
-            ? 'text-xs font-extrabold uppercase tracking-wider text-rose-800'
-            : (tone === 'violet'
-                ? 'text-xs font-extrabold uppercase tracking-wider text-violet-800'
-                : 'text-xs font-extrabold uppercase tracking-wider text-amber-800');
-        classicHintMsgEl.className = tone === 'rose'
-            ? 'mt-1 text-xs sm:text-sm text-rose-950 leading-snug'
-            : (tone === 'violet'
-                ? 'mt-1 text-xs sm:text-sm text-violet-950 leading-snug'
-                : 'mt-1 text-xs sm:text-sm text-amber-950 leading-snug');
-        classicHintFormulaEl.className = tone === 'rose'
-            ? 'mt-2 rounded-lg border border-rose-300 bg-rose-100/80 px-2.5 py-1.5 font-mono text-xs sm:text-sm font-bold text-rose-950'
-            : (tone === 'violet'
-                ? 'mt-2 rounded-lg border border-violet-300 bg-violet-100/80 px-2.5 py-1.5 font-mono text-xs sm:text-sm font-bold text-violet-950'
-                : 'mt-2 rounded-lg border border-amber-300 bg-amber-100/80 px-2.5 py-1.5 font-mono text-xs sm:text-sm font-bold text-amber-950');
-
-        if (maxLvl > 1) {
-            classicHintLevelBadgeEl.className = tone === 'rose'
-                ? 'px-1.5 py-0.5 rounded bg-rose-200/80 text-[10px] font-bold text-rose-900'
-                : (tone === 'violet'
-                    ? 'px-1.5 py-0.5 rounded bg-violet-200/80 text-[10px] font-bold text-violet-900'
-                    : 'px-1.5 py-0.5 rounded bg-amber-200/80 text-[10px] font-bold text-amber-900');
-            classicHintLevelBadgeEl.textContent = `Step ${lvl}/${maxLvl}`;
-        } else {
-            classicHintLevelBadgeEl.className = 'hidden';
-        }
 
         let activeTitle = ah.title;
         let activeMsg = ah.message;
@@ -1672,35 +1957,141 @@ function updateControlsUI() {
             activeFormula = '';
         }
 
-        classicHintTitleEl.textContent = activeTitle;
-        classicHintMsgEl.textContent = activeMsg;
+        classicHintPanelEl.classList.add('is-active');
+        classicHintPanelEl.setAttribute('data-tone', tone);
+        classicHintCardEl.classList.remove('hidden');
+        setIconElement(classicHintIconEl, tone === 'rose' ? 'warning' : 'bulb');
+        classicHintTitleEl.textContent = formatHintTitle(activeTitle);
+        classicHintLevelBadgeEl.textContent = maxLvl > 1 ? `Step ${lvl} of ${maxLvl}` : '';
+        renderHintStepper(classicHintStepperEl, lvl, maxLvl);
+        classicHintMsgEl.textContent = formatHintText(activeMsg, activeTitle);
+
         if (activeFormula) {
             classicHintFormulaEl.textContent = activeFormula;
             classicHintFormulaEl.classList.remove('hidden');
-            boardHintFormulaTitleEl.textContent = activeTitle;
-            boardHintFormulaTextEl.textContent = activeFormula;
-            boardHintFormulaBarEl.classList.remove('hidden');
         } else {
+            classicHintFormulaEl.textContent = '';
             classicHintFormulaEl.classList.add('hidden');
-            boardHintFormulaBarEl.classList.add('hidden');
+        }
+
+        if (lvl >= 2) {
+            const showTarget = lvl >= maxLvl;
+            const showAffected = lvl >= maxLvl;
+            const targetKey = (showTarget && ah.targetCell) ? `${ah.targetCell.r},${ah.targetCell.c}` : '';
+            const isWrongAt = (r, c) => Boolean(
+                state.playerGrid[r][c] > 0 && state.solutionGrid && state.playerGrid[r][c] !== state.solutionGrid[r][c]
+            );
+            const isErrorAt = (r, c, key) => Boolean(
+                isWrongAt(r, c) || (ah.errorCellSet && ah.errorCellSet.has(key))
+            );
+            const isCellEmptyAt = (r, c) => state.givenGrid[r][c] === 0 && state.playerGrid[r][c] === 0;
+            const parseKey = (key) => {
+                const [rs, cs] = key.split(',');
+                return [Number(rs), Number(cs)];
+            };
+            const isNoteVisible = (mapKey, st) => {
+                const [cellKey, dStr] = mapKey.split(':');
+                const [nr, nc] = parseKey(cellKey);
+                if (!isCellEmptyAt(nr, nc)) return false;
+                if (st === 'add') return true;
+                return Boolean(state.notesGrid[nr][nc] && state.notesGrid[nr][nc].has(Number(dStr)));
+            };
+
+            let hasVisibleCauseCell = false;
+            if (ah.causeSet && ah.causeSet.size > 0) {
+                for (const key of ah.causeSet) {
+                    const [cr, cc] = parseKey(key);
+                    if (!isErrorAt(cr, cc, key) && key !== targetKey) {
+                        hasVisibleCauseCell = true;
+                        break;
+                    }
+                }
+            }
+            let hasVisibleUnitSkyCell = false;
+            if (!hasVisibleCauseCell && !ah.isRule45 && ah.unitSet && ah.unitSet.size > 0) {
+                for (const key of ah.unitSet) {
+                    const [ur, uc] = parseKey(key);
+                    const isAff = showAffected && ah.affectedSet && ah.affectedSet.has(key);
+                    if (!isErrorAt(ur, uc, key) && key !== targetKey && !isAff) {
+                        hasVisibleUnitSkyCell = true;
+                        break;
+                    }
+                }
+            }
+            let hasVisibleCauseNote = false;
+            let hasVisibleAnswerNote = false;
+            let hasVisibleRemoveNote = false;
+            if (ah.noteStatusMap) {
+                for (const [mapKey, st] of Object.entries(ah.noteStatusMap)) {
+                    if (!isNoteVisible(mapKey, st)) continue;
+                    if (st === 'cause') {
+                        hasVisibleCauseNote = true;
+                    } else if (lvl >= maxLvl && (st === 'target' || st === 'add')) {
+                        hasVisibleAnswerNote = true;
+                    } else if (lvl >= maxLvl && st === 'remove') {
+                        hasVisibleRemoveNote = true;
+                    }
+                }
+            }
+            const hasSkyCageOutline = Boolean(
+                !isClassic && ah.highlightCageSet && ah.highlightCageSet.size > 0 &&
+                state.cages.some(cage =>
+                    cage.cells && cage.cells.length > 0 &&
+                    ah.highlightCageSet.has(cage.id) &&
+                    !(ah.errorCageSet && ah.errorCageSet.has(cage.id))
+                )
+            );
+            const hasVisibleTargetCell = Boolean(
+                showTarget && ah.targetCell && !isErrorAt(ah.targetCell.r, ah.targetCell.c, targetKey)
+            );
+            let hasVisibleAffectedCell = false;
+            if (showAffected && ah.affectedSet && ah.affectedSet.size > 0) {
+                for (const key of ah.affectedSet) {
+                    const [ar, ac] = parseKey(key);
+                    const isCause = ah.causeSet && ah.causeSet.has(key);
+                    if (!isErrorAt(ar, ac, key) && key !== targetKey && !isCause) {
+                        hasVisibleAffectedCell = true;
+                        break;
+                    }
+                }
+            }
+            const hasVisibleErrorCell = Boolean(ah.errorCellSet && ah.errorCellSet.size > 0);
+            const hasErrorCageOutline = Boolean(
+                !isClassic && ah.errorCageSet && ah.errorCageSet.size > 0 &&
+                state.cages.some(cage => cage.cells && cage.cells.length > 0 && ah.errorCageSet.has(cage.id))
+            );
+
+            const hasBlueReason = hasVisibleCauseCell || hasVisibleUnitSkyCell || hasVisibleCauseNote || hasSkyCageOutline;
+            const hasGreenAnswer = hasVisibleTargetCell || hasVisibleAnswerNote;
+            const hasRedRemove = hasVisibleAffectedCell || hasVisibleRemoveNote || hasVisibleErrorCell || hasErrorCageOutline;
+            const legendItems = [];
+            if (hasBlueReason) legendItems.push({ dot: 'sky', label: 'Reason' });
+            if (hasGreenAnswer) legendItems.push({ dot: 'emerald', label: 'Answer' });
+            if (hasRedRemove) legendItems.push({ dot: 'rose', label: 'Remove' });
+            renderHintLegend(classicHintLegendEl, legendItems);
+        } else {
+            renderHintLegend(classicHintLegendEl, []);
         }
 
         if (lvl < maxLvl) {
-            btnClassicHintLabelEl.textContent = (maxLvl === 3 && lvl === 1)
-                ? 'Show Technique (2/3)'
-                : `Show Answer (${maxLvl}/${maxLvl})`;
-            btnClassicHintEl.className = 'w-full inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-colors';
+            btnClassicHintLabelEl.textContent = (maxLvl === 3 && lvl === 1) ? 'Show why' : 'Show the answer';
+            btnClassicHintEl.setAttribute('data-mode', 'step');
         } else {
-            btnClassicHintLabelEl.textContent = ah.applyLabel || (ah.type === 'fix_wrong' ? 'Apply Fix' : (ah.type === 'normalize_notes' ? 'Fill / Fix Notes' : 'Apply Hint'));
-            btnClassicHintEl.className = 'w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-colors';
+            btnClassicHintLabelEl.textContent = ah.type === 'fix_wrong'
+                ? 'Apply fix'
+                : (ah.type === 'normalize_notes' ? 'Fill in notes' : 'Apply hint');
+            btnClassicHintEl.setAttribute('data-mode', 'apply');
         }
     } else {
-        classicHintCardEl.className = 'hidden';
-        classicHintLevelBadgeEl.className = 'hidden';
+        classicHintPanelEl.classList.remove('is-active');
+        classicHintPanelEl.removeAttribute('data-tone');
+        classicHintCardEl.classList.add('hidden');
+        classicHintLevelBadgeEl.textContent = '';
         classicHintFormulaEl.classList.add('hidden');
-        boardHintFormulaBarEl.classList.add('hidden');
-        btnClassicHintLabelEl.textContent = 'Hint';
-        btnClassicHintEl.className = 'w-full inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 disabled:opacity-45 disabled:cursor-not-allowed text-white font-semibold py-3 px-4 rounded-xl shadow-sm transition-colors';
+        renderHintStepper(classicHintStepperEl, 0, 0);
+        renderHintLegend(classicHintLegendEl, []);
+        btnClassicHintLabelEl.textContent = 'Get a hint';
+        btnClassicHintEl.setAttribute('data-mode', 'idle');
     }
 
     const hidePlayBtn = state.isPlayMode || state.isSolvedView;
@@ -1748,25 +2139,37 @@ function updateControlsUI() {
     legendNeedsCheckEl.classList.toggle('hidden', !hasNeedsCheck);
     solveMetaBadgeEl.classList.toggle('hidden', !solveMetaBadgeEl.textContent);
 
+    if (sudokuToolsHeadingEl) {
+        sudokuToolsHeadingEl.classList.toggle('hidden', !state.isPlayMode);
+        sudokuToolsHeadingEl.classList.toggle('sm:block', !state.isPlayMode);
+    }
+    if (sudokuToolsTitleEl) {
+        sudokuToolsTitleEl.textContent = state.isPlayMode ? 'Play' : 'Setup Tools';
+    }
+    if (toolSubtitleEl) {
+        toolSubtitleEl.classList.toggle('hidden', state.isPlayMode);
+        toolSubtitleEl.classList.toggle('sm:block', !state.isPlayMode);
+    }
+
     if (isClassic) {
-        toolSubtitleEl.textContent = state.isPlayMode
-            ? 'Playing Classic Sudoku: enter digits or toggle Note (N) to add candidates. Wrong digits turn red.'
-            : 'Enter given digits or upload a Classic Sudoku image, then click Play Puzzle or Solve Puzzle.';
+        if (!state.isPlayMode) {
+            toolSubtitleEl.textContent = 'Enter given digits or upload a Classic Sudoku image, then click Play Puzzle or Solve Puzzle.';
+        }
         uploadTitleEl.textContent = 'Upload a Classic Sudoku Screenshot';
         uploadSubtitleEl.innerHTML = 'Drop a screenshot anywhere, paste (<kbd class="px-1.5 py-0.5 text-[11px] bg-slate-100 border border-slate-300 rounded">Ctrl+V</kbd>), or capture &middot; JPG, PNG, WEBP';
         boardHintEl.textContent = state.isPlayMode
-            ? 'Play mode: original black digits are locked. Use Note (N) for pencil marks or Undo / Reset anytime.'
+            ? 'Black digits are locked.'
             : (state.isSolvedView
                 ? 'Full solution displayed. Click "Solve New" to enter or upload another puzzle.'
                 : 'Select a cell to enter given digits, then click Play Puzzle or Solve Puzzle.');
     } else {
-        toolSubtitleEl.textContent = state.isPlayMode
-            ? 'Playing Killer Sudoku: enter digits or toggle Note (N) for candidates. Wrong digits turn red.'
-            : 'Enter digits, draw/select cages and sums, then click Play Puzzle or Solve Puzzle.';
+        if (!state.isPlayMode) {
+            toolSubtitleEl.textContent = 'Enter digits, draw/select cages and sums, then click Play Puzzle or Solve Puzzle.';
+        }
         uploadTitleEl.textContent = 'Upload a Killer Sudoku Screenshot';
         uploadSubtitleEl.innerHTML = 'Drop a screenshot anywhere, paste (<kbd class="px-1.5 py-0.5 text-[11px] bg-slate-100 border border-slate-300 rounded">Ctrl+V</kbd>), or capture &middot; JPG, PNG, WEBP';
         boardHintEl.textContent = state.isPlayMode
-            ? 'Play mode: original digits and cages are locked. Use Note (N) for candidates or Undo / Reset anytime.'
+            ? 'Black digits are locked.'
             : (state.isDrawingMode
                 ? 'Draw Cage mode: Tap or swipe adjacent cells to add, tap a selected cell to remove, then press ✓.'
                 : (state.isSolvedView
@@ -1872,13 +2275,13 @@ function handleDrawModeCellClick(r, c) {
             state.drawingCells = existingCage.cells.map(([cr, cc]) => [cr, cc]);
             state.drawingSum = (existingCage.sum !== null && existingCage.sum > 0) ? existingCage.sum : null;
             cageSumInputEl.value = state.drawingSum !== null ? String(state.drawingSum) : '';
-            showBanner('info', `Editing existing cage (${state.drawingCells.length} ${state.drawingCells.length === 1 ? 'cell' : 'cells'}). Click adjacent cells to add, click a highlighted cell to remove, or enter Cage Sum.`);
+            showBanner('info', `Editing existing cage (${state.drawingCells.length} ${state.drawingCells.length === 1 ? 'cell' : 'cells'}). Click adjacent cells to add, click a highlighted cell to remove, or enter Cage Sum.`, { persist: true });
         } else {
             state.expandingCageId = null;
             state.drawingCells = [[r, c]];
             state.drawingSum = null;
             cageSumInputEl.value = '';
-            showBanner('info', 'Drawing a new cage. Click adjacent cells to add, enter Cage Sum anytime, then press ✓.');
+            showBanner('info', 'Drawing a new cage. Click adjacent cells to add, enter Cage Sum anytime, then press ✓.', { persist: true });
         }
         renderAll();
         return;
@@ -1893,7 +2296,7 @@ function handleDrawModeCellClick(r, c) {
             state.expandingCageId = null;
             state.drawingSum = null;
             cageSumInputEl.value = '';
-            showBanner('info', 'Removed the last cell. Click any cell to start drawing a cage.');
+            showBanner('info', 'Removed the last cell. Click any cell to start drawing a cage.', { persist: true });
             renderAll();
             return;
         }
@@ -1903,11 +2306,11 @@ function handleDrawModeCellClick(r, c) {
             void badEl.offsetWidth;
             badEl.classList.add('cell-invalid-flash');
             setTimeout(() => badEl.classList.remove('cell-invalid-flash'), 420);
-            showBanner('warning', 'Cannot remove a bridge cell as it would split the cage! Remove from the outer ends instead.');
+            showBanner('warning', 'Cannot remove a bridge cell as it would split the cage! Remove from the outer ends instead.', { persist: true });
             return;
         }
         state.drawingCells = remaining;
-        showBanner('info', `Removed cell (${r + 1}, ${c + 1}) from the cage (${remaining.length} ${remaining.length === 1 ? 'cell' : 'cells'} left).`);
+        showBanner('info', `Removed R${r + 1}C${c + 1} from the cage (${remaining.length} ${remaining.length === 1 ? 'cell' : 'cells'} left).`, { persist: true });
         renderAll();
         return;
     }
@@ -1922,7 +2325,7 @@ function handleDrawModeCellClick(r, c) {
         void badEl.offsetWidth;
         badEl.classList.add('cell-invalid-flash');
         setTimeout(() => badEl.classList.remove('cell-invalid-flash'), 420);
-        showBanner('warning', `Cell (${r + 1}, ${c + 1}) is not adjacent to the current cage. It has been deselected — keep drawing.`);
+        showBanner('warning', `R${r + 1}C${c + 1} is not adjacent to the current cage. It has been deselected — keep drawing.`, { persist: true });
         return;
     }
 
@@ -2043,7 +2446,7 @@ function startDrawMode() {
     state.selectedCell = null;
     state.selectedCageId = null;
     cageSumInputEl.value = '';
-    showBanner('info', 'Draw Cage mode: Tap or swipe adjacent cells to form a cage, optionally enter Cage Sum, press ✓ to save, or Stop when done.');
+    showBanner('info', 'Draw Cage mode: Tap or swipe adjacent cells to form a cage, optionally enter Cage Sum, press ✓ to save, or Stop when done.', { persist: true });
     renderAll();
 }
 
@@ -2051,7 +2454,7 @@ function confirmDrawMode() {
     if (!state.isDrawingMode) return;
 
     if (state.drawingCells.length === 0) {
-        showBanner('info', 'Click cells on the board to draw a cage, or press Stop to exit.');
+        showBanner('info', 'Click cells on the board to draw a cage, or press Stop to exit.', { persist: true });
         return;
     }
 
@@ -2061,7 +2464,7 @@ function confirmDrawMode() {
     if (rawSum !== '') {
         const parsed = Number(rawSum);
         if (!Number.isInteger(parsed) || parsed < 1 || parsed > 45) {
-            showBanner('warning', 'Cage sum must be an integer between 1 and 45.');
+            showBanner('warning', 'Cage sum must be an integer between 1 and 45.', { persist: true });
             cageSumInputEl.focus();
             return;
         }
@@ -2104,7 +2507,7 @@ function confirmDrawMode() {
     state.solutionGrid = null;
     cageSumInputEl.value = '';
     const sumInfo = finalSum !== null ? ` (sum = ${finalSum})` : '';
-    showBanner('success', `Saved ${savedCount}-cell cage${sumInfo}. Click cells to draw the next cage, or press Stop.`);
+    showBanner('success', `Saved ${savedCount}-cell cage${sumInfo}. Click cells to draw the next cage, or press Stop.`, { persist: true });
     saveDraftToStorage();
     renderAll();
 }
@@ -2132,7 +2535,7 @@ function cancelDrawMode() {
     state.drawingSum = null;
     state.expandingCageId = null;
     cageSumInputEl.value = '';
-    showBanner('info', 'Discarded current cage draft. Click cells to draw again, or press Stop to exit.');
+    showBanner('info', 'Discarded current cage draft. Click cells to draw again, or press Stop to exit.', { persist: true });
     renderAll();
 }
 
@@ -2157,7 +2560,7 @@ function assignCageSum() {
     const raw = cageSumInputEl.value.trim();
     const val = Number(raw);
     if (!Number.isInteger(val) || val < 1 || val > 45) {
-        showBanner('warning', 'Cage sum must be an integer between 1 and 45.');
+        showBanner('warning', 'Cage sum must be an integer between 1 and 45.', state.isDrawingMode ? { persist: true } : {});
         cageSumInputEl.focus();
         return;
     }
@@ -2165,7 +2568,7 @@ function assignCageSum() {
     if (state.isDrawingMode) {
         if (state.drawingCells.length === 0) return;
         state.drawingSum = val;
-        showBanner('success', `Set sum = ${val} for current cage. Click more cells or press ✓ to save.`);
+        showBanner('success', `Set sum = ${val} for current cage. Click more cells or press ✓ to save.`, { persist: true });
         cageSumInputEl.blur();
         renderAll();
         return;
@@ -2255,7 +2658,10 @@ function setDigitOnSelectedCell(digit) {
             state.selectedCell = { r: wr, c: wc };
             state.selectedCageId = null;
             renderAll();
-            showBanner('error', `Please fix or erase the red wrong digit at Row ${wr + 1}, Column ${wc + 1} before editing another cell!`);
+            showBanner('error', 'Change or erase the red digit to continue.', {
+                title: `Fix R${wr + 1}C${wc + 1} first`,
+                detail: 'Change or erase the red digit to continue.',
+            });
             return;
         }
 
@@ -2331,7 +2737,10 @@ function setDigitOnSelectedCell(digit) {
         if (state.solutionGrid && digit !== state.solutionGrid[r][c]) {
             state.wrongCell = { r, c };
             triggerBoardErrorFlash();
-            showBanner('error', `Wrong digit ${digit} at Row ${r + 1}, Column ${c + 1}! Fix or erase it to continue.`);
+            showBanner('error', 'Change or erase it to continue.', {
+                title: `${digit} does not fit at R${r + 1}C${c + 1}`,
+                detail: 'Change or erase it to continue.',
+            });
         } else {
             state.wrongCell = findWrongCell();
             state.notesGrid[r][c].clear();
@@ -2339,7 +2748,10 @@ function setDigitOnSelectedCell(digit) {
             const solvedAll = isBoardSolvedByPlayer();
             if (solvedAll) {
                 solveMetaBadgeEl.textContent = 'Solved by Player';
-                showBanner('success', 'Congratulations! You solved the entire puzzle!');
+                showBanner('success', 'Every cell is correct. Well done.', {
+                    title: 'Puzzle complete!',
+                    detail: 'Every cell is correct. Well done.',
+                });
             } else {
                 hideBanner();
             }
@@ -2444,7 +2856,10 @@ async function startPlayMode() {
         state.selectedCell = firstEmpty;
         saveDraftToStorage();
         renderAll();
-        showBanner('info', 'Play mode started! Fill cells directly or toggle Note (N). Incorrect digits highlight in red.');
+        showBanner('info', 'Press N for notes. A wrong digit turns red.', {
+            title: 'Play mode is on',
+            detail: 'Press N for notes. A wrong digit turns red.',
+        });
     } catch (err) {
         showBanner('error', 'Unable to validate the puzzle right now. Please try again.');
     } finally {
@@ -2465,7 +2880,7 @@ function resetPlayBoard() {
     solveMetaBadgeEl.textContent = '';
     saveDraftToStorage();
     renderAll();
-    showBanner('info', 'Board reset to original puzzle givens.');
+    showBanner('info', 'Board reset');
 }
 
 function exitPlayModeToSetup() {
@@ -2481,7 +2896,10 @@ function exitPlayModeToSetup() {
     solveMetaBadgeEl.textContent = '';
     saveDraftToStorage();
     renderAll();
-    showBanner('info', 'Returned to Setup mode. You can now edit puzzle givens or cages.');
+    showBanner('info', 'You can change the clues again.', {
+        title: 'Editing the puzzle',
+        detail: 'You can change the clues again.',
+    });
 }
 
 // ======================== CLASSIC SUDOKU HINT ENGINE ========================
@@ -4472,7 +4890,8 @@ function computeKillerSudokuHint() {
 function applyClassicSudokuHint(hint) {
     if (!hint) return;
     pushPlayUndo();
-    let bannerMsg = '';
+    let bannerTitle = '';
+    let bannerDetail = '';
     let bannerType = 'info';
 
     if (hint.type === 'fix_wrong') {
@@ -4483,9 +4902,10 @@ function applyClassicSudokuHint(hint) {
         if (hint.targetCell) {
             state.selectedCell = { r: hint.targetCell.r, c: hint.targetCell.c };
         }
-        bannerMsg = hint.wrongCells.length > 1
-            ? `Removed ${hint.wrongCells.length} wrong digit(s) from the board.`
-            : `Removed wrong digit at Row ${hint.targetCell.r + 1}, Column ${hint.targetCell.c + 1}.`;
+        bannerTitle = formatHintTitle(hint.title);
+        bannerDetail = hint.wrongCells.length > 1
+            ? `Removed ${hint.wrongCells.length} wrong digits.`
+            : `Removed wrong digit at R${hint.targetCell.r + 1}C${hint.targetCell.c + 1}.`;
     } else if (hint.type === 'normalize_notes') {
         for (let r = 0; r < 9; r++) {
             for (let c = 0; c < 9; c++) {
@@ -4494,7 +4914,8 @@ function applyClassicSudokuHint(hint) {
                 }
             }
         }
-        bannerMsg = 'Filled missing candidate notes while preserving your valid manual eliminations.';
+        bannerTitle = formatHintTitle(hint.title);
+        bannerDetail = 'Filled missing notes while keeping your valid eliminations.';
     } else if (hint.type === 'fill_digit') {
         const { r, c } = hint.targetCell;
         state.playerGrid[r][c] = hint.digit;
@@ -4505,22 +4926,26 @@ function applyClassicSudokuHint(hint) {
         if (isBoardSolvedByPlayer()) {
             solveMetaBadgeEl.textContent = 'Solved by Player';
             bannerType = 'success';
-            bannerMsg = 'Congratulations! You solved the entire puzzle!';
+            bannerTitle = 'Puzzle complete!';
+            bannerDetail = 'Every cell is correct. Well done.';
         } else {
-            bannerMsg = `${hint.title}: placed ${hint.digit} at Row ${r + 1}, Column ${c + 1}.`;
+            bannerTitle = formatHintTitle(hint.title);
+            bannerDetail = `Placed ${hint.digit} at R${r + 1}C${c + 1}.`;
         }
     } else if (hint.type === 'eliminate_notes') {
         for (const { r, c, digit } of hint.eliminations) {
             state.notesGrid[r][c].delete(digit);
         }
-        bannerMsg = `${hint.title}: eliminated ${hint.eliminations.length} candidate note(s).`;
+        const nElim = hint.eliminations.length;
+        bannerTitle = formatHintTitle(hint.title);
+        bannerDetail = `Removed ${nElim} ${nElim === 1 ? 'note' : 'notes'}.`;
     }
 
     clearActiveHint();
     saveDraftToStorage();
     renderAll();
-    if (bannerMsg) {
-        showBanner(bannerType, bannerMsg);
+    if (bannerTitle || bannerDetail) {
+        showBanner(bannerType, bannerDetail, { title: bannerTitle, detail: bannerDetail });
     }
 }
 
@@ -4534,6 +4959,7 @@ function handleClassicHintClick() {
                 state.selectedCell = { r: state.activeHint.targetCell.r, c: state.activeHint.targetCell.c };
             }
             renderAll();
+            requestAnimationFrame(() => scrollHintPanelIntoView(classicHintPanelEl));
             return;
         }
         applyClassicSudokuHint(state.activeHint);
@@ -4549,6 +4975,7 @@ function handleClassicHintClick() {
         state.selectedCell = { r: hint.targetCell.r, c: hint.targetCell.c };
     }
     renderAll();
+    requestAnimationFrame(() => scrollHintPanelIntoView(classicHintPanelEl));
 }
 
 function toggleSudokuSolutionVisibility() {
@@ -5408,7 +5835,10 @@ function _finishNonogramStrokeCheck() {
         validateNonogramState(false);
         renderNonogramResultPanel();
         updateControlsUI();
-        showBanner('success', 'Congratulations! You solved the Nonogram puzzle!');
+        showBanner('success', 'Every cell is correct. Well done.', {
+            title: 'Puzzle complete!',
+            detail: 'Every cell is correct. Well done.',
+        });
         return true;
     }
     saveDraftToStorage();
@@ -5924,7 +6354,14 @@ async function startNonogramPlayMode() {
         ng.resultMessage = `Playing ${ng.rows}\u00d7${ng.cols} puzzle. Left-click/drag to fill, right-click for \u00d7, or click Hint.`;
         saveDraftToStorage();
         renderNonogramAll();
-        showBanner('info', 'Play mode started! Click or drag to fill \u25a0, right-click for \u00d7, or use Hint for logical next steps.');
+        const isCoarsePointer = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+        const nonoPlayDetail = isCoarsePointer
+            ? 'Tap or drag to fill, and switch to Cross for \u00d7.'
+            : 'Click or drag to fill, right-click for \u00d7.';
+        showBanner('info', nonoPlayDetail, {
+            title: 'Play mode is on',
+            detail: nonoPlayDetail,
+        });
     } catch (err) {
         showBanner('error', 'Unable to validate the puzzle right now. Please try again.');
     } finally {
@@ -5951,7 +6388,7 @@ function resetNonogramPlayBoard() {
     validateNonogramState(false);
     renderNonogramResultPanel();
     updateControlsUI();
-    showBanner('info', 'Cleared your marks back to start of puzzle.');
+    showBanner('info', 'Board reset');
 }
 
 function exitNonogramPlayToSetup() {
@@ -5968,7 +6405,10 @@ function exitNonogramPlayToSetup() {
     ng.steps = null;
     saveDraftToStorage();
     renderNonogramAll();
-    showBanner('info', 'Returned to Setup mode. You can now edit row and column clues.');
+    showBanner('info', 'You can change the clues again.', {
+        title: 'Editing the puzzle',
+        detail: 'You can change the clues again.',
+    });
 }
 
 function computeNonogramBoardHash() {
@@ -6672,12 +7112,14 @@ function applyNonogramHint(hintObj) {
         applyNonogramAutoCrossOnLines(touchedRows, touchedCols, hasZeroSet);
     }
 
-    const bannerMsg = hintObj.isError
-        ? `${hintObj.title}: cleared ${hintObj.cells.length} conflicting cell(s).`
-        : `${hintObj.title}: applied ${hintObj.cells.length} cell(s).`;
+    const hintTitle = formatHintTitle(hintObj.title);
+    const nCells = hintObj.cells.length;
+    const hintDetail = hintObj.isError
+        ? `Cleared ${nCells} conflicting ${nCells === 1 ? 'cell' : 'cells'}.`
+        : `Applied ${nCells} ${nCells === 1 ? 'cell' : 'cells'}.`;
 
     if (!_finishNonogramStrokeCheck()) {
-        showBanner('info', bannerMsg);
+        showBanner('info', hintDetail, { title: hintTitle, detail: hintDetail });
     }
 }
 
@@ -6725,6 +7167,7 @@ async function handleNonogramHintClick() {
             renderNonogramPlayGrid();
             validateNonogramState(false);
             updateControlsUI();
+            requestAnimationFrame(() => scrollHintPanelIntoView(nonogramHintPanelEl));
             return;
         }
         applyNonogramHint(ng.hintState.hint);
@@ -6746,6 +7189,7 @@ async function handleNonogramHintClick() {
     renderNonogramPlayGrid();
     validateNonogramState(false);
     updateControlsUI();
+    requestAnimationFrame(() => scrollHintPanelIntoView(nonogramHintPanelEl));
 }
 
 function toggleNonogramSolutionVisibility() {
@@ -6928,30 +7372,59 @@ async function handleNonogramImageFile(file) {
             ng.steps = data.steps;
             ng.statusText = 'Solved';
             ng.statusKind = 'success';
-            ng.resultMessage = `Extracted ${ng.rows}\u00d7${ng.cols} puzzle cleanly and solved in ${data.solve_ms} ms (${data.steps} steps).`;
-            showBanner('success', `Nonogram solved from image in ${data.solve_ms} ms (${data.steps} steps)!`);
+            const solveDetail = `Solved in ${data.solve_ms} ms (${data.steps} ${data.steps === 1 ? 'step' : 'steps'})`;
+            ng.resultMessage = `Extracted ${ng.rows}\u00d7${ng.cols} puzzle cleanly and solved in ${data.solve_ms} ms (${data.steps} ${data.steps === 1 ? 'step' : 'steps'}).`;
+            showBanner('success', solveDetail, { title: 'Solved', detail: solveDetail });
         } else {
             ng.solutionGrid = null;
             ng.isSolved = false;
             ng.solveMs = data.solve_ms ? data.solve_ms : null;
             ng.steps = data.steps ? data.steps : null;
+            const uncertainCount = ng.uncertainRows.size + ng.uncertainCols.size;
             const hasIssues = Boolean(
                 data.warning ||
-                ng.uncertainRows.size ||
-                ng.uncertainCols.size ||
+                uncertainCount > 0 ||
                 ng.serverInvalidRows.size ||
                 ng.serverInvalidCols.size
             );
+            const cleanTitle = `${ng.rows}\u00d7${ng.cols} clues found`;
             if (hasIssues) {
-                ng.statusText = (ng.uncertainRows.size || ng.uncertainCols.size) ? 'Needs Review' : 'Check Clues';
+                ng.statusText = uncertainCount > 0 ? 'Needs Review' : 'Check Clues';
                 ng.statusKind = (ng.serverInvalidRows.size || ng.serverInvalidCols.size) ? 'error' : 'warning';
-                ng.resultMessage = data.warning || 'Please inspect the highlighted clues and click Play Puzzle or Solve Puzzle.';
-                showBanner('warning', ng.resultMessage, { showActions: true });
+                if (data.warning) {
+                    ng.resultMessage = data.warning;
+                    showBanner('warning', data.warning, {
+                        title: 'Check the highlighted parts',
+                        detail: data.warning,
+                        showActions: true,
+                    });
+                } else if (uncertainCount > 0) {
+                    const detail = `${uncertainCount} ${uncertainCount === 1 ? 'cell is' : 'cells are'} highlighted in yellow. Check ${uncertainCount === 1 ? 'it' : 'them'} first.`;
+                    ng.resultMessage = detail;
+                    showBanner('warning', detail, {
+                        title: cleanTitle,
+                        detail,
+                        showActions: true,
+                    });
+                } else {
+                    const detail = 'Check the highlighted clues, then solve it or play it yourself.';
+                    ng.resultMessage = detail;
+                    showBanner('warning', detail, {
+                        title: 'Check the highlighted parts',
+                        detail,
+                        showActions: true,
+                    });
+                }
             } else {
                 ng.statusText = 'Clues Ready';
                 ng.statusKind = 'neutral';
+                const detail = 'Compare the board with your picture, then solve it or play it yourself.';
                 ng.resultMessage = `Extracted ${ng.rows}\u00d7${ng.cols} clues. Click Play Puzzle to solve yourself with Hints, or click Solve Puzzle.`;
-                showBanner('info', ng.resultMessage, { showActions: true });
+                showBanner('info', detail, {
+                    title: cleanTitle,
+                    detail,
+                    showActions: true,
+                });
             }
         }
         saveDraftToStorage();
@@ -7051,7 +7524,8 @@ async function solveNonogramManual() {
         validateNonogramState(false);
         renderNonogramResultPanel();
         updateControlsUI();
-        showBanner('success', `Nonogram solved in ${ng.solveMs} ms (${ng.steps} steps)!`);
+        const nonoSolveDetail = `Solved in ${ng.solveMs} ms (${ng.steps} ${ng.steps === 1 ? 'step' : 'steps'})`;
+        showBanner('success', nonoSolveDetail, { title: 'Solved', detail: nonoSolveDetail });
     } catch (err) {
         showBanner('error', 'Unable to solve the Nonogram puzzle right now. Please try again.');
     } finally {
@@ -7286,21 +7760,34 @@ async function handleImageFile(file) {
             state.isSolvedView = false;
             solveMetaBadgeEl.textContent = '';
             hideUploadError();
-            const summary = state.gameMode === 'classic'
-                ? `Extracted ${data.num_givens} digits`
-                : `Extracted ${state.cages.length} cages (total ${data.total_cage_sum}/405)`;
-            if (data.warning || state.uncertainCells.size > 0) {
-                showBanner(
-                    'warning',
-                    data.warning || `${summary} with ${state.uncertainCells.size} uncertain cell(s) highlighted in yellow. Edit if needed, then click Play Puzzle or Solve Puzzle.`,
-                    { showActions: true }
-                );
+            const cageCount = state.cages.length;
+            const givenExtra = data.num_givens > 0
+                ? ` (${data.num_givens} ${data.num_givens === 1 ? 'digit' : 'digits'})`
+                : '';
+            const summaryTitle = state.gameMode === 'classic'
+                ? `${data.num_givens} ${data.num_givens === 1 ? 'digit' : 'digits'} found`
+                : `${cageCount} ${cageCount === 1 ? 'cage' : 'cages'} found, total ${data.total_cage_sum}/405${givenExtra}`;
+            if (data.warning) {
+                showBanner('warning', data.warning, {
+                    title: 'Check the highlighted parts',
+                    detail: data.warning,
+                    showActions: true,
+                });
+            } else if (state.uncertainCells.size > 0) {
+                const k = state.uncertainCells.size;
+                const detail = `${k} ${k === 1 ? 'cell is' : 'cells are'} highlighted in yellow. Check ${k === 1 ? 'it' : 'them'} first.`;
+                showBanner('warning', detail, {
+                    title: summaryTitle,
+                    detail,
+                    showActions: true,
+                });
             } else {
-                showBanner(
-                    'info',
-                    `${summary}. Edit if needed, click Play Puzzle to play yourself, or click Solve Puzzle.`,
-                    { showActions: true }
-                );
+                const detail = 'Compare the board with your picture, then solve it or play it yourself.';
+                showBanner('info', detail, {
+                    title: summaryTitle,
+                    detail,
+                    showActions: true,
+                });
             }
         } else {
             state.solutionGrid = data.solution_grid;
@@ -7310,7 +7797,7 @@ async function handleImageFile(file) {
                 : `Solved in ${data.solve_ms} ms · Total ${data.total_cage_sum}/405`;
             solveMetaBadgeEl.textContent = metaText;
             hideUploadError();
-            showBanner('success', `Puzzle solved from image (${metaText})!`);
+            showBanner('success', metaText, { title: 'Solved', detail: metaText });
         }
         saveDraftToStorage();
         renderAll();
@@ -7371,7 +7858,7 @@ async function solveManualPuzzle() {
         const metaText = `Solved in ${data.solve_ms} ms`;
         solveMetaBadgeEl.textContent = metaText;
         saveDraftToStorage();
-        showBanner('success', `Puzzle solved (${metaText})!`);
+        showBanner('success', metaText, { title: 'Solved', detail: metaText });
         renderAll();
     } catch (err) {
         showBanner('error', 'Unable to solve the puzzle right now. Please try again.');
@@ -7467,6 +7954,9 @@ document.querySelectorAll('.nono-preset-btn').forEach(btn => {
     });
 });
 btnCloseBannerEl.addEventListener('click', hideBanner);
+if (btnCloseToastEl) {
+    btnCloseToastEl.addEventListener('click', hideToast);
+}
 if (btnBannerSolveEl) {
     btnBannerSolveEl.addEventListener('click', async () => {
         if (state.gameMode === 'nonogram') {
@@ -7792,6 +8282,9 @@ document.addEventListener('paste', (e) => {
 let lastNonoViewportMode = getNonogramViewportMode();
 let nonoResizeTimer = null;
 window.addEventListener('resize', () => {
+    if (toastEl && toastEl.classList.contains('is-visible')) {
+        updateToastTopPosition();
+    }
     clearTimeout(nonoResizeTimer);
     nonoResizeTimer = setTimeout(() => {
         const nextMode = getNonogramViewportMode();
@@ -7805,6 +8298,11 @@ window.addEventListener('resize', () => {
         }
     }, 150);
 });
+window.addEventListener('scroll', () => {
+    if (toastEl && toastEl.classList.contains('is-visible')) {
+        updateToastTopPosition();
+    }
+}, { passive: true });
 
 // Khởi chạy ban đầu
 const curPathname = (window.location.pathname || '/').replace(/\/+$/, '').toLowerCase() || '/';
