@@ -11,6 +11,7 @@ PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PACKAGE_DIR not in sys.path:
     sys.path.insert(0, PACKAGE_DIR)
 
+from ocr.clue_reader import ClueStripReader, fuse_clues, greedy_decode
 from ocr.deskew import refit_printed_lattice, straighten_board_image
 from ocr.digit_cnn import NonogramDigitCNN, prepare_cnn_digit_canvas
 from ocr.features import (
@@ -22,6 +23,8 @@ from ocr.features import (
 from ocr.layout_detector import get_layout_detector
 
 NONOGRAM_MODEL_PATH = os.path.join(os.path.dirname(DEFAULT_MODEL_PATH), "nonogram_digit_model.npz")
+NONOGRAM_CLUE_ROWS_PATH = os.path.join(os.path.dirname(DEFAULT_MODEL_PATH), "nonogram_clue_rows.onnx")
+NONOGRAM_CLUE_COLS_PATH = os.path.join(os.path.dirname(DEFAULT_MODEL_PATH), "nonogram_clue_cols.onnx")
 NONOGRAM_SOLVER_BIN = os.path.join(
     PACKAGE_DIR, "solvers", "nonogram_solver.exe" if os.name == "nt" else "nonogram_solver"
 )
@@ -2283,6 +2286,17 @@ def locate_nonogram_board(bgr: np.ndarray) -> Tuple[np.ndarray, Optional[Dict[st
     return bgr, reg
 
 
+def _load_clue_reader() -> Optional[ClueStripReader]:
+    """Clue-strip reader, or None when its models or onnxruntime are unavailable (the digit OCR then works alone)."""
+    if not (os.path.isfile(NONOGRAM_CLUE_ROWS_PATH) and os.path.isfile(NONOGRAM_CLUE_COLS_PATH)):
+        return None
+    try:
+        return ClueStripReader(NONOGRAM_CLUE_ROWS_PATH, NONOGRAM_CLUE_COLS_PATH)
+    except Exception as exc:
+        sys.stderr.write(f"[WARN] Nonogram clue strip reader unavailable: {exc!r}\n")
+        return None
+
+
 class NonogramOCR:
     """
     Multi-font template OCR specialized for Nonogram clues (both 1-digit and 2-digit numbers,
@@ -2303,6 +2317,45 @@ class NonogramOCR:
             model_path = NONOGRAM_MODEL_PATH if self._has_nonogram_model else DEFAULT_MODEL_PATH
             self.neural_clf = TrainedDigitClassifier(model_path=model_path)
             self.cnn_clf = NonogramDigitCNN()
+        self.clue_reader = _load_clue_reader() if use_neural_model else None
+
+    def _apply_strip_reader(
+        self,
+        reg: Dict[str, Any],
+        row_clues: List[List[int]],
+        col_clues: List[List[int]],
+        uncertain_rows: List[int],
+        uncertain_cols: List[int],
+    ) -> Tuple[List[List[int]], List[List[int]], List[int], List[int]]:
+        """Cross-check the digit OCR with the whole-strip reader.
+
+        A digit OCR reading that is solvable is kept and only loses the doubts the strip reader settles.
+        Otherwise both readings are fused under the board constraints; lines that the constraints had to
+        bend without support from either reader are reported as uncertain, so the web app asks the user
+        instead of solving a wrong board.
+        """
+        if self.clue_reader is None:
+            return row_clues, col_clues, uncertain_rows, uncertain_cols
+        try:
+            row_lp, col_lp = self.clue_reader.log_probs(reg)
+        except Exception as exc:
+            sys.stderr.write(f"[WARN] Nonogram clue strip reader failed: {exc!r}\n")
+            return row_clues, col_clues, uncertain_rows, uncertain_cols
+        # None = solver timed out or is missing although the sums match: do not replace such a reading either
+        if _can_solve_nonogram(row_clues, col_clues) is not False:
+            return (
+                row_clues,
+                col_clues,
+                [r for r in uncertain_rows if greedy_decode(row_lp[r]) != row_clues[r]],
+                [c for c in uncertain_cols if greedy_decode(col_lp[c]) != col_clues[c]],
+            )
+        fused = fuse_clues(row_lp, col_lp, row_clues, col_clues, _can_solve_nonogram)
+        doubtful_rows, doubtful_cols = fused.doubtful_rows, fused.doubtful_cols
+        if fused.solvable:
+            # A bent line that the digit OCR read the same way on its own is confirmed, do not bother the user with it
+            doubtful_rows = [r for r in doubtful_rows if fused.rows[r] != row_clues[r]]
+            doubtful_cols = [c for c in doubtful_cols if fused.cols[c] != col_clues[c]]
+        return fused.rows, fused.cols, doubtful_rows, doubtful_cols
 
     def _build_template_bank(self) -> None:
         self.templates = get_digit_template_bank()
@@ -4044,6 +4097,12 @@ class NonogramOCR:
             for c, (s, m) in enumerate(col_scores):
                 if col_clues[c] and (m < 0.06 or s < 0.82) and c not in uncertain_cols:
                     uncertain_cols.append(c)
+
+        row_clues, col_clues, uncertain_rows, uncertain_cols = self._apply_strip_reader(
+            reg, row_clues, col_clues, uncertain_rows, uncertain_cols
+        )
+        row_sum = sum(sum(r) for r in row_clues)
+        col_sum = sum(sum(c) for c in col_clues)
 
         return {
             "success": True,
