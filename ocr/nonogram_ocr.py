@@ -11,6 +11,7 @@ PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PACKAGE_DIR not in sys.path:
     sys.path.insert(0, PACKAGE_DIR)
 
+from ocr.deskew import refit_printed_lattice, straighten_board_image
 from ocr.digit_cnn import NonogramDigitCNN, prepare_cnn_digit_canvas
 from ocr.features import (
     DEFAULT_MODEL_PATH,
@@ -2250,6 +2251,38 @@ def detect_nonogram_regions(
     return _post_refine_region_margins(bgr, gray, native_fallback if native_fallback is not None else reg, l_pred=l_pred)
 
 
+def _has_standard_grid_size(reg: Optional[Dict[str, Any]]) -> bool:
+    """True when both detected dimensions are multiples of 5, as in almost every published Nonogram."""
+    return reg is not None and (len(reg["y_lines"]) - 1) % 5 == 0 and (len(reg["x_lines"]) - 1) % 5 == 0
+
+
+def locate_nonogram_board(bgr: np.ndarray) -> Tuple[np.ndarray, Optional[Dict[str, Any]]]:
+    """Find the board, straightening tilted photos first. Returns (image the region refers to, region or None)."""
+    # Photos: make the grid lines axis-aligned first, every later step assumes a straight grid
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    straight, was_warped = straighten_board_image(bgr)
+    if was_warped:
+        straight_gray = cv2.cvtColor(straight, cv2.COLOR_BGR2GRAY)
+        reg = detect_nonogram_regions(straight, straight_gray)
+        if reg is not None:
+            refit_printed_lattice(reg)
+        use_straight = _has_standard_grid_size(reg)
+        if not use_straight:
+            # Unusual size after warping (curved page, over-correction): keep the original image if it reads better
+            orig_reg = detect_nonogram_regions(bgr, gray)
+            if orig_reg is not None and (
+                reg is None or orig_reg["subcell_mode"] or _has_standard_grid_size(orig_reg)
+            ):
+                reg = orig_reg
+            else:
+                use_straight = reg is not None
+        if use_straight:
+            return straight, reg
+    else:
+        reg = detect_nonogram_regions(bgr, gray)
+    return bgr, reg
+
+
 class NonogramOCR:
     """
     Multi-font template OCR specialized for Nonogram clues (both 1-digit and 2-digit numbers,
@@ -3486,8 +3519,7 @@ class NonogramOCR:
         if bgr is None:
             return {"success": False, "error": "Could not read the uploaded image."}
 
-        gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
-        reg = detect_nonogram_regions(bgr, gray)
+        bgr, reg = locate_nonogram_board(bgr)
         if reg is None:
             return {
                 "success": False,
