@@ -27,9 +27,9 @@ const ROUTE_SEO_META = {
     title: 'Killer Sudoku Solver — Online & Screenshot | PuzzleSolver',
     description:
       'Free Killer Sudoku solver. Enter cages manually or upload a Killer Sudoku screenshot to solve the puzzle instantly.',
-    h1: 'Killer Sudoku Solver — Solve from Screenshot',
+    h1: 'Killer Sudoku Solver: from photo to solution',
     intro:
-      'Upload or paste a Killer Sudoku screenshot to automatically detect dashed cages, corner sums, and digits, then solve the 9×9 board in seconds.',
+      'Upload a screenshot or photo. We read the cages, sums and digits, then solve the puzzle or guide you step by step.',
     uploadTitle: 'Upload a Killer Sudoku Screenshot',
     jsonLd: buildRouteJsonLd(
       'PuzzleSolver Killer Sudoku Solver',
@@ -43,9 +43,9 @@ const ROUTE_SEO_META = {
     title: 'Sudoku Solver — Free Online & Screenshot | PuzzleSolver',
     description:
       'Free 9x9 Sudoku solver. Enter numbers manually or upload a Sudoku screenshot to solve the puzzle instantly.',
-    h1: 'Classic Sudoku Solver — Solve from Screenshot',
+    h1: 'Sudoku Solver: from photo to solution',
     intro:
-      'Upload or paste a Classic Sudoku screenshot or photo—including newspaper scans and dark mode—to read the grid and solve it instantly.',
+      'Upload a screenshot, a photo or a newspaper grid. We read the digits, then solve the puzzle or guide you step by step.',
     uploadTitle: 'Upload a Classic Sudoku Screenshot',
     jsonLd: buildRouteJsonLd(
       'PuzzleSolver Classic Sudoku Solver',
@@ -59,9 +59,9 @@ const ROUTE_SEO_META = {
     title: 'Nonogram Solver — Online & Screenshot (Picross) | PuzzleSolver',
     description:
       'Free Nonogram & Picross solver. Enter row and column clues or upload a Nonogram screenshot to solve grids from 4x4 up to 35x35+.',
-    h1: 'Nonogram & Picross Solver — Solve from Screenshot',
+    h1: 'Nonogram Solver: from photo to picture',
     intro:
-      'Upload or paste a Nonogram or Picross screenshot (4×4 up to 35×35+) to read row and column clues automatically and get the full solution instantly.',
+      'Upload a Nonogram or Picross puzzle. We read the row and column clues, then reveal the picture or guide you line by line.',
     uploadTitle: 'Upload a Nonogram Screenshot',
     jsonLd: buildRouteJsonLd(
       'PuzzleSolver Nonogram & Picross Solver',
@@ -207,6 +207,11 @@ export async function onRequest(context) {
     .on('script#page-jsonld', {
       element(el) {
         el.setInnerContent(meta.jsonLd, { html: true });
+      },
+    })
+    .on('#hero', {
+      element(el) {
+        el.setAttribute('data-mode', meta.mode);
       },
     })
     .on('h1#page-seo-h1', {

@@ -114,8 +114,8 @@ INDEX_ROUTE_SEO_META: Dict[str, Dict[str, Any]] = {
         "canonical": "https://puzzlesolver.xyz/killer-sudoku-solver",
         "title": "Killer Sudoku Solver — Online & Screenshot | PuzzleSolver",
         "description": "Free Killer Sudoku solver. Enter cages manually or upload a Killer Sudoku screenshot to solve the puzzle instantly.",
-        "h1": "Killer Sudoku Solver — Solve from Screenshot",
-        "intro": "Upload or paste a Killer Sudoku screenshot to automatically detect dashed cages, corner sums, and digits, then solve the 9×9 board in seconds.",
+        "h1": "Killer Sudoku Solver: from photo to solution",
+        "intro": "Upload a screenshot or photo. We read the cages, sums and digits, then solve the puzzle or guide you step by step.",
         "upload_title": "Upload a Killer Sudoku Screenshot",
         "json_ld": _build_route_jsonld(
             "PuzzleSolver Killer Sudoku Solver",
@@ -128,8 +128,8 @@ INDEX_ROUTE_SEO_META: Dict[str, Dict[str, Any]] = {
         "canonical": "https://puzzlesolver.xyz/sudoku-solver",
         "title": "Sudoku Solver — Free Online & Screenshot | PuzzleSolver",
         "description": "Free 9x9 Sudoku solver. Enter numbers manually or upload a Sudoku screenshot to solve the puzzle instantly.",
-        "h1": "Classic Sudoku Solver — Solve from Screenshot",
-        "intro": "Upload or paste a Classic Sudoku screenshot or photo—including newspaper scans and dark mode—to read the grid and solve it instantly.",
+        "h1": "Sudoku Solver: from photo to solution",
+        "intro": "Upload a screenshot, a photo or a newspaper grid. We read the digits, then solve the puzzle or guide you step by step.",
         "upload_title": "Upload a Classic Sudoku Screenshot",
         "json_ld": _build_route_jsonld(
             "PuzzleSolver Classic Sudoku Solver",
@@ -142,8 +142,8 @@ INDEX_ROUTE_SEO_META: Dict[str, Dict[str, Any]] = {
         "canonical": "https://puzzlesolver.xyz/nonogram-solver",
         "title": "Nonogram Solver — Online & Screenshot (Picross) | PuzzleSolver",
         "description": "Free Nonogram & Picross solver. Enter row and column clues or upload a Nonogram screenshot to solve grids from 4x4 up to 35x35+.",
-        "h1": "Nonogram & Picross Solver — Solve from Screenshot",
-        "intro": "Upload or paste a Nonogram or Picross screenshot (4×4 up to 35×35+) to read row and column clues automatically and get the full solution instantly.",
+        "h1": "Nonogram Solver: from photo to picture",
+        "intro": "Upload a Nonogram or Picross puzzle. We read the row and column clues, then reveal the picture or guide you line by line.",
         "upload_title": "Upload a Nonogram Screenshot",
         "json_ld": _build_route_jsonld(
             "PuzzleSolver Nonogram & Picross Solver",
@@ -268,6 +268,12 @@ def render_index_for_route(route_path: str) -> Optional[bytes]:
         count=1,
     )
     target_mode = meta["mode"]
+    text = re.sub(
+        r'(<section id="hero"[^>]*?data-mode=")[^"]*(")',
+        rf"\g<1>{target_mode}\g<2>",
+        text,
+        count=1,
+    )
     active_mode_cls = "px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm whitespace-nowrap text-center"
     inactive_mode_cls = "px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap text-center"
 
@@ -1036,6 +1042,12 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             "/sample-puzzles/killer.png": ("sample-puzzles/killer.png", "image/png", False),
             "/sample-puzzles/classic.png": ("sample-puzzles/classic.png", "image/png", False),
             "/sample-puzzles/nonogram.png": ("sample-puzzles/nonogram.png", "image/png", False),
+            "/sample-puzzles/hero-killer-before.webp": ("sample-puzzles/hero-killer-before.webp", "image/webp", False),
+            "/sample-puzzles/hero-killer-after.webp": ("sample-puzzles/hero-killer-after.webp", "image/webp", False),
+            "/sample-puzzles/hero-classic-before.webp": ("sample-puzzles/hero-classic-before.webp", "image/webp", False),
+            "/sample-puzzles/hero-classic-after.webp": ("sample-puzzles/hero-classic-after.webp", "image/webp", False),
+            "/sample-puzzles/hero-nonogram-before.webp": ("sample-puzzles/hero-nonogram-before.webp", "image/webp", False),
+            "/sample-puzzles/hero-nonogram-after.webp": ("sample-puzzles/hero-nonogram-after.webp", "image/webp", False),
             "/app.js": ("app.js", "application/javascript; charset=utf-8", False),
             "/cage-calculator.js": ("cage-calculator.js", "application/javascript; charset=utf-8", False),
             "/styles.css": ("styles.css", "text/css; charset=utf-8", False),

@@ -68,6 +68,9 @@ let isFetchingSample = false;
 
 // ======================== THAM CHIẾU DOM ========================
 const appHeaderEl = document.getElementById('app-header');
+const heroEl = document.getElementById('hero');
+const sudokuToolsCardEl = document.getElementById('sudoku-tools-card');
+const nonogramToolsCardEl = document.getElementById('nonogram-tools-card');
 const boardFrameEl = document.getElementById('sudoku-board-frame');
 const boardEl = document.getElementById('sudoku-board');
 const cageSvgEl = document.getElementById('cage-svg');
@@ -1132,22 +1135,22 @@ const MODE_SEO_META = {
         path: '/killer-sudoku-solver',
         title: 'Killer Sudoku Solver — Online & Screenshot | PuzzleSolver',
         description: 'Free Killer Sudoku solver. Upload a Killer Sudoku screenshot or enter cages to solve the puzzle instantly.',
-        h1: 'Killer Sudoku Solver — Solve from Screenshot',
-        intro: 'Upload or paste a Killer Sudoku screenshot to automatically detect dashed cages, corner sums, and digits, then solve the 9×9 board in seconds.',
+        h1: 'Killer Sudoku Solver: from photo to solution',
+        intro: 'Upload a screenshot or photo. We read the cages, sums and digits, then solve the puzzle or guide you step by step.',
     },
     classic: {
         path: '/sudoku-solver',
         title: 'Sudoku Solver — Free Online & Screenshot | PuzzleSolver',
         description: 'Free 9x9 Sudoku solver. Upload a Sudoku screenshot or photo to solve the puzzle instantly.',
-        h1: 'Classic Sudoku Solver — Solve from Screenshot',
-        intro: 'Upload or paste a Classic Sudoku screenshot or photo—including newspaper scans and dark mode—to read the grid and solve it instantly.',
+        h1: 'Sudoku Solver: from photo to solution',
+        intro: 'Upload a screenshot, a photo or a newspaper grid. We read the digits, then solve the puzzle or guide you step by step.',
     },
     nonogram: {
         path: '/nonogram-solver',
         title: 'Nonogram Solver — Online & Screenshot (Picross) | PuzzleSolver',
         description: 'Free Nonogram & Picross solver. Upload a Nonogram screenshot to solve grids from 4x4 up to 35x35+ instantly.',
-        h1: 'Nonogram & Picross Solver — Solve from Screenshot',
-        intro: 'Upload or paste a Nonogram or Picross screenshot (4×4 up to 35×35+) to read row and column clues automatically and get the full solution instantly.',
+        h1: 'Nonogram Solver: from photo to picture',
+        intro: 'Upload a Nonogram or Picross puzzle. We read the row and column clues, then reveal the picture or guide you line by line.',
     },
 };
 
@@ -1176,6 +1179,7 @@ function syncSeoMetaForMode(mode, updatePath = false) {
     if (h1El && meta.h1) h1El.textContent = meta.h1;
     const introEl = document.getElementById('page-seo-intro');
     if (introEl && meta.intro) introEl.textContent = meta.intro;
+    if (heroEl) heroEl.setAttribute('data-mode', mode);
     if (updatePath) {
         if (curPath === '/' || curPath === '/sudoku-solver' || curPath === '/killer-sudoku-solver' || curPath === '/nonogram-solver') {
             window.history.replaceState(null, '', meta.path);
@@ -1677,9 +1681,12 @@ function updateControlsUI() {
     const isClassic = state.gameMode === 'classic';
     const isNonogram = state.gameMode === 'nonogram';
 
+    if (heroEl) heroEl.setAttribute('data-mode', state.gameMode);
+    document.body.classList.toggle('has-puzzle', !isCurrentModeEmptyForSample());
+
     // Header mode buttons
-    const activeModeCls = 'px-2.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm whitespace-nowrap';
-    const inactiveModeCls = 'px-2.5 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap';
+    const activeModeCls = 'px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm whitespace-nowrap text-center';
+    const inactiveModeCls = 'px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap text-center';
     btnModeKillerEl.className = state.gameMode === 'killer' ? activeModeCls : inactiveModeCls;
     btnModeClassicEl.className = isClassic ? activeModeCls : inactiveModeCls;
     btnModeNonogramEl.className = isNonogram ? activeModeCls : inactiveModeCls;
@@ -1690,30 +1697,38 @@ function updateControlsUI() {
     sudokuWorkspaceEl.classList.toggle('hidden', isNonogram);
     nonogramWorkspaceEl.classList.toggle('hidden', !isNonogram);
 
+    if (uploadSubtitleEl) {
+        uploadSubtitleEl.innerHTML = 'Drop, paste (<kbd class="px-1.5 py-0.5 text-[11px] bg-slate-100 border border-slate-300 rounded">Ctrl+V</kbd>) or browse &middot; JPG, PNG, WEBP';
+    }
+
     if (isNonogram) {
         uploadTitleEl.textContent = 'Upload a Nonogram Screenshot';
-        uploadSubtitleEl.innerHTML = 'Drop a screenshot anywhere, paste (<kbd class="px-1.5 py-0.5 text-[11px] bg-slate-100 border border-slate-300 rounded">Ctrl+V</kbd>), or capture &middot; JPG, PNG, WEBP';
         const ng = state.nonogram;
         const isPlay = Boolean(ng.isPlayMode && !ng.isSolved);
         const hasNonogramClues = ng.rowTexts.some(t => t.trim() !== '') || ng.colTexts.some(t => t.trim() !== '');
         const hasPlayerMarks = isPlay && Array.isArray(ng.playerGrid) && ng.playerGrid.some(row => row.some(v => v !== -1));
 
+        if (nonogramToolsCardEl) {
+            nonogramToolsCardEl.classList.toggle('is-solved-view', ng.isSolved);
+        }
         if (nonogramBoardHintEl) {
             nonogramBoardHintEl.textContent = ng.isSolved
-                ? 'Puzzle solved! Toggle Hide Solution or click Solve New to start another puzzle.'
+                ? 'Puzzle solved! Toggle Hide Solution or click Solve another puzzle to start again.'
                 : (isPlay
                     ? 'Clues are locked.'
                     : 'Enter space-separated clues per row/column. Leave empty or enter 0 for blank lines.');
         }
         if (nonogramToolsTitleEl) {
-            nonogramToolsTitleEl.textContent = isPlay ? 'Play' : 'Play, Hint & Solve';
+            nonogramToolsTitleEl.textContent = ng.isSolved ? 'Solved' : (isPlay ? 'Play' : 'Play, Hint & Solve');
         }
         if (nonogramToolsSubtitleEl) {
             nonogramToolsSubtitleEl.classList.toggle('hidden', isPlay);
-            if (!isPlay) {
-                nonogramToolsSubtitleEl.textContent = ng.isSolved
-                    ? 'Review or export the solution below, or start a new puzzle.'
-                    : 'Upload a screenshot above or enter clues, then click Play Puzzle or Solve Puzzle.';
+            if (ng.isSolved) {
+                nonogramToolsSubtitleEl.textContent = ng.statusText === 'Solved by Player'
+                    ? 'Solved by you'
+                    : (ng.solveMs !== null ? `Solved in ${ng.solveMs} ms` : 'Puzzle complete');
+            } else if (!isPlay) {
+                nonogramToolsSubtitleEl.textContent = 'Upload a screenshot above or enter clues, then click Play Puzzle or Solve Puzzle.';
             }
         }
 
@@ -1759,8 +1774,8 @@ function updateControlsUI() {
         btnNonogramPlayEl.classList.toggle('hidden', !showPlayStartBtn);
         btnNonogramPlayEl.disabled = locked || !hasNonogramClues;
         if (btnNonogramGuideEl) {
-            btnNonogramGuideEl.classList.toggle('col-span-2', !showPlayStartBtn);
-            btnNonogramGuideEl.classList.toggle('col-span-1', showPlayStartBtn);
+            btnNonogramGuideEl.classList.toggle('col-span-2', isPlay);
+            btnNonogramGuideEl.classList.toggle('col-span-1', !isPlay);
         }
 
         btnNonogramSolveEl.classList.toggle('hidden', ng.isSolved);
@@ -1773,7 +1788,7 @@ function updateControlsUI() {
             if (btnBannerPlayEl) btnBannerPlayEl.disabled = btnNonogramPlayEl.disabled;
         }
         if (btnTrySampleEl) {
-            const showSample = !hasNonogramClues && !ng.isSolved && !isPlay;
+            const showSample = isCurrentModeEmptyForSample();
             btnTrySampleEl.classList.toggle('hidden', !showSample);
             btnTrySampleEl.disabled = locked || isFetchingSample;
         }
@@ -1782,6 +1797,9 @@ function updateControlsUI() {
         btnNonogramNewTopEl.classList.toggle('hidden', !ng.isSolved);
         btnNonogramToggleSolutionEl.classList.toggle('hidden', !ng.isSolved);
         btnNonogramToggleSolutionEl.textContent = ng.hideSolution ? 'Show Solution' : 'Hide Solution';
+        if (btnNonogramCopyTextEl) {
+            btnNonogramCopyTextEl.textContent = ng.isSolved ? 'Copy' : 'Copy Result';
+        }
         nonogramExportActionsEl.classList.toggle('hidden', !(ng.isSolved || hasPlayerMarks));
 
         // Active Hint UI (3 progressive levels)
@@ -1845,6 +1863,10 @@ function updateControlsUI() {
             btnNonogramHintEl.setAttribute('data-mode', 'idle');
         }
         return;
+    }
+
+    if (sudokuToolsCardEl) {
+        sudokuToolsCardEl.classList.toggle('is-solved-view', state.isSolvedView);
     }
 
     // Ẩn/hiện khu vực vùng (Cage Sum, Tô vùng, Xóa vùng) theo chế độ
@@ -1912,7 +1934,7 @@ function updateControlsUI() {
         cageSelectionBadgeEl.className = 'text-xs font-medium text-slate-500';
     } else {
         cageSelectionBadgeEl.textContent = 'No cage selected';
-        cageSelectionBadgeEl.className = 'text-xs font-medium text-slate-400';
+        cageSelectionBadgeEl.className = 'text-xs font-medium text-slate-600';
     }
 
     // Delete Cage works when either a cage or a caged cell is selected
@@ -1940,7 +1962,8 @@ function updateControlsUI() {
     btnExitPlayEl.disabled = locked;
     playQuickActionsEl.classList.toggle('hidden', !state.isPlayMode || state.isSolvedView);
 
-    const showSudokuHintPanel = (isClassic || state.gameMode === 'killer') && state.isPlayMode && !state.isSolvedView;
+    const wonInPlayMode = state.isPlayMode && !state.isSolvedView && isBoardSolvedByPlayer();
+    const showSudokuHintPanel = (isClassic || state.gameMode === 'killer') && state.isPlayMode && !state.isSolvedView && !wonInPlayMode;
     classicHintPanelEl.classList.toggle('hidden', !showSudokuHintPanel);
     btnClassicHintEl.disabled = locked || !showSudokuHintPanel;
     if (showSudokuHintPanel && state.activeHint) {
@@ -2107,15 +2130,19 @@ function updateControlsUI() {
     }
 
     const hidePlayBtn = state.isPlayMode || state.isSolvedView;
+    const guideFullWidth = state.isPlayMode && !state.isSolvedView;
     btnPlayPuzzleEl.classList.toggle('hidden', hidePlayBtn);
     btnPlayPuzzleEl.disabled = locked || state.isDrawingMode || !hasSudokuData;
     if (btnSudokuGuideEl) {
-        btnSudokuGuideEl.classList.toggle('col-span-2', hidePlayBtn);
-        btnSudokuGuideEl.classList.toggle('col-span-1', !hidePlayBtn);
+        btnSudokuGuideEl.classList.toggle('col-span-2', guideFullWidth);
+        btnSudokuGuideEl.classList.toggle('col-span-1', !guideFullWidth);
     }
 
     btnToggleSolutionEl.classList.toggle('hidden', !state.isSolvedView);
     btnToggleSolutionEl.textContent = state.hideSolvedCells ? 'Show Solution' : 'Hide Solution';
+    if (btnCopySudokuTextEl) {
+        btnCopySudokuTextEl.textContent = state.isSolvedView ? 'Copy' : 'Copy Grid';
+    }
 
     const hasAnySudokuContent = state.isSolvedView || hasSudokuData || hasPlayerActivity;
     sudokuExportActionsEl.classList.toggle('hidden', !hasAnySudokuContent);
@@ -2131,7 +2158,7 @@ function updateControlsUI() {
         if (btnBannerPlayEl) btnBannerPlayEl.disabled = btnPlayPuzzleEl.disabled;
     }
     if (btnTrySampleEl) {
-        const showSample = !hasSudokuData && !state.isSolvedView && !state.isPlayMode;
+        const showSample = isCurrentModeEmptyForSample();
         btnTrySampleEl.classList.toggle('hidden', !showSample);
         btnTrySampleEl.disabled = locked || isFetchingSample;
     }
@@ -2152,40 +2179,46 @@ function updateControlsUI() {
     solveMetaBadgeEl.classList.toggle('hidden', !solveMetaBadgeEl.textContent);
 
     if (sudokuToolsHeadingEl) {
-        sudokuToolsHeadingEl.classList.toggle('hidden', !state.isPlayMode);
-        sudokuToolsHeadingEl.classList.toggle('sm:block', !state.isPlayMode);
+        const hideHeadingOnMobile = !state.isPlayMode && !state.isSolvedView;
+        sudokuToolsHeadingEl.classList.toggle('hidden', hideHeadingOnMobile);
+        sudokuToolsHeadingEl.classList.toggle('sm:block', hideHeadingOnMobile);
     }
     if (sudokuToolsTitleEl) {
-        sudokuToolsTitleEl.textContent = state.isPlayMode ? 'Play' : 'Setup Tools';
+        sudokuToolsTitleEl.textContent = state.isSolvedView ? 'Solved' : (state.isPlayMode ? 'Play' : 'Setup Tools');
     }
     if (toolSubtitleEl) {
-        toolSubtitleEl.classList.toggle('hidden', state.isPlayMode);
-        toolSubtitleEl.classList.toggle('sm:block', !state.isPlayMode);
+        if (state.isSolvedView) {
+            toolSubtitleEl.classList.remove('hidden', 'sm:block');
+            toolSubtitleEl.textContent = solveMetaBadgeEl && solveMetaBadgeEl.textContent
+                ? solveMetaBadgeEl.textContent
+                : 'Puzzle solved.';
+        } else {
+            toolSubtitleEl.classList.toggle('hidden', state.isPlayMode);
+            toolSubtitleEl.classList.toggle('sm:block', !state.isPlayMode);
+        }
     }
 
     if (isClassic) {
-        if (!state.isPlayMode) {
+        if (!state.isPlayMode && !state.isSolvedView) {
             toolSubtitleEl.textContent = 'Enter given digits or upload a Classic Sudoku image, then click Play Puzzle or Solve Puzzle.';
         }
         uploadTitleEl.textContent = 'Upload a Classic Sudoku Screenshot';
-        uploadSubtitleEl.innerHTML = 'Drop a screenshot anywhere, paste (<kbd class="px-1.5 py-0.5 text-[11px] bg-slate-100 border border-slate-300 rounded">Ctrl+V</kbd>), or capture &middot; JPG, PNG, WEBP';
         boardHintEl.textContent = state.isPlayMode
             ? 'Black digits are locked.'
             : (state.isSolvedView
-                ? 'Full solution displayed. Click "Solve New" to enter or upload another puzzle.'
+                ? 'Full solution displayed. Click "Solve another puzzle" to enter or upload another puzzle.'
                 : 'Select a cell to enter given digits, then click Play Puzzle or Solve Puzzle.');
     } else {
-        if (!state.isPlayMode) {
+        if (!state.isPlayMode && !state.isSolvedView) {
             toolSubtitleEl.textContent = 'Enter digits, draw/select cages and sums, then click Play Puzzle or Solve Puzzle.';
         }
         uploadTitleEl.textContent = 'Upload a Killer Sudoku Screenshot';
-        uploadSubtitleEl.innerHTML = 'Drop a screenshot anywhere, paste (<kbd class="px-1.5 py-0.5 text-[11px] bg-slate-100 border border-slate-300 rounded">Ctrl+V</kbd>), or capture &middot; JPG, PNG, WEBP';
         boardHintEl.textContent = state.isPlayMode
             ? 'Black digits are locked.'
             : (state.isDrawingMode
                 ? 'Draw Cage mode: Tap or swipe adjacent cells to add, tap a selected cell to remove, then press ✓.'
                 : (state.isSolvedView
-                    ? 'Full solution displayed. Click "Solve New" to enter or upload another puzzle.'
+                    ? 'Full solution displayed. Click "Solve another puzzle" to enter or upload another puzzle.'
                     : 'Click once to select a cell; click twice on a caged cell to select its cage and set sum.'));
     }
 }
@@ -8328,6 +8361,7 @@ const urlMode = (new URLSearchParams(window.location.search).get('mode') || '').
 const initialModeOverride = pathMode
     || ((urlMode === 'killer' || urlMode === 'classic' || urlMode === 'nonogram') ? urlMode : null);
 loadDraftFromStorage(initialModeOverride);
+if (heroEl) heroEl.setAttribute('data-mode', state.gameMode);
 syncSeoMetaForMode(state.gameMode, false);
 if (pathMode) {
     const homeOverviewEl = getHomeOverviewEl();
