@@ -2,7 +2,8 @@ import os
 import subprocess
 import sys
 import tempfile
-from typing import Any, Dict, List, Optional, Tuple
+import time
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -11,7 +12,7 @@ PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PACKAGE_DIR not in sys.path:
     sys.path.insert(0, PACKAGE_DIR)
 
-from ocr.clue_reader import ClueStripReader, fuse_clues, greedy_decode
+from ocr.clue_reader import ClueStripReader, FusionResult, _doubtful_lines, fuse_clues, greedy_decode
 from ocr.deskew import refit_printed_lattice, straighten_board_image
 from ocr.digit_cnn import NonogramDigitCNN, prepare_cnn_digit_canvas
 from ocr.features import (
@@ -25,6 +26,8 @@ from ocr.layout_detector import get_layout_detector
 NONOGRAM_MODEL_PATH = os.path.join(os.path.dirname(DEFAULT_MODEL_PATH), "nonogram_digit_model.npz")
 NONOGRAM_CLUE_ROWS_PATH = os.path.join(os.path.dirname(DEFAULT_MODEL_PATH), "nonogram_clue_rows.onnx")
 NONOGRAM_CLUE_COLS_PATH = os.path.join(os.path.dirname(DEFAULT_MODEL_PATH), "nonogram_clue_cols.onnx")
+# Time budget for trying other grid positions when the first reading does not hold together (0 = never retry)
+GRID_RETRY_SECONDS = float(os.environ.get("NONOGRAM_GRID_RETRY_SECONDS", "4.0"))
 NONOGRAM_SOLVER_BIN = os.path.join(
     PACKAGE_DIR, "solvers", "nonogram_solver.exe" if os.name == "nt" else "nonogram_solver"
 )
@@ -2286,6 +2289,105 @@ def locate_nonogram_board(bgr: np.ndarray) -> Tuple[np.ndarray, Optional[Dict[st
     return bgr, reg
 
 
+def _flatten_illumination(bgr: np.ndarray) -> np.ndarray:
+    """Divide out slow brightness changes (shadows, uneven light) while keeping the local contrast."""
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    small = cv2.resize(gray, None, fx=0.125, fy=0.125, interpolation=cv2.INTER_AREA)
+    span = max(gray.shape) / 12.0
+    k = int(span / 8) | 1
+    background = cv2.morphologyEx(small, cv2.MORPH_CLOSE, np.ones((k, k), np.uint8))
+    background = cv2.GaussianBlur(background, (0, 0), max(1.0, span / 12))
+    background = cv2.resize(background, (gray.shape[1], gray.shape[0]))
+    gain = np.minimum(np.percentile(background, 90) / np.maximum(background, 12.0), 4.0)
+    return np.clip(bgr * gain[..., None], 0, 255).astype(np.uint8)
+
+
+def _detect_with_layout_box(bgr: np.ndarray) -> Optional[Dict[str, Any]]:
+    """Trust the layout network for the board position and only look for grid lines inside its box."""
+    layout = get_layout_detector().predict(bgr, min_conf=0.3)
+    if layout is None:
+        return None
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    return _refine_grid_inside_box(bgr, gray, layout["grid_box"], layout["x_clue_left"], layout["y_clue_top"])
+
+
+def _region_on_original(reg: Optional[Dict[str, Any]], scale: float, bgr: np.ndarray) -> Optional[Dict[str, Any]]:
+    """Map a region found on a processed copy (resized by `scale`) back to `bgr`; subcell regions are not supported."""
+    if reg is None or reg["subcell_mode"]:
+        return None
+    gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+    mapped = dict(reg)
+    mapped["bgr"] = bgr
+    mapped["work_gray"] = 255 - gray if np.median(reg["work_gray"]) > 127 > np.median(gray) else gray
+    mapped["y_lines"] = [int(round(v / scale)) for v in reg["y_lines"]]
+    mapped["x_lines"] = [int(round(v / scale)) for v in reg["x_lines"]]
+    mapped["y_clue_top"] = int(reg["y_clue_top"] / scale)
+    mapped["x_clue_left"] = int(reg["x_clue_left"] / scale)
+    return mapped
+
+
+def _alternative_regions(bgr: np.ndarray, max_scale: float) -> Iterator[Optional[Dict[str, Any]]]:
+    """Lazily detect the grid again on sharpened, resized and evenly lit copies, the most useful ones first.
+
+    Full detections on copies resized by more than `max_scale` are skipped, they would take too long.
+    """
+
+    def rescaled(image: np.ndarray, scale: float) -> Optional[Dict[str, Any]]:
+        interpolation = cv2.INTER_AREA if scale < 1 else cv2.INTER_CUBIC
+        copy = image if scale == 1 else cv2.resize(image, None, fx=scale, fy=scale, interpolation=interpolation)
+        return _region_on_original(detect_nonogram_regions(copy, cv2.cvtColor(copy, cv2.COLOR_BGR2GRAY)), scale, bgr)
+
+    sharp = cv2.addWeighted(bgr, 2.0, cv2.GaussianBlur(bgr, (0, 0), 1.5), -1.0, 0)
+    attempts = (
+        (0.0, lambda: _region_on_original(_detect_with_layout_box(sharp), 1.0, bgr)),
+        (0.0, lambda: _region_on_original(_detect_with_layout_box(bgr), 1.0, bgr)),
+        (1.5, lambda: rescaled(bgr, 1.5)),
+        (1.5, lambda: rescaled(_flatten_illumination(bgr), 1.5)),
+        (1.25, lambda: rescaled(bgr, 1.25)),
+        (0.67, lambda: rescaled(bgr, 0.67)),
+        (1.0, lambda: rescaled(_flatten_illumination(bgr), 1.0)),
+    )
+    for scale, attempt in attempts:
+        if scale > max_scale:
+            continue
+        try:
+            yield attempt()
+        except Exception as exc:
+            sys.stderr.write(f"[WARN] Nonogram grid retry failed: {exc!r}\n")
+            yield None
+
+
+def _is_same_grid(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
+    """Same number of lines and outer borders within 20% of a cell."""
+    for axis in ("y_lines", "x_lines"):
+        p, q = a[axis], b[axis]
+        if len(p) != len(q):
+            return False
+        tolerance = 0.2 * (p[-1] - p[0]) / (len(p) - 1)
+        if abs(p[0] - q[0]) > tolerance or abs(p[-1] - q[-1]) > tolerance:
+            return False
+    return True
+
+
+def _has_blank_border(rows: List[List[int]], cols: List[List[int]]) -> bool:
+    return not (rows[0] and rows[-1] and cols[0] and cols[-1])
+
+
+def _strip_blank_borders(lines: List[List[int]]) -> List[List[int]]:
+    filled = [i for i, clues in enumerate(lines) if clues]
+    return lines[filled[0] : filled[-1] + 1] if filled else []
+
+
+def _looks_like_whole_board(rows: List[List[int]], cols: List[List[int]]) -> bool:
+    """False when a solvable reading still suggests that the grid has superfluous empty lines at its border."""
+    if not _has_blank_border(rows, cols):
+        return True
+    if len(rows) % 5 or len(cols) % 5:
+        return False
+    # Published boards may start with one or two blank lines, three in a row mean a margin was counted as cells
+    return all(any(side) for lines in (rows, cols) for side in (lines[:3], lines[-3:]))
+
+
 def _load_clue_reader() -> Optional[ClueStripReader]:
     """Clue-strip reader, or None when its models or onnxruntime are unavailable (the digit OCR then works alone)."""
     if not (os.path.isfile(NONOGRAM_CLUE_ROWS_PATH) and os.path.isfile(NONOGRAM_CLUE_COLS_PATH)):
@@ -3567,12 +3669,115 @@ class NonogramOCR:
 
         return r_out, c_out, changed
 
-    def extract_clues(self, img_path: str) -> Dict[str, Any]:
+    @staticmethod
+    def _fused_result(fused: FusionResult) -> Dict[str, Any]:
+        """`extract_clues` result for a board read by the strip reader alone."""
+        return {
+            "success": True,
+            "rows": len(fused.rows),
+            "cols": len(fused.cols),
+            "row_clues": fused.rows,
+            "col_clues": fused.cols,
+            "uncertain_rows": sorted(fused.doubtful_rows),
+            "uncertain_cols": sorted(fused.doubtful_cols),
+            "row_total": int(sum(map(sum, fused.rows))),
+            "col_total": int(sum(map(sum, fused.cols))),
+            "auto_repaired": False,
+        }
+
+    def _retry_other_grids(
+        self, bgr: np.ndarray, reg: Optional[Dict[str, Any]], first: Dict[str, Any], locate_seconds: float
+    ) -> Dict[str, Any]:
+        """Look for a grid whose clues hold together when the first reading does not.
+
+        On a wrong grid the strip reader produces clues whose sums disagree or that have no solution, so a
+        reading that needs no bending proves its grid. A first reading that is already solvable and certain
+        is only ever replaced by the same board without superfluous blank border lines.
+        """
+        solvable: Optional[bool] = False
+        if first.get("success"):
+            solvable = _can_solve_nonogram(first["row_clues"], first["col_clues"])
+            if solvable is None:
+                return first
+        certain = bool(solvable) and not first["uncertain_rows"] and not first["uncertain_cols"]
+        if certain and _looks_like_whole_board(first["row_clues"], first["col_clues"]):
+            return first
+
+        seen = [reg] if reg is not None else []
+        best: Optional[Tuple[float, Dict[str, Any], FusionResult]] = None
+        deadline = time.monotonic() + GRID_RETRY_SECONDS
+        # A board that was slow to detect once is even slower on an enlarged copy: skip what cannot fit the budget
+        max_scale = GRID_RETRY_SECONDS / max(locate_seconds, 0.001)
+        for cand in _alternative_regions(bgr, max_scale):
+            if cand is not None and self._is_new_grid(cand, seen):
+                seen.append(cand)
+                cost, fused = self._verify_grid(cand)
+                if fused is not None and certain:
+                    trimmed = (_strip_blank_borders(first["row_clues"]), _strip_blank_borders(first["col_clues"]))
+                    if trimmed == (fused.rows, fused.cols):
+                        return self._fused_result(fused._replace(doubtful_rows=[], doubtful_cols=[]))
+                elif fused is not None and fused.confident:
+                    return self._fused_result(fused)
+                elif fused is not None and cost < 15.0 and (best is None or cost < best[0]):
+                    best = (cost, cand, fused)
+            if time.monotonic() > deadline:
+                break
+        if best is None or solvable:
+            return first
+        # Plausible but not proven: let the digit OCR confirm this grid, else ask the user about the doubtful lines
+        second = self._extract_clues_from_region(bgr, best[1])
+        if second.get("success") and _can_solve_nonogram(second["row_clues"], second["col_clues"]):
+            return second
+        return self._fused_result(best[2])
+
+    @staticmethod
+    def _is_new_grid(cand: Dict[str, Any], seen: List[Dict[str, Any]]) -> bool:
+        """Plausible size, room for clues, and not a grid that was already read."""
+        return (
+            all(4 <= len(cand[axis]) - 1 <= 55 for axis in ("y_lines", "x_lines"))
+            and cand["x_lines"][0] - cand["x_clue_left"] >= 8
+            and cand["y_lines"][0] - cand["y_clue_top"] >= 8
+            and not any(_is_same_grid(cand, other) for other in seen)
+        )
+
+    def _verify_grid(self, reg: Dict[str, Any]) -> Tuple[float, Optional[FusionResult]]:
+        """Read a candidate grid with the strip reader: (how much the reading was bent, None when implausible)."""
+        try:
+            row_lp, col_lp = self.clue_reader.log_probs(reg)
+        except Exception as exc:
+            sys.stderr.write(f"[WARN] Nonogram clue strip reader failed: {exc!r}\n")
+            return 0.0, None
+        totals = [sum(sum(greedy_decode(lp)) for lp in lps) for lps in (row_lp, col_lp)]
+        if min(totals) < 0.65 * max(totals + [1]):
+            return 0.0, None
+        fused = fuse_clues(row_lp, col_lp, None, None, _can_solve_nonogram)
+        lines = fused.rows + fused.cols
+        if (
+            not fused.solvable
+            or sum(not clues for clues in lines) > 0.3 * len(lines)
+            or (_has_blank_border(fused.rows, fused.cols) and (len(fused.rows) % 5 or len(fused.cols) % 5))
+        ):
+            return 0.0, None
+        cost = _doubtful_lines(row_lp, fused.rows, None)[2] + _doubtful_lines(col_lp, fused.cols, None)[2]
+        return cost, fused
+
+    def extract_clues(self, img_path: str, retry_grid: bool = True) -> Dict[str, Any]:
+        """Read all clues. `retry_grid` allows a few more seconds to find another grid when the first one reads badly."""
         bgr = cv2.imread(img_path)
         if bgr is None:
             return {"success": False, "error": "Could not read the uploaded image."}
 
-        bgr, reg = locate_nonogram_board(bgr)
+        started = time.monotonic()
+        board, reg = locate_nonogram_board(bgr)
+        locate_seconds = time.monotonic() - started
+        result = self._extract_clues_from_region(board, reg)
+        if retry_grid and self.clue_reader is not None and GRID_RETRY_SECONDS > 0:
+            if reg is None:
+                board, _ = straighten_board_image(bgr)
+            return self._retry_other_grids(board, reg, result, locate_seconds)
+        return result
+
+    def _extract_clues_from_region(self, bgr: np.ndarray, reg: Optional[Dict[str, Any]]) -> Dict[str, Any]:
         if reg is None:
             return {
                 "success": False,

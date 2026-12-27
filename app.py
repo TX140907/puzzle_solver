@@ -803,7 +803,7 @@ def _detect_nonogram_fallback(tmp_img_path: str) -> bool:
     """Return True if the uploaded image appears to contain a valid Nonogram grid."""
     try:
         with OCR_LOCK:
-            res = NONOGRAM_OCR.extract_clues(tmp_img_path)
+            res = NONOGRAM_OCR.extract_clues(tmp_img_path, retry_grid=False)
         return bool(res.get("success"))
     except Exception:
         return False
