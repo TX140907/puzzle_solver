@@ -10,7 +10,17 @@
 /cage-calculator.js
   Cache-Control: public, max-age=86400
 
+/daily.js
+  Cache-Control: public, max-age=86400
+
+/daily-data/*
+  Cache-Control: public, max-age=86400
+
 /styles.css
+  Cache-Control: public, max-age=86400
+
+/manifest.webmanifest
+  Content-Type: application/manifest+json
   Cache-Control: public, max-age=86400
 
 /og-image.png

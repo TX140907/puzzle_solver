@@ -867,6 +867,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                 "font-src 'self' https://fonts.gstatic.com data:; "
                 "img-src 'self' data: blob:; "
                 "connect-src 'self'; "
+                "manifest-src 'self'; "
                 "object-src 'none'; "
                 "base-uri 'self'; "
                 "form-action 'none'; "
@@ -1026,6 +1027,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             "/killer-sudoku-solver": ("index.html", "text/html; charset=utf-8", True),
             "/nonogram-solver": ("index.html", "text/html; charset=utf-8", True),
             "/killer-sudoku-combinations": ("killer-sudoku-combinations.html", "text/html; charset=utf-8", True),
+            "/daily": ("daily.html", "text/html; charset=utf-8", True),
             "/about": ("about.html", "text/html; charset=utf-8", True),
             "/privacy": ("privacy.html", "text/html; charset=utf-8", True),
             "/terms": ("terms.html", "text/html; charset=utf-8", True),
@@ -1037,6 +1039,9 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             "/favicon.svg": ("favicon.svg", "image/svg+xml", False),
             "/icon-96.png": ("icon-96.png", "image/png", False),
             "/icon-192.png": ("icon-192.png", "image/png", False),
+            "/icon-512.png": ("icon-512.png", "image/png", False),
+            "/icon-maskable-512.png": ("icon-maskable-512.png", "image/png", False),
+            "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json", False),
             "/apple-touch-icon.png": ("apple-touch-icon.png", "image/png", False),
             "/og-image.png": ("og-image.png", "image/png", False),
             "/sample-puzzles/killer.png": ("sample-puzzles/killer.png", "image/png", False),
@@ -1050,7 +1055,12 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             "/sample-puzzles/hero-nonogram-after.webp": ("sample-puzzles/hero-nonogram-after.webp", "image/webp", False),
             "/app.js": ("app.js", "application/javascript; charset=utf-8", False),
             "/cage-calculator.js": ("cage-calculator.js", "application/javascript; charset=utf-8", False),
+            "/daily.js": ("daily.js", "application/javascript; charset=utf-8", False),
             "/styles.css": ("styles.css", "text/css; charset=utf-8", False),
+            **{
+                f"/daily-data/{ym}.json": (f"daily-data/{ym}.json", "application/json; charset=utf-8", False)
+                for ym in ["2026-12", *(f"2027-{m:02d}" for m in range(1, 13))]
+            },
         }
 
         raw_path, _, query_str = self.path.partition("?")
@@ -1100,6 +1110,8 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(data)))
             if content_type.startswith("image/"):
+                cache_ctrl = "public, max-age=86400"
+            elif content_type == "application/manifest+json":
                 cache_ctrl = "public, max-age=86400"
             elif content_type.startswith(("application/javascript", "text/css")):
                 cache_ctrl = "public, max-age=3600"

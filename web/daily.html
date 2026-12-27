@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Play a new Sudoku, Killer Sudoku and Nonogram every day. Free, no sign-up, with step-by-step hints and a calendar of past puzzles.">
+    <meta name="theme-color" content="#4f46e5">
+    <link rel="canonical" href="https://puzzlesolver.xyz/daily">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="PuzzleSolver">
+    <meta property="og:title" content="Daily Sudoku, Killer Sudoku &amp; Nonogram | PuzzleSolver">
+    <meta property="og:description" content="Play a new Sudoku, Killer Sudoku and Nonogram every day. Free, no sign-up, with step-by-step hints and a calendar of past puzzles.">
+    <meta property="og:url" content="https://puzzlesolver.xyz/daily">
+    <meta property="og:image" content="https://puzzlesolver.xyz/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Daily Sudoku, Killer Sudoku &amp; Nonogram | PuzzleSolver">
+    <meta name="twitter:description" content="Play a new Sudoku, Killer Sudoku and Nonogram every day. Free, no sign-up, with step-by-step hints and a calendar of past puzzles.">
+    <meta name="twitter:image" content="https://puzzlesolver.xyz/og-image.png">
+    <title>Daily Sudoku, Killer Sudoku &amp; Nonogram | PuzzleSolver</title>
+    <script id="page-jsonld" type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebPage",
+          "name": "Daily puzzles",
+          "url": "https://puzzlesolver.xyz/daily",
+          "description": "Play a new Sudoku, Killer Sudoku and Nonogram every day. Free, no sign-up, with step-by-step hints and a calendar of past puzzles.",
+          "isPartOf": {
+            "@type": "WebSite",
+            "name": "PuzzleSolver",
+            "url": "https://puzzlesolver.xyz/"
+          }
+        }
+      ]
+    }
+    </script>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="96x96" href="/icon-96.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="/styles.css?v=20261202">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+
+        .daily-header-nav a {
+            white-space: nowrap;
+        }
+        @media (max-width: 479px) {
+            .daily-header-inner {
+                gap: 0.5rem;
+                padding-left: 0.75rem;
+                padding-right: 0.75rem;
+            }
+            .daily-header-nav {
+                gap: 0.75rem;
+            }
+            .daily-nav-contact {
+                display: none;
+            }
+        }
+
+        .daily-main {
+            padding-top: 1rem;
+            padding-bottom: 2.5rem;
+        }
+        .daily-main > * + * {
+            margin-top: 1.125rem;
+        }
+        @media (min-width: 640px) {
+            .daily-main {
+                padding-top: 1.5rem;
+                padding-bottom: 3rem;
+            }
+            .daily-main > * + * {
+                margin-top: 1.5rem;
+            }
+        }
+
+        .daily-intro {
+            display: flex;
+            flex-direction: column;
+            gap: 0.625rem;
+        }
+        @media (min-width: 640px) {
+            .daily-intro {
+                flex-direction: row;
+                align-items: flex-end;
+                justify-content: space-between;
+                gap: 1rem;
+            }
+        }
+        .daily-intro h1 {
+            margin: 0;
+            font-size: 1.5rem;
+            line-height: 1.15;
+            font-weight: 800;
+            letter-spacing: -0.025em;
+            color: #0f172a;
+        }
+        @media (min-width: 640px) {
+            .daily-intro h1 {
+                font-size: 1.875rem;
+            }
+        }
+        .daily-subtitle {
+            margin: 0.25rem 0 0;
+            font-size: 0.9375rem;
+            line-height: 1.45;
+            color: #475569;
+        }
+        .daily-today-label {
+            font-weight: 600;
+            color: #0f172a;
+        }
+        .daily-streak {
+            margin: 0;
+            display: inline-flex;
+            align-items: center;
+            align-self: flex-start;
+            gap: 0.4rem;
+            padding: 0.375rem 0.75rem;
+            border-radius: 9999px;
+            background-color: #eef2ff;
+            border: 1px solid #c7d2fe;
+            color: #3730a3;
+            font-size: 0.8125rem;
+            line-height: 1.3;
+            font-weight: 600;
+        }
+        .daily-streak svg {
+            width: 15px;
+            height: 15px;
+            flex-shrink: 0;
+        }
+        .daily-streak.is-active {
+            background-color: #ecfdf5;
+            border-color: #a7f3d0;
+            color: #065f46;
+        }
+
+        .daily-status {
+            padding: 0.75rem 1rem;
+            border-radius: 0.875rem;
+            background-color: #fff1f2;
+            border: 1px solid #fecdd3;
+            color: #9f1239;
+            font-size: 0.875rem;
+            line-height: 1.45;
+            font-weight: 500;
+        }
+        .daily-status.is-info {
+            background-color: #eef2ff;
+            border-color: #c7d2fe;
+            color: #3730a3;
+        }
+        .daily-status.hidden {
+            display: none;
+        }
+
+        .daily-cards-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            margin-bottom: 0.875rem;
+        }
+        .daily-selected-heading {
+            margin: 0;
+            font-size: 1.125rem;
+            line-height: 1.3;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .daily-today-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.15rem 0.55rem;
+            border-radius: 9999px;
+            background-color: #eef2ff;
+            border: 1px solid #c7d2fe;
+            color: #3730a3;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+        .daily-today-badge.hidden {
+            display: none;
+        }
+
+        .daily-cards-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 0.875rem;
+        }
+        @media (min-width: 768px) {
+            .daily-cards-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 1rem;
+            }
+        }
+        .daily-card {
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 1rem;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+            padding: 1rem;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .daily-card.is-done {
+            border-color: #a7f3d0;
+        }
+        .daily-card-top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 0.5rem;
+        }
+        .daily-card-title {
+            margin: 0;
+            font-size: 1rem;
+            line-height: 1.3;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .daily-card-meta {
+            margin: 0.2rem 0 0;
+            font-size: 0.8125rem;
+            line-height: 1.3;
+            font-weight: 500;
+            color: #475569;
+        }
+        .daily-done-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.25rem;
+            padding: 0.15rem 0.5rem;
+            border-radius: 9999px;
+            background-color: #ecfdf5;
+            border: 1px solid #a7f3d0;
+            color: #065f46;
+            font-size: 0.75rem;
+            line-height: 1.2;
+            font-weight: 700;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .daily-done-badge svg {
+            width: 13px;
+            height: 13px;
+        }
+        .daily-preview {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.75rem;
+            padding: 0.625rem;
+            min-height: 188px;
+        }
+        .daily-preview svg {
+            width: 100%;
+            max-width: 184px;
+            height: auto;
+            display: block;
+        }
+        .daily-play-btn {
+            margin-top: auto;
+            min-height: 44px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0.625rem 1rem;
+            border-radius: 0.75rem;
+            background-color: #4f46e5;
+            color: #ffffff;
+            font-size: 0.9375rem;
+            font-weight: 600;
+            text-decoration: none;
+            box-shadow: 0 1px 2px rgba(79, 70, 229, 0.25);
+            transition: background-color 0.15s ease;
+        }
+        .daily-play-btn:hover {
+            background-color: #4338ca;
+        }
+        .daily-play-btn:focus-visible,
+        .daily-cal-nav-btn:focus-visible,
+        .daily-cal-day:focus-visible,
+        .daily-fallback-link:focus-visible {
+            outline: 2px solid #4f46e5;
+            outline-offset: 2px;
+        }
+        .daily-fallback-link {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            min-height: 44px;
+            padding: 0.875rem 1rem;
+            border-radius: 1rem;
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            color: #0f172a;
+            font-size: 0.9375rem;
+            font-weight: 700;
+            text-decoration: none;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+            transition: border-color 0.15s ease, background-color 0.15s ease;
+        }
+        .daily-fallback-link:hover {
+            border-color: #818cf8;
+            background-color: #eef2ff;
+        }
+        .daily-fallback-link span {
+            color: #4338ca;
+            font-size: 0.8125rem;
+            font-weight: 600;
+        }
+
+        /* Month calendar */
+        .daily-calendar-card {
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 1rem;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+            padding: 1rem;
+        }
+        @media (min-width: 640px) {
+            .daily-calendar-card {
+                padding: 1.5rem;
+            }
+        }
+        .daily-cal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+            margin-bottom: 0.875rem;
+        }
+        .daily-cal-month {
+            margin: 0;
+            font-size: 1.0625rem;
+            line-height: 1.3;
+            font-weight: 700;
+            color: #0f172a;
+            text-align: center;
+        }
+        .daily-cal-nav-btn {
+            min-width: 44px;
+            min-height: 44px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 0.625rem;
+            border: 1px solid #cbd5e1;
+            background-color: #ffffff;
+            color: #1e293b;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+        .daily-cal-nav-btn:hover:not(:disabled) {
+            background-color: #eef2ff;
+            border-color: #818cf8;
+            color: #3730a3;
+        }
+        .daily-cal-nav-btn:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+        .daily-cal-weekdays {
+            display: grid;
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+            gap: 0.25rem;
+            margin-bottom: 0.375rem;
+        }
+        .daily-cal-weekday {
+            text-align: center;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: #475569;
+            padding: 0.25rem 0;
+        }
+        .daily-cal-grid {
+            display: grid;
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+            gap: 0.25rem;
+        }
+        @media (min-width: 640px) {
+            .daily-cal-weekdays,
+            .daily-cal-grid {
+                gap: 0.375rem;
+            }
+        }
+        .daily-cal-spacer {
+            min-height: 44px;
+        }
+        .daily-cal-day {
+            min-height: 44px;
+            min-width: 0;
+            padding: 0.25rem 0.125rem;
+            border-radius: 0.625rem;
+            border: 1px solid #e2e8f0;
+            background-color: #ffffff;
+            color: #0f172a;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.2rem;
+            font-variant-numeric: tabular-nums;
+            transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+        }
+        .daily-cal-day:hover:not(:disabled) {
+            border-color: #818cf8;
+            background-color: #eef2ff;
+        }
+        .daily-cal-day:disabled {
+            background-color: #f8fafc;
+            border-color: #f1f5f9;
+            color: #94a3b8;
+            cursor: not-allowed;
+        }
+        .daily-cal-day.is-today:not(.is-selected) {
+            border-color: #4f46e5;
+            border-width: 2px;
+            font-weight: 700;
+        }
+        .daily-cal-day.is-selected {
+            background-color: #4f46e5;
+            border-color: #4f46e5;
+            color: #ffffff;
+            font-weight: 700;
+        }
+        .daily-cal-num {
+            font-size: 0.875rem;
+            line-height: 1;
+            font-weight: 600;
+        }
+        .daily-cal-dots {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 3px;
+            min-height: 6px;
+        }
+        .daily-cal-dot {
+            width: 5px;
+            height: 5px;
+            border-radius: 9999px;
+            background-color: #059669;
+        }
+        .daily-cal-day.is-selected .daily-cal-dot {
+            background-color: #a7f3d0;
+        }
+        .daily-cal-legend {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem 1rem;
+            margin-top: 0.875rem;
+            padding-top: 0.75rem;
+            border-top: 1px solid #f1f5f9;
+            font-size: 0.75rem;
+            color: #475569;
+        }
+        .daily-cal-legend-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.375rem;
+        }
+        .daily-legend-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 9999px;
+            background-color: #059669;
+            flex-shrink: 0;
+        }
+        .daily-legend-today {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+            border: 2px solid #4f46e5;
+            background-color: #ffffff;
+            flex-shrink: 0;
+        }
+
+        .daily-info-card {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+        .daily-info-card h2 {
+            margin: 0;
+            font-size: 1.125rem;
+            line-height: 1.3;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .daily-info-card p {
+            margin: 0.375rem 0 0;
+            font-size: 0.9375rem;
+            line-height: 1.6;
+            color: #475569;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .daily-card,
+            .daily-play-btn,
+            .daily-cal-nav-btn,
+            .daily-cal-day,
+            .daily-fallback-link {
+                transition: none;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+    <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-50">
+        <div class="daily-header-inner max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+            <a href="/" class="flex items-center gap-2 shrink-0 hover:opacity-90 transition-opacity">
+                <svg class="w-7 h-7 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path>
+                </svg>
+                <span class="text-lg font-bold text-slate-800 tracking-tight">Puzzle<span class="text-indigo-600">Solver</span></span>
+            </a>
+            <nav aria-label="Site navigation" class="daily-header-nav flex items-center gap-4 text-sm font-medium text-slate-600">
+                <a href="/" class="hover:text-indigo-600 transition-colors">Solver</a>
+                <a href="/daily" class="text-indigo-600 font-semibold">Daily</a>
+                <a href="/about" class="hover:text-indigo-600 transition-colors">About</a>
+                <a href="/contact" class="daily-nav-contact hover:text-indigo-600 transition-colors">Contact</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="daily-main flex-1 max-w-5xl w-full mx-auto px-4">
+        <div class="daily-intro">
+            <div>
+                <h1>Daily puzzles</h1>
+                <p class="daily-subtitle">Three new puzzles every day, each with exactly one solution. <span id="daily-today-label" class="daily-today-label"></span></p>
+            </div>
+            <p id="daily-streak-line" class="daily-streak" aria-live="polite">
+                <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3c.5 3-1 5.5-2.5 7C8 11.5 7 13 7 15a5 5 0 0010 0c0-3-2-5-2.5-7-.5-2-1-3.5-2.5-5z"></path>
+                </svg>
+                <span id="daily-streak-text">Finish one puzzle a day to start a streak.</span>
+            </p>
+        </div>
+
+        <div id="daily-status" role="alert" class="hidden daily-status"></div>
+
+        <section id="daily-cards-section" aria-label="Daily puzzles for selected day">
+            <div id="daily-cards-header" class="daily-cards-header">
+                <h2 id="daily-selected-heading" class="daily-selected-heading">Today&rsquo;s puzzles</h2>
+                <span id="daily-today-badge" class="hidden daily-today-badge">Today</span>
+            </div>
+            <div id="daily-cards" class="daily-cards-grid">
+                <a href="/killer-sudoku-solver" class="daily-fallback-link">Killer Sudoku <span>Open solver &rarr;</span></a>
+                <a href="/sudoku-solver" class="daily-fallback-link">Classic Sudoku <span>Open solver &rarr;</span></a>
+                <a href="/nonogram-solver" class="daily-fallback-link">Nonogram <span>Open solver &rarr;</span></a>
+            </div>
+        </section>
+
+        <section id="daily-calendar-section" aria-label="Daily puzzle calendar" class="daily-calendar-card">
+            <div class="daily-cal-header">
+                <button id="daily-prev-month" type="button" aria-label="Previous month" class="daily-cal-nav-btn">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path>
+                    </svg>
+                </button>
+                <h2 id="daily-month-label" class="daily-cal-month">December 2026</h2>
+                <button id="daily-next-month" type="button" aria-label="Next month" class="daily-cal-nav-btn">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"></path>
+                    </svg>
+                </button>
+            </div>
+            <div class="daily-cal-weekdays" aria-hidden="true">
+                <div class="daily-cal-weekday">Mon</div>
+                <div class="daily-cal-weekday">Tue</div>
+                <div class="daily-cal-weekday">Wed</div>
+                <div class="daily-cal-weekday">Thu</div>
+                <div class="daily-cal-weekday">Fri</div>
+                <div class="daily-cal-weekday">Sat</div>
+                <div class="daily-cal-weekday">Sun</div>
+            </div>
+            <div id="daily-cal-grid" class="daily-cal-grid" role="group" aria-label="Days of the month"></div>
+            <div class="daily-cal-legend" aria-hidden="true">
+                <span class="daily-cal-legend-item"><span class="daily-legend-today"></span> Today</span>
+                <span class="daily-cal-legend-item"><span class="daily-legend-dot"></span> One dot per finished puzzle</span>
+            </div>
+        </section>
+
+        <section class="daily-info-card bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-8">
+            <div>
+                <h2>How the daily puzzles work</h2>
+                <p>The puzzles change at midnight in your own time zone. Sudoku gets harder during the week: Monday and Tuesday are easy, Wednesday to Friday are medium, and the weekend is hard.</p>
+                <p>Your progress is stored only in this browser. Nothing is sent to a server, so clearing your browser data also clears the calendar.</p>
+            </div>
+            <div>
+                <h2>Stuck on a daily puzzle?</h2>
+                <p>Ask for a hint while you play. It first shows where to look, then why, and only then the answer. Using a hint does not break your streak.</p>
+            </div>
+        </section>
+    </main>
+
+    <footer class="bg-white border-t border-slate-200 mt-auto">
+        <div class="max-w-5xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-500">
+            <div>&copy; 2026 <span class="font-semibold text-slate-700">PuzzleSolver</span></div>
+            <nav aria-label="Footer navigation" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs">
+                <a href="/" class="hover:text-indigo-600 transition-colors">Home</a>
+                <a href="/killer-sudoku-solver" class="hover:text-indigo-600 transition-colors">Killer Sudoku Solver</a>
+                <a href="/sudoku-solver" class="hover:text-indigo-600 transition-colors">Sudoku Solver</a>
+                <a href="/nonogram-solver" class="hover:text-indigo-600 transition-colors">Nonogram Solver</a>
+                <a href="/killer-sudoku-combinations" class="hover:text-indigo-600 transition-colors">Killer Combinations</a>
+                <a href="/daily" class="text-indigo-600 font-semibold">Daily</a>
+                <a href="/about" class="hover:text-indigo-600 transition-colors">About</a>
+                <a href="/privacy" class="hover:text-indigo-600 transition-colors">Privacy Policy</a>
+                <a href="/terms" class="hover:text-indigo-600 transition-colors">Terms of Service</a>
+                <a href="/contact" class="hover:text-indigo-600 transition-colors">Contact</a>
+            </nav>
+        </div>
+    </footer>
+
+    <script src="/daily.js?v=20261227b" defer></script>
+</body>
+</html>

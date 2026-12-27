@@ -45,6 +45,7 @@
     <link rel="icon" type="image/png" sizes="96x96" href="/icon-96.png">
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="/styles.css?v=20261202">
@@ -83,6 +84,72 @@
         }
         .board-error-flash {
             animation: boardErrorPulse 0.65s ease-in-out;
+        }
+        /* Post-solve diagonal wave reveal animations */
+        @keyframes sudokuDigitReveal {
+            0% {
+                opacity: 0;
+                transform: scale(0.6);
+            }
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+        .sudoku-digit-reveal {
+            animation: sudokuDigitReveal 340ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms) both;
+            transform-origin: center;
+            will-change: transform, opacity;
+        }
+        @keyframes nonoCellReveal {
+            0% {
+                opacity: 0;
+                transform: scale(0.6);
+            }
+            100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+        .nono-cell-reveal {
+            position: relative;
+            background-color: #ffffff;
+        }
+        .nono-cell-reveal::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background-color: #1e293b;
+            pointer-events: none;
+            animation: nonoCellReveal 280ms cubic-bezier(0.22, 1, 0.36, 1) var(--reveal-delay, 0ms) both;
+        }
+        /* Share link manual-copy fallback input inside #status-banner */
+        .share-link-wrap {
+            margin-top: 0.375rem;
+            width: 100%;
+        }
+        .share-link-wrap.hidden {
+            display: none;
+        }
+        .share-link-input {
+            width: 100%;
+            min-height: 40px;
+            padding: 0.375rem 0.625rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            background-color: #f8fafc;
+            color: #0f172a;
+            font-size: 0.8125rem;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+        }
+        .share-link-input:focus {
+            outline: 2px solid #4f46e5;
+            outline-offset: 1px;
+            border-color: #4f46e5;
+            background-color: #ffffff;
+        }
+        .share-btn {
+            min-height: 40px;
         }
         /* Shared calm notification card (#status-banner, #upload-error-banner, #toast) */
         .notice-card {
@@ -508,9 +575,32 @@
             justify-content: space-between;
             gap: 0.375rem 0.75rem;
         }
+        .board-card-title-group {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.375rem 0.5rem;
+            min-width: 0;
+        }
         .board-card-title {
             white-space: nowrap;
             flex-shrink: 0;
+        }
+        .daily-pill {
+            display: inline-flex;
+            align-items: center;
+            padding: 0.125rem 0.55rem;
+            border-radius: 9999px;
+            background-color: #eef2ff;
+            border: 1px solid #c7d2fe;
+            color: #3730a3;
+            font-size: 0.75rem;
+            line-height: 1.25;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .daily-pill.hidden {
+            display: none;
         }
         .board-card-actions {
             display: flex;
@@ -585,12 +675,51 @@
             margin-top: 0.125rem;
             width: 100%;
         }
+        .hero-trust-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.125rem 0.75rem;
+        }
         .hero-trust {
             margin: 0;
             font-size: 0.8125rem;
             line-height: 1.35;
             color: #475569;
             letter-spacing: -0.01em;
+        }
+        .hero-daily-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            color: #4338ca;
+            font-size: 0.8125rem;
+            line-height: 1.35;
+            font-weight: 600;
+            text-decoration: none;
+            border-radius: 0.5rem;
+            white-space: nowrap;
+            transition: color 0.15s ease;
+        }
+        .hero-daily-link:hover {
+            color: #312e81;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+        .hero-daily-link:focus-visible {
+            outline: 2px solid #4f46e5;
+            outline-offset: 2px;
+        }
+        .hero-daily-link svg {
+            width: 15px;
+            height: 15px;
+            flex-shrink: 0;
+        }
+        @media (max-width: 639px) {
+            .hero-daily-link {
+                min-height: 40px;
+                padding: 0 0.25rem;
+            }
         }
         .hero-hint {
             display: none;
@@ -691,6 +820,21 @@
                 flex: 1 1 0%;
                 gap: 0.375rem;
             }
+            body:not(.has-puzzle) .hero-left {
+                gap: 0;
+            }
+            body:not(.has-puzzle) .hero-intro {
+                margin-top: 12px;
+            }
+            body:not(.has-puzzle) .hero-actions {
+                margin-top: 16px;
+            }
+            body:not(.has-puzzle) .hero-trust-row {
+                margin-top: 10px;
+            }
+            body:not(.has-puzzle) .hero-hint {
+                margin-top: 6px;
+            }
             .hero-visual {
                 padding-top: 0;
             }
@@ -761,7 +905,7 @@
             align-items: center;
         }
         body.has-puzzle .hero-intro,
-        body.has-puzzle .hero-trust,
+        body.has-puzzle .hero-trust-row,
         body.has-puzzle .hero-hint,
         body.has-puzzle .hero-visual {
             display: none;
@@ -787,10 +931,12 @@
         #sudoku-tools-card.is-solved-view #btn-delete-cage,
         #sudoku-tools-card.is-solved-view #play-quick-actions,
         #sudoku-tools-card.is-solved-view #btn-play-puzzle,
+        #sudoku-tools-card.is-solved-view #btn-share-sudoku,
         #sudoku-tools-card.is-solved-view #btn-solve-manual,
         #nonogram-tools-card.is-solved-view #nonogram-hint-panel,
         #nonogram-tools-card.is-solved-view #nonogram-play-quick-actions,
         #nonogram-tools-card.is-solved-view #btn-nonogram-play,
+        #nonogram-tools-card.is-solved-view #btn-share-nonogram,
         #nonogram-tools-card.is-solved-view #btn-nonogram-solve,
         #nonogram-tools-card.is-solved-view #nonogram-status-card,
         #nonogram-tools-card.is-solved-view #nonogram-tips-details {
@@ -803,7 +949,9 @@
             gap: 0.625rem;
         }
         #sudoku-tools-card.is-solved-view #btn-new-puzzle,
-        #nonogram-tools-card.is-solved-view #btn-nonogram-new {
+        #sudoku-tools-card.is-solved-view #btn-more-daily-sudoku,
+        #nonogram-tools-card.is-solved-view #btn-nonogram-new,
+        #nonogram-tools-card.is-solved-view #btn-more-daily-nonogram {
             order: 1;
             grid-column: span 2 / span 2;
             margin-top: 0;
@@ -813,19 +961,31 @@
         #nonogram-tools-card.is-solved-view #nonogram-export-actions {
             order: 2;
             grid-column: span 2 / span 2;
+            gap: 0.5rem;
             padding-top: 0;
         }
-        #sudoku-tools-card.is-solved-view #btn-download-sudoku-png,
-        #sudoku-tools-card.is-solved-view #btn-copy-sudoku-text,
-        #nonogram-tools-card.is-solved-view #btn-nonogram-download-png,
-        #nonogram-tools-card.is-solved-view #btn-nonogram-copy-text {
+        #btn-download-sudoku-png,
+        #btn-nonogram-download-png {
+            white-space: nowrap;
+        }
+        #sudoku-tools-card.is-solved-view #btn-download-sudoku-png:not(.hidden),
+        #sudoku-tools-card.is-solved-view #btn-copy-sudoku-text:not(.hidden),
+        #sudoku-tools-card.is-solved-view #btn-share-sudoku-solved:not(.hidden),
+        #nonogram-tools-card.is-solved-view #btn-nonogram-download-png:not(.hidden),
+        #nonogram-tools-card.is-solved-view #btn-nonogram-copy-text:not(.hidden),
+        #nonogram-tools-card.is-solved-view #btn-share-nonogram-solved:not(.hidden) {
             min-height: 40px;
+            padding: 0.5rem 0.375rem;
             font-size: 0.8125rem;
+            line-height: 1.2;
             display: inline-flex;
             align-items: center;
             justify-content: center;
+            gap: 0.25rem;
+            white-space: nowrap;
         }
         #sudoku-tools-card.is-solved-view #btn-toggle-solution,
+        #sudoku-tools-card.is-solved-view #btn-play-again-sudoku,
         #nonogram-tools-card.is-solved-view #btn-nonogram-toggle-solution {
             order: 3;
             grid-column: span 1 / span 1;
@@ -891,6 +1051,16 @@
                 align-items: center;
                 justify-content: center;
             }
+            .nono-preset-btn,
+            #btn-nonogram-resize {
+                min-height: 36px;
+                height: 36px;
+                padding-top: 0;
+                padding-bottom: 0;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+            }
             .notice-close {
                 width: 36px;
                 height: 36px;
@@ -901,7 +1071,15 @@
 
         @media (prefers-reduced-motion: reduce) {
             .cell-invalid-flash,
-            .board-error-flash {
+            .board-error-flash,
+            .sudoku-digit-reveal {
+                animation: none;
+            }
+            .nono-cell-reveal {
+                background-color: #1e293b;
+            }
+            .nono-cell-reveal::after {
+                content: none;
                 animation: none;
             }
             .toast-card,
@@ -910,6 +1088,7 @@
             .notice-close,
             .upload-error-switch-btn,
             .hero-dropzone,
+            .hero-daily-link,
             .guide-demo-card .demo-fade,
             .guide-demo-card .demo-reveal,
             .guide-demo-card .demo-fill,
@@ -1150,6 +1329,7 @@
             </div>
 
             <nav aria-label="Primary links" class="hidden md:flex items-center gap-4 text-sm font-medium text-slate-600 shrink-0">
+                <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily</a>
                 <a href="#puzzle-guides" class="hover:text-indigo-600 transition-colors">Guides &amp; FAQ</a>
                 <a href="/about" class="hover:text-indigo-600 transition-colors">About</a>
                 <a href="/contact" class="hover:text-indigo-600 transition-colors">Contact</a>
@@ -1194,7 +1374,18 @@
                                     Try a Sample
                                 </button>
                             </div>
-                            <p class="hero-trust">Free &middot; No sign-up &middot; Images are deleted after reading</p>
+                            <div class="hero-trust-row">
+                                <p class="hero-trust">Free &middot; No sign-up &middot; Images are deleted after reading</p>
+                                <a id="hero-daily-link" href="#daily" class="hero-daily-link">
+                                    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                        <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                                        <line x1="16" y1="2" x2="16" y2="6"></line>
+                                        <line x1="8" y1="2" x2="8" y2="6"></line>
+                                        <line x1="3" y1="10" x2="21" y2="10"></line>
+                                    </svg>
+                                    <span>Play today&rsquo;s puzzle</span>
+                                </a>
+                            </div>
                             <p id="upload-subtitle" class="hero-hint">Drop, paste (<kbd class="px-1.5 py-0.5 text-[11px] bg-slate-100 border border-slate-300 rounded">Ctrl+V</kbd>) or browse &middot; JPG, PNG, WEBP</p>
                         </div>
 
@@ -1286,6 +1477,9 @@
                 <div class="notice-body">
                     <span id="status-text" class="notice-title"></span>
                     <span id="status-detail" class="notice-detail hidden"></span>
+                    <div id="status-share-link-wrap" class="hidden share-link-wrap">
+                        <input id="status-share-link-input" type="text" readonly aria-label="Shareable puzzle link" class="share-link-input">
+                    </div>
                 </div>
             </div>
             <div id="banner-actions" class="hidden shrink-0">
@@ -1308,10 +1502,13 @@
             <section id="sudoku-board-card" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-6 flex flex-col">
                 <div class="board-card-header mb-2.5 sm:mb-4">
                     <div class="board-card-header-top">
-                        <h2 class="board-card-title text-base sm:text-lg font-semibold text-slate-800">Sudoku Board (9&times;9)</h2>
+                        <div class="board-card-title-group">
+                            <h2 class="board-card-title text-base sm:text-lg font-semibold text-slate-800">Sudoku Board (9&times;9)</h2>
+                            <span id="sudoku-daily-pill" class="hidden daily-pill"></span>
+                        </div>
                         <div class="board-card-actions">
                             <button id="btn-new-puzzle-top" type="button" class="hidden text-xs sm:text-sm font-semibold px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-sm whitespace-nowrap">
-                                Solve New
+                                New puzzle
                             </button>
                             <button id="btn-exit-play" type="button" class="hidden text-xs sm:text-sm font-medium text-slate-600 hover:text-indigo-600 border border-slate-300 rounded-lg px-2 sm:px-2.5 py-1 transition-colors whitespace-nowrap">
                                 Edit Puzzle
@@ -1527,9 +1724,26 @@
                         </svg>
                         <span>How to Play</span>
                     </button>
+                    <button id="btn-share-sudoku" type="button"
+                            class="hidden share-btn col-span-1 bg-white hover:bg-indigo-50 border border-slate-300 hover:border-indigo-400 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 hover:text-indigo-700 font-semibold py-2.5 sm:py-3.5 px-3 rounded-xl transition-colors shadow-sm text-sm sm:text-base flex items-center justify-center gap-1.5">
+                        <svg class="w-4 h-4 sm:w-5 sm:h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="18" cy="5" r="3"></circle>
+                            <circle cx="6" cy="12" r="3"></circle>
+                            <circle cx="18" cy="19" r="3"></circle>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98"></path>
+                        </svg>
+                        <span>Share</span>
+                    </button>
                     <button id="btn-toggle-solution" type="button"
                             class="hidden col-span-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2.5 px-4 rounded-xl transition-colors text-sm flex items-center justify-center gap-2">
                         <span>Hide Solution</span>
+                    </button>
+                    <button id="btn-play-again-sudoku" type="button"
+                            class="hidden col-span-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2.5 px-4 rounded-xl transition-colors text-sm flex items-center justify-center gap-2">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                        </svg>
+                        <span>Play again</span>
                     </button>
                     <button id="btn-solve-manual" type="button"
                             class="col-span-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 sm:py-4 px-4 rounded-xl transition-all shadow-md shadow-indigo-200 text-base sm:text-lg mt-1 flex items-center justify-center gap-2">
@@ -1545,14 +1759,34 @@
                         </svg>
                         <span>Solve another puzzle</span>
                     </button>
+                    <a id="btn-more-daily-sudoku" href="/daily"
+                       class="hidden col-span-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 sm:py-4 px-4 rounded-xl transition-all shadow-md shadow-indigo-200 text-base sm:text-lg mt-1 flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                            <line x1="16" y1="2" x2="16" y2="6"></line>
+                            <line x1="8" y1="2" x2="8" y2="6"></line>
+                            <line x1="3" y1="10" x2="21" y2="10"></line>
+                        </svg>
+                        <span>More daily puzzles</span>
+                    </a>
                     <div id="sudoku-export-actions" class="hidden col-span-2 grid grid-cols-2 gap-2.5 pt-1">
                         <button id="btn-download-sudoku-png" type="button"
-                                class="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs transition-colors">
-                            Download PNG
+                                class="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs transition-colors whitespace-nowrap">
+                            Save PNG
                         </button>
                         <button id="btn-copy-sudoku-text" type="button"
                                 class="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs transition-colors">
                             Copy Grid
+                        </button>
+                        <button id="btn-share-sudoku-solved" type="button"
+                                class="hidden share-btn bg-white hover:bg-slate-50 border border-slate-300 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs transition-colors inline-flex items-center justify-center gap-1">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                <circle cx="18" cy="5" r="3"></circle>
+                                <circle cx="6" cy="12" r="3"></circle>
+                                <circle cx="18" cy="19" r="3"></circle>
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98"></path>
+                            </svg>
+                            <span>Share</span>
                         </button>
                     </div>
                 </div>
@@ -1566,10 +1800,13 @@
             <section id="nonogram-board-card" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3 sm:p-6 flex flex-col gap-3 sm:gap-4">
                 <div class="board-card-header">
                     <div class="board-card-header-top">
-                        <h2 id="nonogram-board-title" class="board-card-title text-base sm:text-lg font-semibold text-slate-800">Nonogram Board (10&times;10)</h2>
+                        <div class="board-card-title-group">
+                            <h2 id="nonogram-board-title" class="board-card-title text-base sm:text-lg font-semibold text-slate-800">Nonogram Board (10&times;10)</h2>
+                            <span id="nonogram-daily-pill" class="hidden daily-pill"></span>
+                        </div>
                         <div class="board-card-actions">
                             <button id="btn-nonogram-new-top" type="button" class="hidden text-xs sm:text-sm font-semibold px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition-colors shadow-sm whitespace-nowrap">
-                                Solve New
+                                New puzzle
                             </button>
                             <button id="btn-nonogram-exit-play" type="button" class="hidden text-xs sm:text-sm font-medium text-slate-600 hover:text-indigo-600 border border-slate-300 rounded-lg px-2 sm:px-2.5 py-1 transition-colors whitespace-nowrap">
                                 Edit Puzzle
@@ -1724,6 +1961,16 @@
                         </svg>
                         <span>How to Play</span>
                     </button>
+                    <button id="btn-share-nonogram" type="button"
+                            class="hidden share-btn col-span-1 bg-white hover:bg-indigo-50 border border-slate-300 hover:border-indigo-400 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 hover:text-indigo-700 font-semibold py-2.5 sm:py-3.5 px-3 rounded-xl transition-colors shadow-sm text-sm sm:text-base flex items-center justify-center gap-1.5">
+                        <svg class="w-4 h-4 sm:w-5 sm:h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="18" cy="5" r="3"></circle>
+                            <circle cx="6" cy="12" r="3"></circle>
+                            <circle cx="18" cy="19" r="3"></circle>
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98"></path>
+                        </svg>
+                        <span>Share</span>
+                    </button>
 
                     <button id="btn-nonogram-toggle-solution" type="button"
                             class="hidden col-span-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2.5 px-3 rounded-xl text-sm transition-colors flex items-center justify-center gap-2">
@@ -1743,14 +1990,34 @@
                         </svg>
                         <span>Solve another puzzle</span>
                     </button>
+                    <a id="btn-more-daily-nonogram" href="/daily"
+                       class="hidden col-span-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3.5 px-4 rounded-xl transition-all shadow-md shadow-indigo-200 text-base flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                            <line x1="16" y1="2" x2="16" y2="6"></line>
+                            <line x1="8" y1="2" x2="8" y2="6"></line>
+                            <line x1="3" y1="10" x2="21" y2="10"></line>
+                        </svg>
+                        <span>More daily puzzles</span>
+                    </a>
                     <div id="nonogram-export-actions" class="hidden col-span-2 grid grid-cols-2 gap-2.5">
                         <button id="btn-nonogram-download-png" type="button"
-                                class="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs transition-colors">
-                            Download PNG
+                                class="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs transition-colors whitespace-nowrap">
+                            Save PNG
                         </button>
                         <button id="btn-nonogram-copy-text" type="button"
                                 class="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs transition-colors">
                             Copy Result
+                        </button>
+                        <button id="btn-share-nonogram-solved" type="button"
+                                class="hidden share-btn bg-white hover:bg-slate-50 border border-slate-300 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs transition-colors inline-flex items-center justify-center gap-1">
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                <circle cx="18" cy="5" r="3"></circle>
+                                <circle cx="6" cy="12" r="3"></circle>
+                                <circle cx="18" cy="19" r="3"></circle>
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98"></path>
+                            </svg>
+                            <span>Share</span>
                         </button>
                     </div>
                 </div>
@@ -2314,7 +2581,7 @@
                             </div>
                             <div>
                                 <dt class="font-semibold text-slate-800">Can I keep the finished picture?</dt>
-                                <dd class="mt-0.5">Yes. After solving, use Download PNG to save the picture or Copy Result to copy it.</dd>
+                                <dd class="mt-0.5">Yes. After solving, use Save PNG to save the picture or Copy Result to copy it.</dd>
                             </div>
                         </dl>
                     </div>
@@ -2329,7 +2596,7 @@
                     <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900">Three Puzzle Solvers That Read Your Screenshot</h2>
                     <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">PuzzleSolver turns a picture of a puzzle into a board you can edit, play or solve. Pick the page for your puzzle to find its rules, worked examples and tips.</p>
                 </div>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <a href="/killer-sudoku-solver" class="block bg-white rounded-2xl border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 shadow-sm p-4 sm:p-5 transition-colors space-y-1.5">
                         <h3 class="text-base font-bold text-slate-900">Killer Sudoku Solver</h3>
                         <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">Finds the dashed cages and their sums, checks that everything adds up to 405, and explains moves with the Rule of 45.</p>
@@ -2341,6 +2608,10 @@
                     <a href="/nonogram-solver" class="block bg-white rounded-2xl border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 shadow-sm p-4 sm:p-5 transition-colors space-y-1.5">
                         <h3 class="text-base font-bold text-slate-900">Nonogram Solver</h3>
                         <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">Reads row and column clues for Picross-style grids from 4&times;4 to 35&times;35 and beyond, then reveals the picture.</p>
+                    </a>
+                    <a href="/daily" class="block bg-white rounded-2xl border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 shadow-sm p-4 sm:p-5 transition-colors space-y-1.5">
+                        <h3 class="text-base font-bold text-slate-900">Daily puzzles</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">A new Killer Sudoku, Sudoku and Nonogram every day. Free, with hints when you get stuck.</p>
                     </a>
                 </div>
                 <div class="bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-4 sm:px-5 text-xs sm:text-sm space-y-3">
@@ -2377,6 +2648,7 @@
                 <a href="/sudoku-solver" class="hover:text-indigo-600 transition-colors">Sudoku Solver</a>
                 <a href="/nonogram-solver" class="hover:text-indigo-600 transition-colors">Nonogram Solver</a>
                 <a href="/killer-sudoku-combinations" class="hover:text-indigo-600 transition-colors">Killer Combinations</a>
+                <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily</a>
                 <a href="/about" class="hover:text-indigo-600 transition-colors">About</a>
                 <a href="/privacy" class="hover:text-indigo-600 transition-colors">Privacy Policy</a>
                 <a href="/terms" class="hover:text-indigo-600 transition-colors">Terms of Service</a>
@@ -2398,6 +2670,6 @@
         </div>
     </div>
 
-    <script src="/app.js?v=20261227a" defer></script>
+    <script src="/app.js?v=20261227e" defer></script>
 </body>
 </html>

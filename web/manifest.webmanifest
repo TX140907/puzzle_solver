@@ -1,0 +1,83 @@
+{
+  "name": "PuzzleSolver",
+  "short_name": "PuzzleSolver",
+  "description": "Free online Killer Sudoku, Classic Sudoku, and Nonogram solver. Upload a screenshot or enter clues to solve, play, or get step-by-step hints.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#4f46e5",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Daily puzzles",
+      "short_name": "Daily",
+      "description": "Play today's Sudoku, Killer Sudoku, and Nonogram",
+      "url": "/daily",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Killer Sudoku Solver",
+      "short_name": "Killer Sudoku",
+      "description": "Solve or play Killer Sudoku puzzles",
+      "url": "/killer-sudoku-solver",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Classic Sudoku Solver",
+      "short_name": "Classic Sudoku",
+      "description": "Solve or play 9x9 Classic Sudoku puzzles",
+      "url": "/sudoku-solver",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Nonogram Solver",
+      "short_name": "Nonogram",
+      "description": "Solve or play Nonogram (Picross) puzzles",
+      "url": "/nonogram-solver",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
+  ]
+}

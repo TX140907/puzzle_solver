@@ -23,6 +23,7 @@ const state = {
     playUndoStack: [],
     isLoading: false,
     uncertainCells: new Set(),  // "r,c" strings
+    dailyKey: null,             // { date: 'YYYY-MM-DD', mode: 'classic'|'killer' } | null
     lastUploadedFile: null,
     suggestedMode: null,
     sudokuUndoStack: [],
@@ -49,6 +50,7 @@ const state = {
         undoStack: [],
         solutionGrid: null,
         isSolved: false,
+        dailyKey: null,           // { date: 'YYYY-MM-DD', mode: 'nonogram' } | null
         solveMs: null,
         steps: null,
         statusText: 'Input Ready',
@@ -80,6 +82,8 @@ const statusBannerEl = document.getElementById('status-banner');
 const statusIconEl = document.getElementById('status-icon');
 const statusTextEl = document.getElementById('status-text');
 const statusDetailEl = document.getElementById('status-detail');
+const statusShareLinkWrapEl = document.getElementById('status-share-link-wrap');
+const statusShareLinkInputEl = document.getElementById('status-share-link-input');
 const bannerActionsEl = document.getElementById('banner-actions');
 const btnBannerSolveEl = document.getElementById('btn-banner-solve');
 const btnBannerPlayEl = document.getElementById('btn-banner-play');
@@ -141,12 +145,16 @@ const btnClassicHintEl = document.getElementById('btn-classic-hint');
 const btnClassicHintLabelEl = document.getElementById('btn-classic-hint-label');
 const btnPlayPuzzleEl = document.getElementById('btn-play-puzzle');
 const btnSudokuGuideEl = document.getElementById('btn-sudoku-guide');
+const btnShareSudokuEl = document.getElementById('btn-share-sudoku');
+const btnShareSudokuSolvedEl = document.getElementById('btn-share-sudoku-solved');
 const playQuickActionsEl = document.getElementById('play-quick-actions');
 const btnUndoPlaySideEl = document.getElementById('btn-undo-play-side');
 const btnResetPlaySideEl = document.getElementById('btn-reset-play-side');
 const btnToggleSolutionEl = document.getElementById('btn-toggle-solution');
+const btnPlayAgainSudokuEl = document.getElementById('btn-play-again-sudoku');
 const btnSolveManualEl = document.getElementById('btn-solve-manual');
 const btnNewPuzzleEl = document.getElementById('btn-new-puzzle');
+const btnMoreDailySudokuEl = document.getElementById('btn-more-daily-sudoku');
 const btnNewPuzzleTopEl = document.getElementById('btn-new-puzzle-top');
 const btnExitPlayEl = document.getElementById('btn-exit-play');
 const btnResetPlayEl = document.getElementById('btn-reset-play');
@@ -166,6 +174,9 @@ const uploadInputEl = document.getElementById('upload-image');
 const cameraInputEl = document.getElementById('camera-image');
 const btnCameraCaptureEl = document.getElementById('btn-camera-capture');
 const btnTrySampleEl = document.getElementById('btn-try-sample');
+const heroDailyLinkEl = document.getElementById('hero-daily-link');
+const sudokuDailyPillEl = document.getElementById('sudoku-daily-pill');
+const nonogramDailyPillEl = document.getElementById('nonogram-daily-pill');
 const dropzoneLabelEl = document.getElementById('dropzone-label');
 const boardHintEl = document.getElementById('board-hint');
 
@@ -188,6 +199,7 @@ const nonogramColsInputEl = document.getElementById('nonogram-cols-input');
 const btnNonogramResizeEl = document.getElementById('btn-nonogram-resize');
 const btnNonogramSolveEl = document.getElementById('btn-nonogram-solve');
 const btnNonogramNewEl = document.getElementById('btn-nonogram-new');
+const btnMoreDailyNonogramEl = document.getElementById('btn-more-daily-nonogram');
 const btnNonogramNewTopEl = document.getElementById('btn-nonogram-new-top');
 const btnNonogramExitPlayEl = document.getElementById('btn-nonogram-exit-play');
 const btnNonogramResetPlayEl = document.getElementById('btn-nonogram-reset-play');
@@ -210,6 +222,8 @@ const btnNonogramUndoSideEl = document.getElementById('btn-nonogram-undo-side');
 const btnNonogramResetSideEl = document.getElementById('btn-nonogram-reset-side');
 const btnNonogramPlayEl = document.getElementById('btn-nonogram-play');
 const btnNonogramGuideEl = document.getElementById('btn-nonogram-guide');
+const btnShareNonogramEl = document.getElementById('btn-share-nonogram');
+const btnShareNonogramSolvedEl = document.getElementById('btn-share-nonogram-solved');
 const btnNonogramToggleSolutionEl = document.getElementById('btn-nonogram-toggle-solution');
 const puzzleGuidesEl = document.getElementById('puzzle-guides');
 const GUIDE_MODES = ['killer', 'classic', 'nonogram'];
@@ -557,7 +571,9 @@ function showBanner(type, message, options = {}) {
         : '';
 
     const showActions = Boolean(options.showActions);
-    const wantsInline = showActions || Boolean(options.persist) || normType === 'warning' || normType === 'error';
+    const forceInline = Boolean(options.forceInline);
+    const shareUrl = options.shareUrl ? String(options.shareUrl) : '';
+    const wantsInline = forceInline || Boolean(shareUrl) || showActions || Boolean(options.persist) || normType === 'warning' || normType === 'error';
 
     if (!wantsInline) {
         const bannerHasActions = bannerActionsEl && !bannerActionsEl.classList.contains('hidden');
@@ -581,21 +597,824 @@ function showBanner(type, message, options = {}) {
             statusDetailEl.classList.add('hidden');
         }
     }
+    if (statusShareLinkWrapEl && statusShareLinkInputEl) {
+        if (shareUrl) {
+            statusShareLinkInputEl.value = shareUrl;
+            statusShareLinkWrapEl.classList.remove('hidden');
+        } else {
+            statusShareLinkInputEl.value = '';
+            statusShareLinkWrapEl.classList.add('hidden');
+        }
+    }
     if (bannerActionsEl) {
         bannerActionsEl.classList.toggle('hidden', !showActions);
     }
 
-    if (!showActions && !isInlineBannerInViewport()) {
+    if (!forceInline && !shareUrl && !showActions && !isInlineBannerInViewport()) {
         hideBanner();
         showToast(normType, finalTitle, finalDetail);
+        return;
+    }
+
+    if (shareUrl && statusShareLinkInputEl) {
+        requestAnimationFrame(() => {
+            statusBannerEl.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'nearest' });
+            statusShareLinkInputEl.focus();
+            statusShareLinkInputEl.select();
+        });
     }
 }
 
 function hideBanner() {
+    if (statusShareLinkWrapEl && statusShareLinkInputEl) {
+        statusShareLinkInputEl.value = '';
+        statusShareLinkWrapEl.classList.add('hidden');
+    }
     if (bannerActionsEl) {
         bannerActionsEl.classList.add('hidden');
     }
     statusBannerEl.classList.add('hidden');
+}
+
+// ======================== POST-SOLVE REVEAL ANIMATION ========================
+let _sudokuRevealTimerId = null;
+let _nonogramRevealTimerId = null;
+
+function clearSudokuRevealAnimation() {
+    if (_sudokuRevealTimerId) {
+        clearTimeout(_sudokuRevealTimerId);
+        _sudokuRevealTimerId = null;
+    }
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            const cellEl = cellElements[r] && cellElements[r][c];
+            const span = cellEl && cellEl.children[0];
+            if (span) {
+                span.classList.remove('sudoku-digit-reveal');
+                span.style.removeProperty('--reveal-delay');
+            }
+        }
+    }
+}
+
+function triggerSudokuRevealAnimation() {
+    clearSudokuRevealAnimation();
+    if (prefersReducedMotion()) return;
+    if (!state.isSolvedView || state.hideSolvedCells || !state.solutionGrid) return;
+
+    const animEls = [];
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            if (state.givenGrid[r][c] !== 0) continue;
+            if (!state.solutionGrid[r] || state.solutionGrid[r][c] <= 0) continue;
+            const cellEl = cellElements[r] && cellElements[r][c];
+            const span = cellEl && cellEl.children[0];
+            if (!span) continue;
+            const delayMs = Math.round(((r + c) / 16) * 560);
+            span.style.setProperty('--reveal-delay', `${delayMs}ms`);
+            span.classList.add('sudoku-digit-reveal');
+            animEls.push(span);
+        }
+    }
+    if (animEls.length === 0) return;
+
+    _sudokuRevealTimerId = setTimeout(() => {
+        clearSudokuRevealAnimation();
+    }, 960);
+}
+
+function clearNonogramRevealAnimation() {
+    if (_nonogramRevealTimerId) {
+        clearTimeout(_nonogramRevealTimerId);
+        _nonogramRevealTimerId = null;
+    }
+    for (let r = 0; r < nonogramPlayCells.length; r++) {
+        const row = nonogramPlayCells[r];
+        if (!Array.isArray(row)) continue;
+        for (let c = 0; c < row.length; c++) {
+            const cell = row[c];
+            if (cell) {
+                cell.classList.remove('nono-cell-reveal');
+                cell.style.removeProperty('--reveal-delay');
+            }
+        }
+    }
+}
+
+function triggerNonogramRevealAnimation() {
+    clearNonogramRevealAnimation();
+    if (prefersReducedMotion()) return;
+    const ng = state.nonogram;
+    if (!ng.isSolved || ng.hideSolution || !ng.solutionGrid) return;
+
+    const maxDiag = (ng.rows - 1) + (ng.cols - 1);
+    let animated = 0;
+    for (let r = 0; r < ng.rows; r++) {
+        for (let c = 0; c < ng.cols; c++) {
+            const val = ng.solutionGrid[r] ? ng.solutionGrid[r][c] : 0;
+            if (val !== 1) continue;
+            const cell = nonogramPlayCells[r] && nonogramPlayCells[r][c];
+            if (!cell) continue;
+            const delayMs = maxDiag > 0 ? Math.round(((r + c) / maxDiag) * 800) : 0;
+            cell.style.setProperty('--reveal-delay', `${delayMs}ms`);
+            cell.classList.add('nono-cell-reveal');
+            animated++;
+        }
+    }
+    if (animated === 0) return;
+
+    _nonogramRevealTimerId = setTimeout(() => {
+        clearNonogramRevealAnimation();
+    }, 1140);
+}
+
+// ======================== SHARE PUZZLE BY LINK ========================
+const SHARE_HASH_PREFIX = '#p=';
+const SHARE_HASH_MAX_LENGTH = 8000;
+const NONOGRAM_SHARE_CLUE_RE = /^\d{1,2}( \d{1,2})*$/;
+const SHARE_TEXT_BY_MODE = {
+    killer: 'Can you solve this Killer Sudoku?',
+    classic: 'Can you solve this Sudoku?',
+    nonogram: 'Can you solve this Nonogram?',
+};
+const DAILY_HASH_TODAY = '#daily';
+const DAILY_HASH_PREFIX = '#daily=';
+const DAILY_STORAGE_KEY = 'puzzle_solver_daily_v1';
+const DAILY_FIRST_DATE = '2026-12-27';
+const DAILY_LAST_DATE = '2027-12-31';
+const DAILY_MAX_STORED_DAYS = 400;
+const DAILY_SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAILY_SHARE_TEXT_BY_MODE = {
+    killer: 'Can you solve this daily Killer Sudoku?',
+    classic: 'Can you solve this daily Sudoku?',
+    nonogram: 'Can you solve this daily Nonogram?',
+};
+const _dailyMonthCache = {};
+let _dailyLoadSeq = 0;
+
+function formatLocalDate(d) {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+}
+
+function getTodayLocalDateStr() {
+    return formatLocalDate(new Date());
+}
+
+function isValidCalendarDateStr(dateStr) {
+    if (typeof dateStr !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+    const parts = dateStr.split('-').map(Number);
+    const y = parts[0];
+    const m = parts[1];
+    const d = parts[2];
+    if (m < 1 || m > 12 || d < 1 || d > 31) return false;
+    const dt = new Date(y, m - 1, d);
+    return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
+}
+
+function shiftLocalDateStr(dateStr, deltaDays) {
+    const parts = dateStr.split('-').map(Number);
+    const dt = new Date(parts[0], parts[1] - 1, parts[2] + deltaDays);
+    return formatLocalDate(dt);
+}
+
+function formatDailyShortLabel(dateStr) {
+    if (!isValidCalendarDateStr(dateStr)) return '';
+    const parts = dateStr.split('-').map(Number);
+    return `${DAILY_SHORT_MONTHS[parts[1] - 1]} ${parts[2]}`;
+}
+
+function normalizeDailyKey(raw, expectedMode = null) {
+    if (!raw || typeof raw !== 'object') return null;
+    const date = raw.date;
+    const mode = raw.mode;
+    if (!isValidCalendarDateStr(date)) return null;
+    if (mode !== 'classic' && mode !== 'killer' && mode !== 'nonogram') return null;
+    if (expectedMode && mode !== expectedMode) return null;
+    return { date, mode };
+}
+
+function readDailyProgressMap() {
+    try {
+        const raw = localStorage.getItem(DAILY_STORAGE_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+        return parsed;
+    } catch (e) {
+        return {};
+    }
+}
+
+function recordDailyCompletion(dateStr, mode) {
+    if (!isValidCalendarDateStr(dateStr)) return;
+    if (mode !== 'classic' && mode !== 'killer' && mode !== 'nonogram') return;
+    try {
+        const map = readDailyProgressMap();
+        const dayEntry = (map[dateStr] && typeof map[dateStr] === 'object' && !Array.isArray(map[dateStr]))
+            ? { ...map[dateStr] }
+            : {};
+        dayEntry[mode] = 1;
+        map[dateStr] = dayEntry;
+
+        const keys = Object.keys(map).filter(k => isValidCalendarDateStr(k)).sort();
+        const trimmed = {};
+        const startIdx = Math.max(0, keys.length - DAILY_MAX_STORED_DAYS);
+        for (let i = startIdx; i < keys.length; i++) {
+            const k = keys[i];
+            if (map[k] && typeof map[k] === 'object' && !Array.isArray(map[k])) {
+                trimmed[k] = map[k];
+            }
+        }
+        localStorage.setItem(DAILY_STORAGE_KEY, JSON.stringify(trimmed));
+    } catch (e) {
+        // Ignore blocked storage or quota errors
+    }
+}
+
+function computeDailyStreak(todayStr) {
+    const map = readDailyProgressMap();
+    let streak = 0;
+    let cur = todayStr || getTodayLocalDateStr();
+    const isDayDone = (dateStr) => {
+        const entry = map[dateStr];
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return false;
+        return (entry.classic === 1) || (entry.killer === 1) || (entry.nonogram === 1);
+    };
+    if (!isDayDone(cur)) {
+        cur = shiftLocalDateStr(cur, -1);
+    }
+    while (streak <= DAILY_MAX_STORED_DAYS) {
+        if (!isDayDone(cur)) break;
+        streak++;
+        cur = shiftLocalDateStr(cur, -1);
+    }
+    return streak;
+}
+
+function showPlayWinNotice(dailyKey) {
+    const dk = normalizeDailyKey(dailyKey, state.gameMode);
+    if (dk) {
+        recordDailyCompletion(dk.date, dk.mode);
+        const todayStr = getTodayLocalDateStr();
+        const detail = dk.date === todayStr
+            ? `${computeDailyStreak(todayStr)}-day streak. See you tomorrow.`
+            : 'Added to your calendar.';
+        showBanner('success', detail, {
+            title: 'Daily puzzle complete!',
+            detail,
+        });
+        return;
+    }
+    showBanner('success', 'Every cell is correct. Well done.', {
+        title: 'Puzzle complete!',
+        detail: 'Every cell is correct. Well done.',
+    });
+}
+
+function finishSudokuPlayWin() {
+    solveMetaBadgeEl.textContent = 'Solved by Player';
+    showPlayWinNotice(state.dailyKey);
+}
+
+function stripHashFromUrl() {
+    if (window.location.hash) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+}
+
+function buildDailyPayloadForMode(dayData, mode) {
+    if (!dayData || typeof dayData !== 'object') return null;
+    const entry = dayData[mode];
+    if (!entry || typeof entry !== 'object') return null;
+    if (mode === 'classic') {
+        return { v: 1, m: 'classic', g: entry.g };
+    }
+    if (mode === 'killer') {
+        return { v: 1, m: 'killer', g: '0'.repeat(81), c: entry.c };
+    }
+    if (mode === 'nonogram') {
+        return { v: 1, m: 'nonogram', r: entry.r, c: entry.c };
+    }
+    return null;
+}
+
+function normalizeClueStringForCompare(raw) {
+    const parsed = parseNonogramLineText(raw);
+    return parsed.clues.length > 0 ? parsed.clues.join(' ') : '0';
+}
+
+function isSameCagesList(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    const sig = (cage) => {
+        if (!cage || !Array.isArray(cage.cells)) return '';
+        const s = (cage.sum !== null && cage.sum !== undefined && cage.sum > 0) ? Number(cage.sum) : 0;
+        const cells = cage.cells.map(([r, c]) => r * 9 + c).sort((x, y) => x - y).join(',');
+        return `${s}:${cells}`;
+    };
+    const sa = a.map(sig).sort();
+    const sb = b.map(sig).sort();
+    for (let i = 0; i < sa.length; i++) {
+        if (sa[i] !== sb[i]) return false;
+    }
+    return true;
+}
+
+function isSameDailyPuzzleLoaded(dateStr, mode, decoded) {
+    if (state.gameMode !== mode || !decoded || !decoded.valid) return false;
+    if (mode === 'nonogram') {
+        const ng = state.nonogram;
+        const dk = normalizeDailyKey(ng.dailyKey, 'nonogram');
+        if (!dk || dk.date !== dateStr) return false;
+        if (ng.rows !== decoded.rows || ng.cols !== decoded.cols) return false;
+        for (let r = 0; r < decoded.rows; r++) {
+            if (normalizeClueStringForCompare(ng.rowTexts[r]) !== normalizeClueStringForCompare(decoded.rowTexts[r])) {
+                return false;
+            }
+        }
+        for (let c = 0; c < decoded.cols; c++) {
+            if (normalizeClueStringForCompare(ng.colTexts[c]) !== normalizeClueStringForCompare(decoded.colTexts[c])) {
+                return false;
+            }
+        }
+        return true;
+    }
+    const dk = normalizeDailyKey(state.dailyKey, mode);
+    if (!dk || dk.date !== dateStr) return false;
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            if (state.givenGrid[r][c] !== decoded.givenGrid[r][c]) return false;
+        }
+    }
+    if (mode === 'killer') {
+        return isSameCagesList(state.cages, decoded.cages);
+    }
+    return true;
+}
+
+async function fetchDailyMonthData(ym) {
+    if (_dailyMonthCache[ym]) return _dailyMonthCache[ym];
+    const res = await fetch(`/daily-data/${ym}.json`, { credentials: 'same-origin' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        throw new Error('Invalid daily data');
+    }
+    _dailyMonthCache[ym] = data;
+    return data;
+}
+
+function utf8ToBase64Url(str) {
+    const bytes = new TextEncoder().encode(String(str));
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) {
+        bin += String.fromCharCode(bytes[i]);
+    }
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToUtf8(b64url) {
+    if (typeof b64url !== 'string' || !b64url || !/^[A-Za-z0-9\-_]+$/.test(b64url)) {
+        return null;
+    }
+    if (b64url.length % 4 === 1) return null;
+    let b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4 !== 0) b64 += '=';
+    let bin;
+    try {
+        bin = atob(b64);
+    } catch (e) {
+        return null;
+    }
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+        bytes[i] = bin.charCodeAt(i);
+    }
+    try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    } catch (e) {
+        return null;
+    }
+}
+
+function serializePuzzleForShare(mode, givenGrid, cages, nonogram) {
+    if (mode === 'classic' || mode === 'killer') {
+        if (!Array.isArray(givenGrid) || givenGrid.length !== 9) return null;
+        let g = '';
+        for (let r = 0; r < 9; r++) {
+            const row = givenGrid[r];
+            if (!Array.isArray(row) || row.length !== 9) return null;
+            for (let c = 0; c < 9; c++) {
+                const v = Number(row[c]);
+                const d = (Number.isInteger(v) && v >= 1 && v <= 9) ? v : 0;
+                g += String(d);
+            }
+        }
+        if (mode === 'classic') {
+            return { v: 1, m: 'classic', g };
+        }
+        if (!Array.isArray(cages) || cages.length < 1 || cages.length > 81) return null;
+        const cArr = [];
+        for (const cage of cages) {
+            if (!cage || !Array.isArray(cage.cells) || cage.cells.length < 1 || cage.cells.length > 9) {
+                return null;
+            }
+            const rawSum = Number(cage.sum);
+            const sum = (cage.sum !== null && cage.sum !== undefined && Number.isInteger(rawSum) && rawSum >= 1 && rawSum <= 45)
+                ? rawSum
+                : 0;
+            const entry = [sum];
+            for (const pair of cage.cells) {
+                if (!Array.isArray(pair) || pair.length !== 2) return null;
+                const rr = Number(pair[0]);
+                const cc = Number(pair[1]);
+                if (!Number.isInteger(rr) || !Number.isInteger(cc) || rr < 0 || rr > 8 || cc < 0 || cc > 8) {
+                    return null;
+                }
+                entry.push(rr * 9 + cc);
+            }
+            cArr.push(entry);
+        }
+        return { v: 1, m: 'killer', g, c: cArr };
+    }
+    if (mode === 'nonogram') {
+        if (!nonogram || !Number.isInteger(nonogram.rows) || !Number.isInteger(nonogram.cols)) return null;
+        if (nonogram.rows < 1 || nonogram.rows > 50 || nonogram.cols < 1 || nonogram.cols > 50) return null;
+        const encodeLines = (texts, count) => {
+            const out = [];
+            for (let i = 0; i < count; i++) {
+                const parsed = parseNonogramLineText(texts[i]);
+                if (!parsed.validFormat) return null;
+                const lineStr = parsed.clues.length > 0 ? parsed.clues.join(' ') : '0';
+                if (!NONOGRAM_SHARE_CLUE_RE.test(lineStr)) return null;
+                out.push(lineStr);
+            }
+            return out;
+        };
+        const rArr = encodeLines(nonogram.rowTexts || [], nonogram.rows);
+        const cArr = encodeLines(nonogram.colTexts || [], nonogram.cols);
+        if (!rArr || !cArr) return null;
+        return { v: 1, m: 'nonogram', r: rArr, c: cArr };
+    }
+    return null;
+}
+
+function encodePuzzleToHash(payload) {
+    return `${SHARE_HASH_PREFIX}${utf8ToBase64Url(JSON.stringify(payload))}`;
+}
+
+function validateSharedPuzzlePayload(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { valid: false };
+    if (raw.v !== 1) return { valid: false };
+    const mode = raw.m;
+    if (mode !== 'classic' && mode !== 'killer' && mode !== 'nonogram') return { valid: false };
+
+    if (mode === 'classic' || mode === 'killer') {
+        if (typeof raw.g !== 'string' || !/^[0-9]{81}$/.test(raw.g)) return { valid: false };
+        const givenGrid = Array.from({ length: 9 }, (_, r) =>
+            Array.from({ length: 9 }, (_, c) => Number(raw.g.charCodeAt(r * 9 + c) - 48))
+        );
+        if (mode === 'classic') {
+            return { valid: true, mode: 'classic', givenGrid, cages: [] };
+        }
+        if (!Array.isArray(raw.c) || raw.c.length < 1 || raw.c.length > 81) return { valid: false };
+        const usedCells = new Set();
+        const cages = [];
+        for (let i = 0; i < raw.c.length; i++) {
+            const entry = raw.c[i];
+            if (!Array.isArray(entry) || entry.length < 2 || entry.length > 10) return { valid: false };
+            const sum = entry[0];
+            if (typeof sum !== 'number' || !Number.isInteger(sum) || sum < 0 || sum > 45) return { valid: false };
+            const cells = [];
+            for (let j = 1; j < entry.length; j++) {
+                const idx = entry[j];
+                if (typeof idx !== 'number' || !Number.isInteger(idx) || idx < 0 || idx > 80) return { valid: false };
+                if (usedCells.has(idx)) return { valid: false };
+                usedCells.add(idx);
+                cells.push([Math.floor(idx / 9), idx % 9]);
+            }
+            cages.push({
+                id: i + 1,
+                sum: sum === 0 ? null : sum,
+                cells,
+            });
+        }
+        return { valid: true, mode: 'killer', givenGrid, cages };
+    }
+
+    if (!Array.isArray(raw.r) || !Array.isArray(raw.c)) return { valid: false };
+    if (raw.r.length < 1 || raw.r.length > 50 || raw.c.length < 1 || raw.c.length > 50) return { valid: false };
+    const rowTexts = [];
+    for (let i = 0; i < raw.r.length; i++) {
+        const s = raw.r[i];
+        if (typeof s !== 'string' || !NONOGRAM_SHARE_CLUE_RE.test(s)) return { valid: false };
+        rowTexts.push(s);
+    }
+    const colTexts = [];
+    for (let i = 0; i < raw.c.length; i++) {
+        const s = raw.c[i];
+        if (typeof s !== 'string' || !NONOGRAM_SHARE_CLUE_RE.test(s)) return { valid: false };
+        colTexts.push(s.replace(/ /g, '\n'));
+    }
+    return {
+        valid: true,
+        mode: 'nonogram',
+        rows: rowTexts.length,
+        cols: colTexts.length,
+        rowTexts,
+        colTexts,
+    };
+}
+
+function decodeSharedPuzzleHash(hashStr) {
+    if (typeof hashStr !== 'string' || !hashStr.startsWith(SHARE_HASH_PREFIX)) return { valid: false };
+    if (hashStr.length > SHARE_HASH_MAX_LENGTH) return { valid: false };
+    const b64url = hashStr.slice(SHARE_HASH_PREFIX.length);
+    const jsonStr = base64UrlToUtf8(b64url);
+    if (jsonStr === null) return { valid: false };
+    let parsed;
+    try {
+        parsed = JSON.parse(jsonStr);
+    } catch (e) {
+        return { valid: false };
+    }
+    return validateSharedPuzzlePayload(parsed);
+}
+
+function canShareCurrentPuzzle() {
+    if (state.gameMode === 'nonogram') {
+        const ng = state.nonogram;
+        if (ng.rows < 1 || ng.rows > 50 || ng.cols < 1 || ng.cols > 50) return false;
+        return ng.rowTexts.some(t => t.trim() !== '') || ng.colTexts.some(t => t.trim() !== '');
+    }
+    if (state.gameMode === 'killer') {
+        return state.cages.length >= 1 && state.cages.length <= 81;
+    }
+    return state.givenGrid.some(row => row.some(v => v > 0));
+}
+
+function buildShareUrlForCurrentPuzzle() {
+    const mode = state.gameMode;
+    const activeDailyKey = mode === 'nonogram'
+        ? normalizeDailyKey(state.nonogram.dailyKey, 'nonogram')
+        : normalizeDailyKey(state.dailyKey, mode);
+    const routeMeta = MODE_SEO_META[mode];
+    const routePath = routeMeta ? routeMeta.path : window.location.pathname;
+    if (activeDailyKey) {
+        return {
+            ok: true,
+            mode,
+            isDaily: true,
+            url: `${window.location.origin}${routePath}#daily=${activeDailyKey.date}`,
+        };
+    }
+    const payload = serializePuzzleForShare(mode, state.givenGrid, state.cages, state.nonogram);
+    if (!payload) return { ok: false, error: 'Cannot share this puzzle yet. Check that clues and cages are valid.' };
+    const hash = encodePuzzleToHash(payload);
+    if (hash.length > SHARE_HASH_MAX_LENGTH) {
+        return { ok: false, error: 'This puzzle is too large to fit in a shareable link.' };
+    }
+    return { ok: true, mode, isDaily: false, url: `${window.location.origin}${routePath}${hash}` };
+}
+
+async function handleSharePuzzleClick() {
+    if (state.isLoading || state.isDrawingMode || !canShareCurrentPuzzle()) return;
+    const built = buildShareUrlForCurrentPuzzle();
+    if (!built.ok) {
+        showBanner('warning', built.error, { forceInline: true });
+        return;
+    }
+    const isTouchDevice = Boolean(
+        (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
+        (navigator.maxTouchPoints && navigator.maxTouchPoints > 0)
+    );
+    if (isTouchDevice && typeof navigator.share === 'function') {
+        try {
+            const shareText = built.isDaily
+                ? (DAILY_SHARE_TEXT_BY_MODE[built.mode] || 'Can you solve this daily puzzle?')
+                : (SHARE_TEXT_BY_MODE[built.mode] || 'Can you solve this puzzle?');
+            await navigator.share({
+                title: 'PuzzleSolver',
+                text: shareText,
+                url: built.url,
+            });
+            return;
+        } catch (err) {
+            if (err && err.name === 'AbortError') {
+                return;
+            }
+        }
+    }
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        try {
+            await navigator.clipboard.writeText(built.url);
+            showToast('success', 'Link copied', 'Anyone who opens it gets this puzzle.');
+            return;
+        } catch (e) {
+            // Fall through to manual copy notice
+        }
+    }
+    showBanner('warning', 'Copy the link below to share this puzzle.', {
+        title: 'Clipboard copy was blocked',
+        detail: 'Select and copy the link below.',
+        forceInline: true,
+        shareUrl: built.url,
+    });
+}
+
+function loadValidatedPuzzleIntoState(decoded, options = {}) {
+    const dailyKey = options.dailyKey ? normalizeDailyKey(options.dailyKey, decoded.mode) : null;
+    const updateSeoPath = options.updateSeoPath !== false;
+
+    clearSudokuRevealAnimation();
+    clearNonogramRevealAnimation();
+    hideUploadError();
+    if (state.isDrawingMode) {
+        stopDrawMode();
+    }
+
+    const targetMode = decoded.mode;
+    const modeChanged = state.gameMode !== targetMode;
+    if (modeChanged) {
+        saveDraftToStorage();
+        state.gameMode = targetMode;
+    }
+
+    if (targetMode === 'nonogram') {
+        const ng = state.nonogram;
+        if (ng.rowTexts.some(Boolean) || ng.colTexts.some(Boolean)) {
+            pushNonogramUndo();
+        }
+        ng.rows = decoded.rows;
+        ng.cols = decoded.cols;
+        ng.rowTexts = decoded.rowTexts.slice();
+        ng.colTexts = decoded.colTexts.slice();
+        ng.uncertainRows.clear();
+        ng.uncertainCols.clear();
+        ng.serverInvalidRows.clear();
+        ng.serverInvalidCols.clear();
+        ng.revealedCells.clear();
+        ng.selectedPlayCell = null;
+        ng.lastPlayCell = null;
+        ng.isPlayMode = false;
+        ng.playerGrid = [];
+        ng.manualClueCross.clear();
+        ng.playUndoStack = [];
+        ng.hintState = null;
+        ng.solutionGrid = null;
+        ng.isSolved = false;
+        ng.hideSolution = false;
+        ng.dailyKey = dailyKey;
+        ng.solveMs = null;
+        ng.steps = null;
+        ng.statusText = 'Input Ready';
+        ng.statusKind = 'neutral';
+        ng.resultMessage = dailyKey
+            ? 'Daily puzzle loaded. Play it yourself, or click Solve Puzzle.'
+            : 'Shared puzzle loaded. Play it yourself, or click Solve Puzzle.';
+        renderNonogramAll();
+    } else {
+        if (modeChanged) {
+            const saved = readDraftPayloadFromStorage();
+            const slot = saved ? (targetMode === 'classic' ? saved.classic : saved.killer) : null;
+            applySudokuDraftToState(slot);
+        }
+        const prevHasData = state.cages.length > 0 || state.givenGrid.some(row => row.some(v => v > 0));
+        const prevSnap = prevHasData ? createSudokuSnapshot() : null;
+        const prevUndoStack = state.sudokuUndoStack.slice();
+
+        state.givenGrid = decoded.givenGrid.map(row => row.slice());
+        state.cages = targetMode === 'killer' ? cloneCages(decoded.cages) : [];
+        state.nextCageId = state.cages.reduce((m, c) => Math.max(m, c.id), 0) + 1;
+        state.solutionGrid = null;
+        state.selectedCell = null;
+        state.selectedCageId = null;
+        state.isDrawingMode = false;
+        state.drawingCells = [];
+        state.drawingSum = null;
+        state.expandingCageId = null;
+        state.cagesSnapshot = null;
+        state.isSolvedView = false;
+        state.hideSolvedCells = false;
+        state.isPlayMode = false;
+        state.playerGrid = createEmptyGrid();
+        state.notesGrid = createEmptyNotesGrid();
+        state.isNoteMode = false;
+        state.wrongCell = null;
+        clearActiveHint();
+        state.playUndoStack = [];
+        state.uncertainCells.clear();
+        state.dailyKey = dailyKey;
+        state.sudokuUndoStack = prevUndoStack;
+        if (prevSnap) {
+            state.sudokuUndoStack.push(prevSnap);
+            if (state.sudokuUndoStack.length > 40) {
+                state.sudokuUndoStack.shift();
+            }
+        }
+        if (cageSumInputEl) cageSumInputEl.value = '';
+        if (solveMetaBadgeEl) solveMetaBadgeEl.textContent = '';
+        renderAll();
+    }
+
+    const homeOverviewEl = getHomeOverviewEl();
+    if (homeOverviewEl) homeOverviewEl.classList.add('hidden');
+    showGuidePanel(targetMode);
+    stripHashFromUrl();
+    if (updateSeoPath) {
+        syncSeoMetaForMode(targetMode, true);
+    }
+    saveDraftToStorage();
+    return true;
+}
+
+function applySharedPuzzleFromHash(hashStr) {
+    const decoded = decodeSharedPuzzleHash(hashStr);
+    if (!decoded.valid) {
+        showBanner('error', 'This link does not contain a valid puzzle.', { forceInline: true });
+        return false;
+    }
+
+    loadValidatedPuzzleIntoState(decoded, { dailyKey: null, updateSeoPath: true });
+    showBanner('info', 'Play it yourself, or let us solve it.', {
+        title: 'A puzzle was shared with you',
+        detail: 'Play it yourself, or let us solve it.',
+        showActions: true,
+        forceInline: true,
+    });
+    return true;
+}
+
+async function applyDailyPuzzleFromHash(hashStr) {
+    const reqSeq = ++_dailyLoadSeq;
+    const todayStr = getTodayLocalDateStr();
+    let dateStr = '';
+    if (hashStr === DAILY_HASH_TODAY) {
+        dateStr = todayStr;
+    } else if (hashStr.startsWith(DAILY_HASH_PREFIX)) {
+        dateStr = hashStr.slice(DAILY_HASH_PREFIX.length);
+    }
+
+    if (!isValidCalendarDateStr(dateStr) || dateStr < DAILY_FIRST_DATE || dateStr > DAILY_LAST_DATE || dateStr > todayStr) {
+        stripHashFromUrl();
+        showBanner('warning', 'There is no daily puzzle for this date.', { forceInline: true });
+        return false;
+    }
+
+    const curPath = (window.location.pathname || '/').replace(/\/+$/, '').toLowerCase() || '/';
+    const routeMode = pathModeMap[curPath];
+    const targetMode = routeMode || state.gameMode;
+    const ym = dateStr.slice(0, 7);
+
+    let monthData;
+    try {
+        monthData = await fetchDailyMonthData(ym);
+    } catch (e) {
+        if (reqSeq !== _dailyLoadSeq) return false;
+        stripHashFromUrl();
+        showBanner('error', "Couldn't load the daily puzzle. Please try again.", { forceInline: true });
+        return false;
+    }
+
+    if (reqSeq !== _dailyLoadSeq) return false;
+
+    const payload = buildDailyPayloadForMode(monthData[dateStr], targetMode);
+    const decoded = validateSharedPuzzlePayload(payload);
+    if (!decoded.valid) {
+        stripHashFromUrl();
+        showBanner('error', "Couldn't load the daily puzzle. Please try again.", { forceInline: true });
+        return false;
+    }
+
+    if (isSameDailyPuzzleLoaded(dateStr, targetMode, decoded)) {
+        const alreadyActiveOrDone = targetMode === 'nonogram'
+            ? (state.nonogram.isPlayMode || state.nonogram.isSolved)
+            : (state.isPlayMode || state.isSolvedView);
+        stripHashFromUrl();
+        if (alreadyActiveOrDone) {
+            return true;
+        }
+    } else {
+        loadValidatedPuzzleIntoState(decoded, {
+            dailyKey: { date: dateStr, mode: targetMode },
+            updateSeoPath: false,
+        });
+    }
+
+    const started = targetMode === 'nonogram'
+        ? await startNonogramPlayMode()
+        : await startPlayMode();
+    if (!started) {
+        showBanner('warning', 'Play it yourself, or let us solve it.', {
+            title: 'Daily puzzle loaded',
+            detail: 'Play it yourself, or let us solve it.',
+            showActions: true,
+            forceInline: true,
+        });
+    }
+    return true;
 }
 
 function renderHintStepper(stepperEl, level, maxLevel) {
@@ -738,6 +1557,7 @@ function createSudokuSnapshot() {
         cages: cloneCages(state.cages),
         nextCageId: state.nextCageId,
         uncertainCells: Array.from(state.uncertainCells),
+        dailyKey: state.dailyKey ? { date: state.dailyKey.date, mode: state.dailyKey.mode } : null,
     };
 }
 
@@ -809,14 +1629,20 @@ function undoSudoku() {
         state.playerGrid = snap.playerGrid.map(row => row.slice());
         state.notesGrid = deserializeNotesGrid(snap.notesGrid);
         state.wrongCell = findWrongCell();
-        if (!state.wrongCell) {
-            hideBanner();
+        const solvedAll = !state.wrongCell && isBoardSolvedByPlayer();
+        if (solvedAll) {
+            finishSudokuPlayWin();
         } else {
-            state.selectedCell = { r: state.wrongCell.r, c: state.wrongCell.c };
+            solveMetaBadgeEl.textContent = '';
+            if (!state.wrongCell) {
+                hideBanner();
+            } else {
+                state.selectedCell = { r: state.wrongCell.r, c: state.wrongCell.c };
+            }
         }
         saveDraftToStorage();
         renderAll();
-        if (!state.wrongCell) {
+        if (!state.wrongCell && !solvedAll) {
             showBanner('info', 'Move undone');
         }
         return;
@@ -827,6 +1653,7 @@ function undoSudoku() {
     state.cages = snap.cages;
     state.nextCageId = snap.nextCageId;
     state.uncertainCells = new Set(snap.uncertainCells || []);
+    state.dailyKey = normalizeDailyKey(snap.dailyKey, state.gameMode);
     state.solutionGrid = null;
     state.isSolvedView = false;
     state.hideSolvedCells = false;
@@ -845,6 +1672,7 @@ function createNonogramSnapshot() {
         uncertainRows: Array.from(ng.uncertainRows),
         uncertainCols: Array.from(ng.uncertainCols),
         revealedCells: Array.from(ng.revealedCells),
+        dailyKey: ng.dailyKey ? { date: ng.dailyKey.date, mode: ng.dailyKey.mode } : null,
     };
 }
 
@@ -903,6 +1731,7 @@ function undoNonogram() {
     ng.uncertainRows = new Set(snap.uncertainRows || []);
     ng.uncertainCols = new Set(snap.uncertainCols || []);
     ng.revealedCells = new Set(snap.revealedCells || []);
+    ng.dailyKey = normalizeDailyKey(snap.dailyKey, 'nonogram');
     ng.serverInvalidRows.clear();
     ng.serverInvalidCols.clear();
     ng.isPlayMode = false;
@@ -957,6 +1786,7 @@ function serializeCurrentSudokuDraft() {
         cages: state.cages,
         nextCageId: state.nextCageId,
         uncertainCells: Array.from(state.uncertainCells),
+        dailyKey: normalizeDailyKey(state.dailyKey, state.gameMode),
         solutionGrid: state.solutionGrid,
         isSolvedView: Boolean(state.isSolvedView && state.solutionGrid),
         hideSolvedCells: Boolean(state.isSolvedView && state.hideSolvedCells),
@@ -991,6 +1821,7 @@ function applySudokuDraftToState(sk) {
     state.playUndoStack = [];
     state.sudokuUndoStack = [];
     state.uncertainCells = new Set();
+    state.dailyKey = null;
     if (cageSumInputEl) cageSumInputEl.value = '';
     if (solveMetaBadgeEl) solveMetaBadgeEl.textContent = '';
 
@@ -1004,6 +1835,7 @@ function applySudokuDraftToState(sk) {
         if (typeof sk.nextCageId === 'number') state.nextCageId = sk.nextCageId;
     }
     state.uncertainCells = new Set(Array.isArray(sk.uncertainCells) ? sk.uncertainCells : []);
+    state.dailyKey = normalizeDailyKey(sk.dailyKey, state.gameMode);
     state.solutionGrid = (Array.isArray(sk.solutionGrid) && sk.solutionGrid.length === 9) ? sk.solutionGrid : null;
     state.isSolvedView = Boolean(sk.isSolvedView && state.solutionGrid);
     state.hideSolvedCells = Boolean(state.isSolvedView && sk.hideSolvedCells);
@@ -1047,6 +1879,7 @@ function saveDraftToStorage() {
                 revealedCells: Array.from(ng.revealedCells),
                 solutionGrid: ng.solutionGrid,
                 isSolved: ng.isSolved,
+                dailyKey: normalizeDailyKey(ng.dailyKey, 'nonogram'),
                 hideSolution: ng.hideSolution,
                 solveMs: ng.solveMs,
                 steps: ng.steps,
@@ -1103,6 +1936,7 @@ function loadDraftFromStorage(initialModeOverride = null) {
             ng.revealedCells = new Set(Array.isArray(savedNg.revealedCells) ? savedNg.revealedCells : []);
             ng.solutionGrid = Array.isArray(savedNg.solutionGrid) ? savedNg.solutionGrid : null;
             ng.isSolved = Boolean(savedNg.isSolved && ng.solutionGrid);
+            ng.dailyKey = normalizeDailyKey(savedNg.dailyKey, 'nonogram');
             ng.hideSolution = Boolean(savedNg.hideSolution);
             ng.solveMs = savedNg.solveMs ?? null;
             ng.steps = savedNg.steps ?? null;
@@ -1267,6 +2101,8 @@ function setGuideDemoStep(demoName, step) {
 
 function switchGameMode(newMode, preserveBoard = false) {
     if (state.isLoading || state.gameMode === newMode) return;
+    clearSudokuRevealAnimation();
+    clearNonogramRevealAnimation();
     clearActiveHint();
     state.gameMode = newMode;
     hideBanner();
@@ -1711,6 +2547,16 @@ function updateControlsUI() {
         if (nonogramToolsCardEl) {
             nonogramToolsCardEl.classList.toggle('is-solved-view', ng.isSolved);
         }
+        if (nonogramDailyPillEl) {
+            const ngDk = normalizeDailyKey(ng.dailyKey, 'nonogram');
+            if (ngDk) {
+                nonogramDailyPillEl.textContent = `Daily \u00b7 ${formatDailyShortLabel(ngDk.date)}`;
+                nonogramDailyPillEl.classList.remove('hidden');
+            } else {
+                nonogramDailyPillEl.textContent = '';
+                nonogramDailyPillEl.classList.add('hidden');
+            }
+        }
         if (nonogramBoardHintEl) {
             nonogramBoardHintEl.textContent = ng.isSolved
                 ? 'Puzzle solved! Toggle Hide Solution or click Solve another puzzle to start again.'
@@ -1719,7 +2565,9 @@ function updateControlsUI() {
                     : 'Enter space-separated clues per row/column. Leave empty or enter 0 for blank lines.');
         }
         if (nonogramToolsTitleEl) {
-            nonogramToolsTitleEl.textContent = ng.isSolved ? 'Solved' : (isPlay ? 'Play' : 'Play, Hint & Solve');
+            nonogramToolsTitleEl.textContent = ng.isSolved
+                ? (ng.statusText === 'Solved by Player' ? 'Puzzle complete' : 'Solved')
+                : (isPlay ? 'Play' : 'Play, Hint & Solve');
         }
         if (nonogramToolsSubtitleEl) {
             nonogramToolsSubtitleEl.classList.toggle('hidden', isPlay);
@@ -1733,7 +2581,7 @@ function updateControlsUI() {
         }
 
         nonogramPlayToolbarEl.classList.toggle('hidden', !isPlay);
-        nonogramSizeBarEl.classList.toggle('hidden', isPlay);
+        nonogramSizeBarEl.classList.toggle('hidden', isPlay || ng.isSolved);
         btnNonogramExitPlayEl.classList.toggle('hidden', !isPlay);
         btnNonogramExitPlayEl.disabled = locked;
         btnNonogramResetPlayEl.classList.toggle('hidden', !isPlay);
@@ -1771,11 +2619,23 @@ function updateControlsUI() {
         btnNonogramHintEl.disabled = locked || !isPlay;
 
         const showPlayStartBtn = !isPlay && !ng.isSolved;
+        const canShareNono = canShareCurrentPuzzle();
         btnNonogramPlayEl.classList.toggle('hidden', !showPlayStartBtn);
         btnNonogramPlayEl.disabled = locked || !hasNonogramClues;
+        btnNonogramPlayEl.classList.toggle('col-span-2', showPlayStartBtn && canShareNono);
+        btnNonogramPlayEl.classList.toggle('col-span-1', !(showPlayStartBtn && canShareNono));
         if (btnNonogramGuideEl) {
-            btnNonogramGuideEl.classList.toggle('col-span-2', isPlay);
-            btnNonogramGuideEl.classList.toggle('col-span-1', !isPlay);
+            const nonoGuideFull = isPlay && !canShareNono;
+            btnNonogramGuideEl.classList.toggle('col-span-2', nonoGuideFull);
+            btnNonogramGuideEl.classList.toggle('col-span-1', !nonoGuideFull);
+        }
+        if (btnShareNonogramEl) {
+            btnShareNonogramEl.classList.toggle('hidden', ng.isSolved || !canShareNono);
+            btnShareNonogramEl.disabled = locked || !canShareNono;
+        }
+        if (btnShareNonogramSolvedEl) {
+            btnShareNonogramSolvedEl.classList.toggle('hidden', !ng.isSolved || !canShareNono);
+            btnShareNonogramSolvedEl.disabled = locked || !canShareNono;
         }
 
         btnNonogramSolveEl.classList.toggle('hidden', ng.isSolved);
@@ -1793,13 +2653,19 @@ function updateControlsUI() {
             btnTrySampleEl.disabled = locked || isFetchingSample;
         }
         btnNonogramResizeEl.disabled = locked || isPlay;
-        btnNonogramNewEl.classList.toggle('hidden', !ng.isSolved);
+        const isNonogramDaily = Boolean(normalizeDailyKey(ng.dailyKey, 'nonogram'));
+        btnNonogramNewEl.classList.toggle('hidden', !(ng.isSolved && !isNonogramDaily));
+        if (btnMoreDailyNonogramEl) {
+            btnMoreDailyNonogramEl.classList.toggle('hidden', !(ng.isSolved && isNonogramDaily));
+        }
         btnNonogramNewTopEl.classList.toggle('hidden', !ng.isSolved);
         btnNonogramToggleSolutionEl.classList.toggle('hidden', !ng.isSolved);
         btnNonogramToggleSolutionEl.textContent = ng.hideSolution ? 'Show Solution' : 'Hide Solution';
         if (btnNonogramCopyTextEl) {
             btnNonogramCopyTextEl.textContent = ng.isSolved ? 'Copy' : 'Copy Result';
         }
+        nonogramExportActionsEl.classList.toggle('grid-cols-3', ng.isSolved && canShareNono);
+        nonogramExportActionsEl.classList.toggle('grid-cols-2', !(ng.isSolved && canShareNono));
         nonogramExportActionsEl.classList.toggle('hidden', !(ng.isSolved || hasPlayerMarks));
 
         // Active Hint UI (3 progressive levels)
@@ -1865,8 +2731,22 @@ function updateControlsUI() {
         return;
     }
 
+    const wonInPlayMode = state.isPlayMode && !state.isSolvedView && isBoardSolvedByPlayer();
+    const showSudokuResultLayout = state.isSolvedView || wonInPlayMode;
+    const isSudokuDaily = Boolean(normalizeDailyKey(state.dailyKey, state.gameMode));
+
     if (sudokuToolsCardEl) {
-        sudokuToolsCardEl.classList.toggle('is-solved-view', state.isSolvedView);
+        sudokuToolsCardEl.classList.toggle('is-solved-view', showSudokuResultLayout);
+    }
+    if (sudokuDailyPillEl) {
+        const skDk = normalizeDailyKey(state.dailyKey, state.gameMode);
+        if (skDk) {
+            sudokuDailyPillEl.textContent = `Daily \u00b7 ${formatDailyShortLabel(skDk.date)}`;
+            sudokuDailyPillEl.classList.remove('hidden');
+        } else {
+            sudokuDailyPillEl.textContent = '';
+            sudokuDailyPillEl.classList.add('hidden');
+        }
     }
 
     // Ẩn/hiện khu vực vùng (Cage Sum, Tô vùng, Xóa vùng) theo chế độ
@@ -1879,8 +2759,8 @@ function updateControlsUI() {
     numpadGridEl.classList.toggle('hidden', showDrawActions);
     drawActionsPanelEl.classList.toggle('hidden', !showDrawActions);
     actionsFooterEl.classList.toggle('hidden', showDrawActions);
-    sudokuInputToolsEl.classList.toggle('hidden', showDrawActions || state.isSolvedView);
-    btnEraseDigitEl.disabled = locked || state.isSolvedView;
+    sudokuInputToolsEl.classList.toggle('hidden', showDrawActions || showSudokuResultLayout);
+    btnEraseDigitEl.disabled = locked || showSudokuResultLayout;
     if (btnNumpadEraseEl) btnNumpadEraseEl.disabled = btnEraseDigitEl.disabled;
     btnEraseDigitEl.classList.toggle('col-span-2', !state.isPlayMode);
     if (state.isPlayMode && state.isNoteMode) {
@@ -1893,7 +2773,7 @@ function updateControlsUI() {
         noteModeBadgeEl.className = 'px-1.5 py-0.5 text-[10px] rounded bg-slate-200 text-slate-600 font-bold';
     }
     btnToggleNoteEl.classList.toggle('hidden', !state.isPlayMode);
-    btnToggleNoteEl.disabled = locked || !state.isPlayMode || state.isSolvedView;
+    btnToggleNoteEl.disabled = locked || !state.isPlayMode || showSudokuResultLayout;
     const hideKeypadLabel = !showDrawActions && state.isPlayMode && !state.isNoteMode;
     if (keypadLabelRowEl) {
         keypadLabelRowEl.classList.toggle('hidden', hideKeypadLabel);
@@ -1962,7 +2842,6 @@ function updateControlsUI() {
     btnExitPlayEl.disabled = locked;
     playQuickActionsEl.classList.toggle('hidden', !state.isPlayMode || state.isSolvedView);
 
-    const wonInPlayMode = state.isPlayMode && !state.isSolvedView && isBoardSolvedByPlayer();
     const showSudokuHintPanel = (isClassic || state.gameMode === 'killer') && state.isPlayMode && !state.isSolvedView && !wonInPlayMode;
     classicHintPanelEl.classList.toggle('hidden', !showSudokuHintPanel);
     btnClassicHintEl.disabled = locked || !showSudokuHintPanel;
@@ -2130,21 +3009,38 @@ function updateControlsUI() {
     }
 
     const hidePlayBtn = state.isPlayMode || state.isSolvedView;
-    const guideFullWidth = state.isPlayMode && !state.isSolvedView;
+    const canShareSudoku = canShareCurrentPuzzle();
+    const guideFullWidth = state.isPlayMode && !showSudokuResultLayout && !canShareSudoku;
     btnPlayPuzzleEl.classList.toggle('hidden', hidePlayBtn);
     btnPlayPuzzleEl.disabled = locked || state.isDrawingMode || !hasSudokuData;
+    btnPlayPuzzleEl.classList.toggle('col-span-2', !hidePlayBtn && canShareSudoku);
+    btnPlayPuzzleEl.classList.toggle('col-span-1', !(!hidePlayBtn && canShareSudoku));
     if (btnSudokuGuideEl) {
         btnSudokuGuideEl.classList.toggle('col-span-2', guideFullWidth);
         btnSudokuGuideEl.classList.toggle('col-span-1', !guideFullWidth);
     }
+    if (btnShareSudokuEl) {
+        btnShareSudokuEl.classList.toggle('hidden', showSudokuResultLayout || !canShareSudoku);
+        btnShareSudokuEl.disabled = locked || state.isDrawingMode || !canShareSudoku;
+    }
+    if (btnShareSudokuSolvedEl) {
+        btnShareSudokuSolvedEl.classList.toggle('hidden', !showSudokuResultLayout || !canShareSudoku);
+        btnShareSudokuSolvedEl.disabled = locked || !canShareSudoku;
+    }
 
     btnToggleSolutionEl.classList.toggle('hidden', !state.isSolvedView);
     btnToggleSolutionEl.textContent = state.hideSolvedCells ? 'Show Solution' : 'Hide Solution';
+    if (btnPlayAgainSudokuEl) {
+        btnPlayAgainSudokuEl.classList.toggle('hidden', !wonInPlayMode);
+        btnPlayAgainSudokuEl.disabled = locked;
+    }
     if (btnCopySudokuTextEl) {
-        btnCopySudokuTextEl.textContent = state.isSolvedView ? 'Copy' : 'Copy Grid';
+        btnCopySudokuTextEl.textContent = showSudokuResultLayout ? 'Copy' : 'Copy Grid';
     }
 
-    const hasAnySudokuContent = state.isSolvedView || hasSudokuData || hasPlayerActivity;
+    const hasAnySudokuContent = showSudokuResultLayout || hasSudokuData || hasPlayerActivity;
+    sudokuExportActionsEl.classList.toggle('grid-cols-3', showSudokuResultLayout && canShareSudoku);
+    sudokuExportActionsEl.classList.toggle('grid-cols-2', !(showSudokuResultLayout && canShareSudoku));
     sudokuExportActionsEl.classList.toggle('hidden', !hasAnySudokuContent);
 
     // Solve / Solve New visibility
@@ -2162,7 +3058,10 @@ function updateControlsUI() {
         btnTrySampleEl.classList.toggle('hidden', !showSample);
         btnTrySampleEl.disabled = locked || isFetchingSample;
     }
-    btnNewPuzzleEl.classList.toggle('hidden', !state.isSolvedView);
+    btnNewPuzzleEl.classList.toggle('hidden', !(showSudokuResultLayout && !isSudokuDaily));
+    if (btnMoreDailySudokuEl) {
+        btnMoreDailySudokuEl.classList.toggle('hidden', !(showSudokuResultLayout && isSudokuDaily));
+    }
     btnNewPuzzleTopEl.classList.toggle('hidden', !state.isSolvedView);
     btnClearBoardEl.classList.toggle('hidden', state.isSolvedView);
 
@@ -2184,10 +3083,15 @@ function updateControlsUI() {
         sudokuToolsHeadingEl.classList.toggle('sm:block', hideHeadingOnMobile);
     }
     if (sudokuToolsTitleEl) {
-        sudokuToolsTitleEl.textContent = state.isSolvedView ? 'Solved' : (state.isPlayMode ? 'Play' : 'Setup Tools');
+        sudokuToolsTitleEl.textContent = wonInPlayMode
+            ? 'Puzzle complete'
+            : (state.isSolvedView ? 'Solved' : (state.isPlayMode ? 'Play' : 'Setup Tools'));
     }
     if (toolSubtitleEl) {
-        if (state.isSolvedView) {
+        if (wonInPlayMode) {
+            toolSubtitleEl.classList.remove('hidden', 'sm:block');
+            toolSubtitleEl.textContent = 'Solved by you';
+        } else if (state.isSolvedView) {
             toolSubtitleEl.classList.remove('hidden', 'sm:block');
             toolSubtitleEl.textContent = solveMetaBadgeEl && solveMetaBadgeEl.textContent
                 ? solveMetaBadgeEl.textContent
@@ -2550,6 +3454,7 @@ function confirmDrawMode() {
     state.drawingSum = null;
     state.expandingCageId = null;
     state.solutionGrid = null;
+    state.dailyKey = null;
     cageSumInputEl.value = '';
     const sumInfo = finalSum !== null ? ` (sum = ${finalSum})` : '';
     showBanner('success', `Saved ${savedCount}-cell cage${sumInfo}. Click cells to draw the next cage, or press Stop.`, { persist: true });
@@ -2630,6 +3535,7 @@ function assignCageSum() {
     const isOutRange = !sumRange || val < sumRange.min || val > sumRange.max;
     if (head) state.uncertainCells.delete(`${head[0]},${head[1]}`);
     state.solutionGrid = null;
+    state.dailyKey = null;
     if (isOutRange && sumRange) {
         showBanner(
             'warning',
@@ -2656,6 +3562,7 @@ function deleteSelectedCage() {
     state.cages = state.cages.filter(c => c.id !== targetId);
     state.selectedCageId = null;
     state.solutionGrid = null;
+    state.dailyKey = null;
     cageSumInputEl.value = '';
     showBanner('info', 'Deleted the selected cage.');
     saveDraftToStorage();
@@ -2721,6 +3628,7 @@ function setDigitOnSelectedCell(digit) {
                 pushPlayUndo();
                 state.playerGrid[r][c] = 0;
                 state.wrongCell = findWrongCell();
+                solveMetaBadgeEl.textContent = '';
                 hideBanner();
                 saveDraftToStorage();
                 renderAll();
@@ -2781,6 +3689,7 @@ function setDigitOnSelectedCell(digit) {
         state.playerGrid[r][c] = digit;
         if (state.solutionGrid && digit !== state.solutionGrid[r][c]) {
             state.wrongCell = { r, c };
+            solveMetaBadgeEl.textContent = '';
             triggerBoardErrorFlash();
             showBanner('error', 'Change or erase it to continue.', {
                 title: `${digit} does not fit at R${r + 1}C${c + 1}`,
@@ -2790,13 +3699,8 @@ function setDigitOnSelectedCell(digit) {
             state.wrongCell = findWrongCell();
             state.notesGrid[r][c].clear();
             _clearPeerNotes(r, c, digit);
-            const solvedAll = isBoardSolvedByPlayer();
-            if (solvedAll) {
-                solveMetaBadgeEl.textContent = 'Solved by Player';
-                showBanner('success', 'Every cell is correct. Well done.', {
-                    title: 'Puzzle complete!',
-                    detail: 'Every cell is correct. Well done.',
-                });
+            if (isBoardSolvedByPlayer()) {
+                finishSudokuPlayWin();
             } else {
                 hideBanner();
             }
@@ -2812,11 +3716,13 @@ function setDigitOnSelectedCell(digit) {
     state.givenGrid[r][c] = digit;
     state.uncertainCells.delete(`${r},${c}`);
     state.solutionGrid = null;
+    state.dailyKey = null;
     saveDraftToStorage();
     renderAll();
 }
 
 function resetToNewPuzzle(pushHistory = false) {
+    clearSudokuRevealAnimation();
     if (pushHistory && (state.cages.length > 0 || state.givenGrid.some(r => r.some(v => v > 0)))) {
         pushSudokuUndo();
     }
@@ -2841,6 +3747,7 @@ function resetToNewPuzzle(pushHistory = false) {
     clearActiveHint();
     state.playUndoStack = [];
     state.uncertainCells.clear();
+    state.dailyKey = null;
     cageSumInputEl.value = '';
     uploadInputEl.value = '';
     cameraInputEl.value = '';
@@ -2852,7 +3759,7 @@ function resetToNewPuzzle(pushHistory = false) {
 }
 
 async function startPlayMode() {
-    if (state.isLoading || state.isDrawingMode || state.isSolvedView || state.isPlayMode) return;
+    if (state.isLoading || state.isDrawingMode || state.isSolvedView || state.isPlayMode) return false;
     hideBanner();
     hideUploadError();
     setLoading(true, 'Validating puzzle for Play mode...');
@@ -2872,7 +3779,7 @@ async function startPlayMode() {
         const data = await parseJsonSafe(res);
         if (!res.ok || !data.success || !data.solution_grid) {
             showBanner('error', data.error || 'Puzzle must be valid and solvable before starting Play mode.');
-            return;
+            return false;
         }
 
         state.solutionGrid = data.solution_grid;
@@ -2905,8 +3812,10 @@ async function startPlayMode() {
             title: 'Play mode is on',
             detail: 'Press N for notes. A wrong digit turns red.',
         });
+        return true;
     } catch (err) {
         showBanner('error', 'Unable to validate the puzzle right now. Please try again.');
+        return false;
     } finally {
         setLoading(false);
     }
@@ -4938,6 +5847,7 @@ function applyClassicSudokuHint(hint) {
     let bannerTitle = '';
     let bannerDetail = '';
     let bannerType = 'info';
+    let didWin = false;
 
     if (hint.type === 'fix_wrong') {
         for (const { r, c } of hint.wrongCells) {
@@ -4969,10 +5879,8 @@ function applyClassicSudokuHint(hint) {
         state.wrongCell = findWrongCell();
         state.selectedCell = { r, c };
         if (isBoardSolvedByPlayer()) {
-            solveMetaBadgeEl.textContent = 'Solved by Player';
-            bannerType = 'success';
-            bannerTitle = 'Puzzle complete!';
-            bannerDetail = 'Every cell is correct. Well done.';
+            didWin = true;
+            finishSudokuPlayWin();
         } else {
             bannerTitle = formatHintTitle(hint.title);
             bannerDetail = `Placed ${hint.digit} at R${r + 1}C${c + 1}.`;
@@ -4989,7 +5897,7 @@ function applyClassicSudokuHint(hint) {
     clearActiveHint();
     saveDraftToStorage();
     renderAll();
-    if (bannerTitle || bannerDetail) {
+    if (!didWin && (bannerTitle || bannerDetail)) {
         showBanner(bannerType, bannerDetail, { title: bannerTitle, detail: bannerDetail });
     }
 }
@@ -5025,6 +5933,7 @@ function handleClassicHintClick() {
 
 function toggleSudokuSolutionVisibility() {
     if (!state.isSolvedView) return;
+    clearSudokuRevealAnimation();
     state.hideSolvedCells = !state.hideSolvedCells;
     saveDraftToStorage();
     renderAll();
@@ -5880,10 +6789,7 @@ function _finishNonogramStrokeCheck() {
         validateNonogramState(false);
         renderNonogramResultPanel();
         updateControlsUI();
-        showBanner('success', 'Every cell is correct. Well done.', {
-            title: 'Puzzle complete!',
-            detail: 'Every cell is correct. Well done.',
-        });
+        showPlayWinNotice(ng.dailyKey);
         return true;
     }
     saveDraftToStorage();
@@ -6082,6 +6988,7 @@ function buildNonogramBoardDOM() {
                 ng.revealedCells.clear();
                 ng.hintState = null;
                 ng.solutionGrid = null;
+                ng.dailyKey = null;
                 if (ng.isSolved) {
                     ng.isSolved = false;
                     ng.hideSolution = false;
@@ -6162,6 +7069,7 @@ function buildNonogramBoardDOM() {
                 ng.revealedCells.clear();
                 ng.hintState = null;
                 ng.solutionGrid = null;
+                ng.dailyKey = null;
                 if (ng.isSolved) {
                     ng.isSolved = false;
                     ng.hideSolution = false;
@@ -6255,6 +7163,7 @@ function renderNonogramAll() {
 function resizeNonogramGrid(newRows, newCols) {
     const ng = state.nonogram;
     if (ng.isPlayMode && !ng.isSolved) return;
+    clearNonogramRevealAnimation();
     const r = Number(newRows);
     const c = Number(newCols);
     if (!Number.isInteger(r) || !Number.isInteger(c) || r < 1 || r > 50 || c < 1 || c > 50) {
@@ -6283,6 +7192,7 @@ function resizeNonogramGrid(newRows, newCols) {
     ng.solutionGrid = null;
     ng.isSolved = false;
     ng.hideSolution = false;
+    ng.dailyKey = null;
     ng.solveMs = null;
     ng.steps = null;
     hideBanner();
@@ -6291,6 +7201,7 @@ function resizeNonogramGrid(newRows, newCols) {
 }
 
 function resetNonogramBoard(pushHistory = false) {
+    clearNonogramRevealAnimation();
     const ng = state.nonogram;
     if (pushHistory && (ng.rowTexts.some(Boolean) || ng.colTexts.some(Boolean))) {
         pushNonogramUndo();
@@ -6312,6 +7223,7 @@ function resetNonogramBoard(pushHistory = false) {
     ng.solutionGrid = null;
     ng.isSolved = false;
     ng.hideSolution = false;
+    ng.dailyKey = null;
     ng.solveMs = null;
     ng.steps = null;
     ng.statusText = 'Input Ready';
@@ -6335,18 +7247,18 @@ function setNonogramPlayTool(tool) {
 
 async function startNonogramPlayMode() {
     const ng = state.nonogram;
-    if (state.isLoading || ng.isSolved || ng.isPlayMode) return;
+    if (state.isLoading || ng.isSolved || ng.isPlayMode) return false;
     const check = validateNonogramState(false);
     if (!check.isValid) {
         const msg = check.invalidRows.size > 0 || check.invalidCols.size > 0
             ? 'Cannot start Play mode: one or more clues exceed their line length (highlighted in red).'
             : `Cannot start Play mode: row clue total (${check.rowTotal}) does not match column clue total (${check.colTotal}).`;
         showBanner('error', msg);
-        return;
+        return false;
     }
     if (check.rowTotal === 0) {
         showBanner('warning', 'Please enter Nonogram clues before starting Play mode.');
-        return;
+        return false;
     }
 
     hideBanner();
@@ -6370,7 +7282,7 @@ async function startNonogramPlayMode() {
                 ng.serverInvalidCols = new Set(data.invalid_cols || []);
                 validateNonogramState(false);
                 showBanner('error', data.error || 'Puzzle must be valid and solvable before starting Play mode.');
-                return;
+                return false;
             }
             ng.solutionGrid = data.solution_grid;
             ng.solveMs = data.solve_ms ?? ng.solveMs;
@@ -6407,8 +7319,10 @@ async function startNonogramPlayMode() {
             title: 'Play mode is on',
             detail: nonoPlayDetail,
         });
+        return true;
     } catch (err) {
         showBanner('error', 'Unable to validate the puzzle right now. Please try again.');
+        return false;
     } finally {
         setLoading(false);
     }
@@ -6439,6 +7353,7 @@ function resetNonogramPlayBoard() {
 function exitNonogramPlayToSetup() {
     const ng = state.nonogram;
     if (!ng.isPlayMode || state.isLoading) return;
+    clearNonogramRevealAnimation();
     ng.isPlayMode = false;
     ng.playerGrid = [];
     ng.manualClueCross.clear();
@@ -7240,6 +8155,7 @@ async function handleNonogramHintClick() {
 function toggleNonogramSolutionVisibility() {
     const ng = state.nonogram;
     if (!ng.isSolved) return;
+    clearNonogramRevealAnimation();
     ng.hideSolution = !ng.hideSolution;
     saveDraftToStorage();
     renderNonogramPlayGrid();
@@ -7409,6 +8325,7 @@ async function handleNonogramImageFile(file) {
         ng.selectedPlayCell = null;
         ng.lastPlayCell = null;
         ng.hideSolution = false;
+        ng.dailyKey = null;
 
         if (data.auto_solved && data.solution_grid) {
             ng.solutionGrid = data.solution_grid;
@@ -7474,6 +8391,9 @@ async function handleNonogramImageFile(file) {
         }
         saveDraftToStorage();
         renderNonogramAll();
+        if (data.auto_solved && data.solution_grid) {
+            triggerNonogramRevealAnimation();
+        }
     } catch (err) {
         showUploadError((err && err.message && err.message.includes('HEIC')) ? err.message : 'Unable to process the Nonogram image right now. Please try again.');
     } finally {
@@ -7569,6 +8489,7 @@ async function solveNonogramManual() {
         validateNonogramState(false);
         renderNonogramResultPanel();
         updateControlsUI();
+        triggerNonogramRevealAnimation();
         const nonoSolveDetail = `Solved in ${ng.solveMs} ms (${ng.steps} ${ng.steps === 1 ? 'step' : 'steps'})`;
         showBanner('success', nonoSolveDetail, { title: 'Solved', detail: nonoSolveDetail });
     } catch (err) {
@@ -7771,6 +8692,7 @@ async function handleImageFile(file) {
                 clearActiveHint();
                 state.playUndoStack = [];
                 state.uncertainCells = new Set((data.uncertain_cells || []).map(([r, c]) => `${r},${c}`));
+                state.dailyKey = null;
                 saveDraftToStorage();
                 renderAll();
             }
@@ -7799,6 +8721,7 @@ async function handleImageFile(file) {
         clearActiveHint();
         state.playUndoStack = [];
         state.uncertainCells = new Set((data.uncertain_cells || []).map(([r, c]) => `${r},${c}`));
+        state.dailyKey = null;
 
         if (data.extracted_only || !data.solution_grid) {
             state.solutionGrid = null;
@@ -7846,6 +8769,9 @@ async function handleImageFile(file) {
         }
         saveDraftToStorage();
         renderAll();
+        if (!data.extracted_only && data.solution_grid) {
+            triggerSudokuRevealAnimation();
+        }
     } catch (err) {
         showUploadError((err && err.message && err.message.includes('HEIC')) ? err.message : 'Unable to process the image right now. Please try again.');
     } finally {
@@ -7905,6 +8831,7 @@ async function solveManualPuzzle() {
         saveDraftToStorage();
         showBanner('success', metaText, { title: 'Solved', detail: metaText });
         renderAll();
+        triggerSudokuRevealAnimation();
     } catch (err) {
         showBanner('error', 'Unable to solve the puzzle right now. Please try again.');
     } finally {
@@ -7940,6 +8867,21 @@ if (btnSudokuGuideEl) {
 }
 if (btnNonogramGuideEl) {
     btnNonogramGuideEl.addEventListener('click', () => scrollToGameGuide('nonogram'));
+}
+if (btnShareSudokuEl) {
+    btnShareSudokuEl.addEventListener('click', handleSharePuzzleClick);
+}
+if (btnShareSudokuSolvedEl) {
+    btnShareSudokuSolvedEl.addEventListener('click', handleSharePuzzleClick);
+}
+if (btnShareNonogramEl) {
+    btnShareNonogramEl.addEventListener('click', handleSharePuzzleClick);
+}
+if (btnShareNonogramSolvedEl) {
+    btnShareNonogramSolvedEl.addEventListener('click', handleSharePuzzleClick);
+}
+if (statusShareLinkInputEl) {
+    statusShareLinkInputEl.addEventListener('click', () => statusShareLinkInputEl.select());
 }
 if (puzzleGuidesEl) {
     puzzleGuidesEl.addEventListener('click', (e) => {
@@ -8041,16 +8983,24 @@ btnSwitchSuggestedModeEl.addEventListener('click', async () => {
     await handleImageFile(file);
 });
 dropzoneLabelEl.addEventListener('click', (e) => {
-    if (e.target.closest('#btn-camera-capture, #btn-upload-image, #btn-try-sample') || state.isLoading) return;
+    if (e.target.closest('#btn-camera-capture, #btn-upload-image, #btn-try-sample, #hero-daily-link') || state.isLoading) return;
     uploadInputEl.click();
 });
 dropzoneLabelEl.addEventListener('keydown', (e) => {
-    if (e.target.closest('#btn-camera-capture, #btn-try-sample')) return;
+    if (e.target.closest('#btn-camera-capture, #btn-try-sample, #hero-daily-link')) return;
     if ((e.key === 'Enter' || e.key === ' ') && !state.isLoading) {
         e.preventDefault();
         uploadInputEl.click();
     }
 });
+if (heroDailyLinkEl) {
+    heroDailyLinkEl.addEventListener('click', (e) => {
+        e.stopPropagation();
+    });
+    heroDailyLinkEl.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+    });
+}
 if (btnTrySampleEl) {
     btnTrySampleEl.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -8101,6 +9051,9 @@ btnResetPlaySideEl.addEventListener('click', resetPlayBoard);
 btnUndoPlaySideEl.addEventListener('click', undoSudoku);
 btnToggleNoteEl.addEventListener('click', (e) => { e.currentTarget.blur(); toggleNoteMode(); });
 btnToggleSolutionEl.addEventListener('click', toggleSudokuSolutionVisibility);
+if (btnPlayAgainSudokuEl) {
+    btnPlayAgainSudokuEl.addEventListener('click', resetPlayBoard);
+}
 btnDownloadSudokuPngEl.addEventListener('click', downloadSudokuPNG);
 btnCopySudokuTextEl.addEventListener('click', copySudokuText);
 btnSolveManualEl.addEventListener('click', solveManualPuzzle);
@@ -8375,3 +9328,15 @@ renderNonogramPlayGrid();
 validateNonogramState(!(state.nonogram.isSolved || state.nonogram.isPlayMode));
 renderNonogramResultPanel();
 updateControlsUI();
+
+function handleCurrentHash() {
+    const h = window.location.hash || '';
+    if (!h) return;
+    if (h.startsWith(SHARE_HASH_PREFIX)) {
+        applySharedPuzzleFromHash(h);
+    } else if (h === DAILY_HASH_TODAY || h.startsWith(DAILY_HASH_PREFIX)) {
+        applyDailyPuzzleFromHash(h);
+    }
+}
+handleCurrentHash();
+window.addEventListener('hashchange', handleCurrentHash);
