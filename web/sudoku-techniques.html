@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Learn Sudoku techniques from hidden and naked singles to pointing pairs, naked pairs, hidden pairs, and X-Wing, with real board examples.">
+    <meta name="theme-color" content="#4f46e5">
+    <link rel="canonical" href="https://puzzlesolver.xyz/sudoku-techniques">
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="PuzzleSolver">
+    <meta property="og:title" content="Sudoku Techniques: Singles to X-Wing, With Real Examples | PuzzleSolver">
+    <meta property="og:description" content="Learn Sudoku techniques from hidden and naked singles to pointing pairs, naked pairs, hidden pairs, and X-Wing, with real board examples.">
+    <meta property="og:url" content="https://puzzlesolver.xyz/sudoku-techniques">
+    <meta property="og:image" content="https://puzzlesolver.xyz/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Sudoku Techniques: Singles to X-Wing, With Real Examples | PuzzleSolver">
+    <meta name="twitter:description" content="Learn Sudoku techniques from hidden and naked singles to pointing pairs, naked pairs, hidden pairs, and X-Wing, with real board examples.">
+    <meta name="twitter:image" content="https://puzzlesolver.xyz/og-image.png">
+    <title>Sudoku Techniques: Singles to X-Wing, With Real Examples | PuzzleSolver</title>
+    <script id="page-jsonld" type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Article",
+          "headline": "Sudoku techniques, from first singles to X-Wing",
+          "description": "Learn Sudoku techniques from hidden and naked singles to pointing pairs, naked pairs, hidden pairs, and X-Wing, with real board examples.",
+          "url": "https://puzzlesolver.xyz/sudoku-techniques",
+          "datePublished": "2026-12-27",
+          "dateModified": "2026-12-27",
+          "author": {
+            "@type": "Organization",
+            "name": "PuzzleSolver",
+            "url": "https://puzzlesolver.xyz"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "PuzzleSolver",
+            "url": "https://puzzlesolver.xyz"
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Home",
+              "item": "https://puzzlesolver.xyz/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Guides",
+              "item": "https://puzzlesolver.xyz/guides"
+            },
+            {
+              "@type": "ListItem",
+              "position": 3,
+              "name": "Sudoku techniques",
+              "item": "https://puzzlesolver.xyz/sudoku-techniques"
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="96x96" href="/icon-96.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="/styles.css?v=20261202">
+    <link rel="stylesheet" href="/guide.css?v=20261228b">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        @media (max-width: 479px) { .nav-hide-xs { display: none; } }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+    <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-50">
+        <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+            <a href="/" class="flex items-center gap-2 shrink-0 hover:opacity-90 transition-opacity">
+                <svg class="w-7 h-7 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path>
+                </svg>
+                <span class="text-lg font-bold text-slate-800 tracking-tight">Puzzle<span class="text-indigo-600">Solver</span></span>
+            </a>
+            <nav aria-label="Site navigation" class="flex items-center gap-4 text-sm font-medium text-slate-600">
+                <a href="/" class="hover:text-indigo-600 transition-colors">Solver</a>
+                <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily</a>
+                <a href="/guides" class="text-indigo-600 font-semibold">Guides</a>
+                <a href="/about" class="hover:text-indigo-600 transition-colors nav-hide-xs">About</a>
+                <a href="/contact" class="hover:text-indigo-600 transition-colors nav-hide-xs">Contact</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="g-main">
+        <article class="g-article">
+            <nav class="g-crumbs" aria-label="Breadcrumb">
+                <a href="/">Home</a> &rsaquo; <a href="/guides">Guides</a> &rsaquo; <span>Sudoku techniques</span>
+            </nav>
+
+            <h1>Sudoku techniques, from first singles to X-Wing</h1>
+            <p class="g-lead">
+                Six core deductions handle most classic Sudoku puzzles without guessing. This guide walks through each method in the order you should look for it, using real boards you can check cell by cell.
+            </p>
+
+            <nav class="g-toc" aria-label="On this page">
+                <a href="#scanning-and-notes">Scanning and notes</a>
+                <a href="#hidden-single">Hidden single</a>
+                <a href="#naked-single">Naked single</a>
+                <a href="#pointing-pair">Pointing pair</a>
+                <a href="#naked-pair">Naked pair</a>
+                <a href="#hidden-pair">Hidden pair</a>
+                <a href="#x-wing">X-Wing</a>
+                <a href="#order-of-attack">Order of attack</a>
+                <a href="#when-stuck">When you are stuck</a>
+                <a href="#faq">FAQ</a>
+            </nav>
+
+            <section id="scanning-and-notes">
+                <h2>How to scan and keep notes</h2>
+                <p>
+                    Every example below uses standard coordinate notation: <strong>R3C8</strong> means row 3, column 8, where rows count 1 to 9 from top to bottom and columns count 1 to 9 from left to right. The nine 3&times;3 boxes are numbered 1 to 9 left to right, then top to bottom, so box 1 sits in the top-left corner, box 5 in the center, and box 9 in the bottom-right corner. A <em>unit</em> is any single row, column, or box.
+                </p>
+                <p>
+                    Start every puzzle by scanning rather than filling in pencil marks for all 81 cells. Pick a digit that appears several times already, trace its rows and columns mentally, and check each remaining box for a forced spot. Repeat digits 1 through 9 until a pass stops placing new numbers.
+                </p>
+                <p>
+                    Only add candidate notes when quick scanning slows down. On easy puzzles, keeping only <em>box notes</em> (marking a digit when it can sit in just two or three cells of a box) keeps the grid clean and makes pointing pairs jump out right away. Move to full candidates in remaining empty cells when box notes stop yielding singles. Whenever you place a digit, erase it from the notes in its row, column, and box immediately so stale marks never hide the next move.
+                </p>
+                <div class="g-tip">
+                    <p><strong>Follow along on the live grid:</strong> Examples A and C come from the <a href="/sudoku-solver#daily=2026-12-27">27 December 2026 daily Sudoku</a>, so you can open that exact board and test the steps yourself.</p>
+                </div>
+            </section>
+
+            <section id="hidden-single">
+                <h2>Hidden single</h2>
+                <h3>What it is</h3>
+                <p>
+                    A hidden single happens when a digit has only one valid cell left inside a row, column, or box. That cell may still allow several other candidates, which is why the single is called &ldquo;hidden&rdquo;&mdash;you spot it by tracking one digit across a unit rather than staring at one cell.
+                </p>
+                <h3>How to spot it</h3>
+                <p>
+                    Choose one digit and one box. Rule out any row or column in that box that already contains the digit outside the box, and ignore filled cells. If one empty cell remains inside the box, the digit must go there. Run the same check along nearly full rows and columns too.
+                </p>
+                <h3>Example</h3>
+                <p>
+                    In the <a href="/sudoku-solver#daily=2026-12-27">27 December 2026 daily Sudoku</a>, look at digit <strong>8</strong> inside <strong>box 1</strong>. R2C4 is 8, so row 2 of box 1 (R2C2 and R2C3) is ruled out. Column 1 has an 8 at R9C1, and column 3 has an 8 at R6C3. Row 3 of box 1 is already full (5, 9, and 1). Only <strong>R1C2</strong> remains, so <strong>R1C2 = 8</strong>.
+                </p>
+                <figure class="g-figure">
+                    <table class="g-board g-sudoku">
+                        <caption class="sr-only">Daily Sudoku of 27 December 2026 showing a hidden single for digit 8 at R1C2 inside box 1.</caption>
+                        <tbody>
+                            <tr><td data-c="r1c1" class="is-unit"></td><td data-c="r1c2" class="is-new">8</td><td data-c="r1c3" class="is-unit"></td><td data-c="r1c4"></td><td data-c="r1c5" class="is-given">5</td><td data-c="r1c6"></td><td data-c="r1c7"></td><td data-c="r1c8" class="is-given">2</td><td data-c="r1c9" class="is-given">3</td></tr>
+                            <tr><td data-c="r2c1" class="is-given is-unit">2</td><td data-c="r2c2" class="is-unit"></td><td data-c="r2c3" class="is-unit"></td><td data-c="r2c4" class="is-given is-focus">8</td><td data-c="r2c5"></td><td data-c="r2c6"></td><td data-c="r2c7" class="is-given">9</td><td data-c="r2c8"></td><td data-c="r2c9"></td></tr>
+                            <tr><td data-c="r3c1" class="is-given is-unit">5</td><td data-c="r3c2" class="is-given">9</td><td data-c="r3c3" class="is-given is-unit">1</td><td data-c="r3c4"></td><td data-c="r3c5"></td><td data-c="r3c6" class="is-given">3</td><td data-c="r3c7"></td><td data-c="r3c8"></td><td data-c="r3c9"></td></tr>
+                            <tr><td data-c="r4c1" class="is-given is-unit">7</td><td data-c="r4c2"></td><td data-c="r4c3" class="is-unit"></td><td data-c="r4c4"></td><td data-c="r4c5"></td><td data-c="r4c6" class="is-given">6</td><td data-c="r4c7" class="is-given">4</td><td data-c="r4c8"></td><td data-c="r4c9"></td></tr>
+                            <tr><td data-c="r5c1" class="is-unit"></td><td data-c="r5c2"></td><td data-c="r5c3" class="is-unit"></td><td data-c="r5c4"></td><td data-c="r5c5" class="is-given">3</td><td data-c="r5c6"></td><td data-c="r5c7"></td><td data-c="r5c8"></td><td data-c="r5c9"></td></tr>
+                            <tr><td data-c="r6c1" class="is-unit"></td><td data-c="r6c2"></td><td data-c="r6c3" class="is-given is-focus">8</td><td data-c="r6c4" class="is-given">5</td><td data-c="r6c5"></td><td data-c="r6c6"></td><td data-c="r6c7"></td><td data-c="r6c8"></td><td data-c="r6c9" class="is-given">6</td></tr>
+                            <tr><td data-c="r7c1" class="is-unit"></td><td data-c="r7c2"></td><td data-c="r7c3"></td><td data-c="r7c4" class="is-given">3</td><td data-c="r7c5"></td><td data-c="r7c6"></td><td data-c="r7c7" class="is-given">7</td><td data-c="r7c8" class="is-given">8</td><td data-c="r7c9" class="is-given">5</td></tr>
+                            <tr><td data-c="r8c1" class="is-unit"></td><td data-c="r8c2"></td><td data-c="r8c3" class="is-given">4</td><td data-c="r8c4"></td><td data-c="r8c5"></td><td data-c="r8c6" class="is-given">5</td><td data-c="r8c7"></td><td data-c="r8c8"></td><td data-c="r8c9" class="is-given">2</td></tr>
+                            <tr><td data-c="r9c1" class="is-given is-focus">8</td><td data-c="r9c2" class="is-given">7</td><td data-c="r9c3"></td><td data-c="r9c4"></td><td data-c="r9c5" class="is-given">9</td><td data-c="r9c6"></td><td data-c="r9c7"></td><td data-c="r9c8"></td><td data-c="r9c9"></td></tr>
+                        </tbody>
+                    </table>
+                    <figcaption>Example A (27 December 2026 daily Sudoku): yellow 8s at R2C4, R6C3, and R9C1 block the tinted lines in box 1, leaving R1C2 as the only spot for 8 (indigo).</figcaption>
+                </figure>
+                <h3>Common mistake</h3>
+                <p>
+                    Forgetting that a single box can hide a single even while two digits still look open in the same cell, or scanning only boxes and missing a hidden single inside a crowded row or column.
+                </p>
+            </section>
+
+            <section id="naked-single">
+                <h2>Naked single</h2>
+                <h3>What it is</h3>
+                <p>
+                    A naked single occurs when one empty cell can take only a single digit because the other eight digits already appear in its row, column, or box.
+                </p>
+                <h3>How to spot it</h3>
+                <p>
+                    Target the most crowded empty cells&mdash;any cell sitting at the crossing of a full-looking row, column, and box. Count up from 1 to 9 and cross off every digit that shares a unit with that cell. If eight digits are gone, the ninth is forced.
+                </p>
+                <h3>Example</h3>
+                <p>
+                    Take <strong>R1C4</strong> in a medium puzzle shown below. Row 1 already holds <strong>1, 2, 6, 7, and 9</strong>. Column 4 already holds <strong>3, 4, 5, 6, and 9</strong> (at R9C4, R5C4, R2C4, R3C4, and R7C4). Together those cover every digit from 1 to 9 except <strong>8</strong>, so <strong>R1C4 = 8</strong>.
+                </p>
+                <figure class="g-figure">
+                    <table class="g-board g-sudoku">
+                        <caption class="sr-only">A medium Sudoku showing a naked single for digit 8 at R1C4.</caption>
+                        <tbody>
+                            <tr><td data-c="r1c1" class="is-unit"></td><td data-c="r1c2" class="is-given is-focus">2</td><td data-c="r1c3" class="is-unit"></td><td data-c="r1c4" class="is-new">8</td><td data-c="r1c5" class="is-unit"></td><td data-c="r1c6" class="is-given is-focus">7</td><td data-c="r1c7" class="is-given is-focus">9</td><td data-c="r1c8" class="is-given is-focus">1</td><td data-c="r1c9" class="is-given is-focus">6</td></tr>
+                            <tr><td data-c="r2c1"></td><td data-c="r2c2"></td><td data-c="r2c3"></td><td data-c="r2c4" class="is-given is-focus">5</td><td data-c="r2c5"></td><td data-c="r2c6"></td><td data-c="r2c7" class="is-given">7</td><td data-c="r2c8" class="is-given">4</td><td data-c="r2c9" class="is-given">8</td></tr>
+                            <tr><td data-c="r3c1" class="is-given">7</td><td data-c="r3c2"></td><td data-c="r3c3"></td><td data-c="r3c4" class="is-given is-focus">6</td><td data-c="r3c5"></td><td data-c="r3c6" class="is-given">9</td><td data-c="r3c7" class="is-given">3</td><td data-c="r3c8"></td><td data-c="r3c9"></td></tr>
+                            <tr><td data-c="r4c1" class="is-given">6</td><td data-c="r4c2"></td><td data-c="r4c3"></td><td data-c="r4c4" class="is-unit"></td><td data-c="r4c5" class="is-given">9</td><td data-c="r4c6"></td><td data-c="r4c7"></td><td data-c="r4c8" class="is-given">3</td><td data-c="r4c9"></td></tr>
+                            <tr><td data-c="r5c1" class="is-given">8</td><td data-c="r5c2" class="is-given">3</td><td data-c="r5c3"></td><td data-c="r5c4" class="is-given is-focus">4</td><td data-c="r5c5" class="is-given">7</td><td data-c="r5c6" class="is-given">6</td><td data-c="r5c7"></td><td data-c="r5c8" class="is-given">9</td><td data-c="r5c9" class="is-given">1</td></tr>
+                            <tr><td data-c="r6c1"></td><td data-c="r6c2" class="is-given">9</td><td data-c="r6c3"></td><td data-c="r6c4" class="is-unit"></td><td data-c="r6c5"></td><td data-c="r6c6"></td><td data-c="r6c7"></td><td data-c="r6c8"></td><td data-c="r6c9" class="is-given">4</td></tr>
+                            <tr><td data-c="r7c1"></td><td data-c="r7c2"></td><td data-c="r7c3"></td><td data-c="r7c4" class="is-given is-focus">9</td><td data-c="r7c5"></td><td data-c="r7c6" class="is-given">2</td><td data-c="r7c7"></td><td data-c="r7c8"></td><td data-c="r7c9" class="is-given">3</td></tr>
+                            <tr><td data-c="r8c1" class="is-given">4</td><td data-c="r8c2" class="is-given">8</td><td data-c="r8c3"></td><td data-c="r8c4" class="is-unit"></td><td data-c="r8c5"></td><td data-c="r8c6" class="is-given">1</td><td data-c="r8c7"></td><td data-c="r8c8"></td><td data-c="r8c9"></td></tr>
+                            <tr><td data-c="r9c1" class="is-given">2</td><td data-c="r9c2" class="is-given">5</td><td data-c="r9c3"></td><td data-c="r9c4" class="is-given is-focus">3</td><td data-c="r9c5"></td><td data-c="r9c6"></td><td data-c="r9c7"></td><td data-c="r9c8" class="is-given">6</td><td data-c="r9c9"></td></tr>
+                        </tbody>
+                    </table>
+                    <figcaption>Example B (a medium puzzle): yellow digits in row 1 and column 4 already eliminate 1, 2, 3, 4, 5, 6, 7, and 9 from R1C4, leaving 8 (indigo).</figcaption>
+                </figure>
+                <h3>Common mistake</h3>
+                <p>
+                    Relying on outdated pencil marks. If you forgot to cross off one newly placed digit in the row or column, the cell looks like it still has two candidates when only one is really left.
+                </p>
+            </section>
+
+            <div class="ad-slot" data-ad-slot hidden></div>
+
+            <section id="pointing-pair">
+                <h2>Pointing pair</h2>
+                <h3>What it is</h3>
+                <p>
+                    A pointing pair (or pointing triple) does not place a digit directly&mdash;it removes candidates. When every possible position for a digit inside a box lies in the same row or column, that digit cannot appear anywhere else along that row or column outside the box.
+                </p>
+                <h3>How to spot it</h3>
+                <p>
+                    Whenever your box notes show only two or three marks for a digit, check if they line up horizontally or vertically. If they do, scan the rest of that row or column and erase that digit from every cell outside the box.
+                </p>
+                <h3>Example</h3>
+                <p>
+                    Here is the same 27 December 2026 puzzle after 15 more placements. In <strong>box 7</strong>, digit <strong>2</strong> cannot sit in row 8 because R8C9 is 2, and cannot sit in R7C1 because column 1 has a 2 at R2C1. Row 9 of box 7 is full. So 2 must live in either <strong>R7C2</strong> or <strong>R7C3</strong>. Because both sit in row 7, remove <strong>2</strong> from <strong>R7C5</strong> and <strong>R7C6</strong>.
+                </p>
+                <figure class="g-figure">
+                    <table class="g-board g-sudoku">
+                        <caption class="sr-only">Daily Sudoku of 27 December 2026 after 15 more placements showing a pointing pair of 2s in R7C2 and R7C3 eliminating 2 from R7C5 and R7C6.</caption>
+                        <tbody>
+                            <tr><td data-c="r1c1"></td><td data-c="r1c2" class="is-given">8</td><td data-c="r1c3"></td><td data-c="r1c4"></td><td data-c="r1c5" class="is-given">5</td><td data-c="r1c6"></td><td data-c="r1c7"></td><td data-c="r1c8" class="is-given">2</td><td data-c="r1c9" class="is-given">3</td></tr>
+                            <tr><td data-c="r2c1" class="is-given is-focus">2</td><td data-c="r2c2"></td><td data-c="r2c3"></td><td data-c="r2c4" class="is-given">8</td><td data-c="r2c5"></td><td data-c="r2c6"></td><td data-c="r2c7" class="is-given">9</td><td data-c="r2c8" class="is-given">5</td><td data-c="r2c9"></td></tr>
+                            <tr><td data-c="r3c1" class="is-given is-unit">5</td><td data-c="r3c2" class="is-given">9</td><td data-c="r3c3" class="is-given">1</td><td data-c="r3c4"></td><td data-c="r3c5"></td><td data-c="r3c6" class="is-given">3</td><td data-c="r3c7" class="is-given">8</td><td data-c="r3c8"></td><td data-c="r3c9"></td></tr>
+                            <tr><td data-c="r4c1" class="is-given is-unit">7</td><td data-c="r4c2" class="is-given">5</td><td data-c="r4c3"></td><td data-c="r4c4"></td><td data-c="r4c5"></td><td data-c="r4c6" class="is-given">6</td><td data-c="r4c7" class="is-given">4</td><td data-c="r4c8"></td><td data-c="r4c9" class="is-given">8</td></tr>
+                            <tr><td data-c="r5c1" class="is-unit"></td><td data-c="r5c2"></td><td data-c="r5c3"></td><td data-c="r5c4"></td><td data-c="r5c5" class="is-given">3</td><td data-c="r5c6" class="is-given">8</td><td data-c="r5c7" class="is-given">5</td><td data-c="r5c8" class="is-given">7</td><td data-c="r5c9" class="is-given">9</td></tr>
+                            <tr><td data-c="r6c1" class="is-unit"></td><td data-c="r6c2"></td><td data-c="r6c3" class="is-given">8</td><td data-c="r6c4" class="is-given">5</td><td data-c="r6c5"></td><td data-c="r6c6"></td><td data-c="r6c7" class="is-given">2</td><td data-c="r6c8"></td><td data-c="r6c9" class="is-given">6</td></tr>
+                            <tr><td data-c="r7c1" class="is-unit"></td><td data-c="r7c2" class="is-focus"><span class="text-xs font-medium">2</span></td><td data-c="r7c3" class="is-focus"><span class="text-xs font-medium">2</span></td><td data-c="r7c4" class="is-given">3</td><td data-c="r7c5" class="is-out"><span class="text-xs font-medium"><s>2</s></span></td><td data-c="r7c6" class="is-out"><span class="text-xs font-medium"><s>2</s></span></td><td data-c="r7c7" class="is-given">7</td><td data-c="r7c8" class="is-given">8</td><td data-c="r7c9" class="is-given">5</td></tr>
+                            <tr><td data-c="r8c1" class="is-unit"></td><td data-c="r8c2" class="is-unit"></td><td data-c="r8c3" class="is-given is-unit">4</td><td data-c="r8c4" class="is-given is-unit">7</td><td data-c="r8c5" class="is-given is-unit">8</td><td data-c="r8c6" class="is-given is-unit">5</td><td data-c="r8c7" class="is-unit"></td><td data-c="r8c8" class="is-given is-unit">9</td><td data-c="r8c9" class="is-given is-focus">2</td></tr>
+                            <tr><td data-c="r9c1" class="is-given">8</td><td data-c="r9c2" class="is-given">7</td><td data-c="r9c3" class="is-given">5</td><td data-c="r9c4"></td><td data-c="r9c5" class="is-given">9</td><td data-c="r9c6"></td><td data-c="r9c7" class="is-given">3</td><td data-c="r9c8"></td><td data-c="r9c9"></td></tr>
+                        </tbody>
+                    </table>
+                    <figcaption>Example C (27 December 2026 puzzle, later stage): R2C1 and R8C9 block 2 from the tinted cells in box 7, forcing candidate 2 into R7C2 or R7C3 (small yellow 2s). That removes candidate 2 from R7C5 and R7C6 (red crossed-out 2s).</figcaption>
+                </figure>
+                <h3>Common mistake</h3>
+                <p>
+                    Erasing candidates from the wrong direction. Only eliminate outside the box along the shared line when you are <em>sure</em> you have checked every empty cell in that box for the digit.
+                </p>
+            </section>
+
+            <section id="naked-pair">
+                <h2>Naked pair</h2>
+                <h3>What it is</h3>
+                <p>
+                    If two cells in the same row, column, or box hold the exact same two candidates and no others, those two digits must occupy those two cells (in one order or the other). Neither digit can appear in any other cell of that unit.
+                </p>
+                <h3>How to spot it</h3>
+                <p>
+                    Scan each unit for pairs of two-candidate cells (&ldquo;bivalue cells&rdquo;) that match. When you find two matching cells, strip both digits from all remaining cells in the same row, column, or box.
+                </p>
+                <h3>Example</h3>
+                <p>
+                    Look at the nine-cell row below. Cells 2 and 4 both hold only <strong>2 8</strong>, forming a naked pair. Removing 2 and 8 from the rest of the row trims cell 5 from <strong>2 4 6 8</strong> to <strong>4 6</strong>, and trims cell 7 from <strong>4 6 8</strong> to <strong>4 6</strong>.
+                </p>
+                <figure class="g-figure">
+                    <table class="g-board g-row">
+                        <caption class="sr-only">A single Sudoku row with a naked pair of 2 and 8 in cells 2 and 4, eliminating 2 and 8 from cells 5 and 7.</caption>
+                        <tbody>
+                            <tr>
+                                <td class="is-given">5</td>
+                                <td class="is-focus">2 8</td>
+                                <td class="is-given">9</td>
+                                <td class="is-focus">2 8</td>
+                                <td class="is-out"><s>2</s> 4 6 <s>8</s></td>
+                                <td class="is-given">1</td>
+                                <td class="is-out">4 6 <s>8</s></td>
+                                <td class="is-given">3</td>
+                                <td class="is-given">7</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <figcaption>Example D: cells 2 and 4 form a naked {2, 8} pair (yellow). Removing 2 and 8 elsewhere reduces cells 5 and 7 (red) to 4 6 and 4 6.</figcaption>
+                </figure>
+                <h3>Common mistake</h3>
+                <p>
+                    Treating a cell with 2, 8, and one extra digit as part of the pair. Both cells must contain <em>only</em> the two digits. Also remember: if the pair shares a box as well as a row, eliminate from both the row and the box.
+                </p>
+            </section>
+
+            <div class="ad-slot" data-ad-slot hidden></div>
+
+            <section id="hidden-pair">
+                <h2>Hidden pair</h2>
+                <h3>What it is</h3>
+                <p>
+                    A hidden pair is the flip side of a naked pair. Two digits appear as candidates in only the same two cells of a unit, even though those cells still hold extra candidates. Because both digits are locked to those two cells, every other candidate in those two cells can be removed.
+                </p>
+                <h3>How to spot it</h3>
+                <p>
+                    Pick a unit and count where each missing digit can go. Focus on digits that have only two spots left. Whenever two digits share the exact same two cells, erase every other digit from those two cells.
+                </p>
+                <h3>Example</h3>
+                <p>
+                    In the row below, the placed digits are 3, 7, and 5. Count the remaining candidates across the six empty cells: <strong>2</strong> appears only in cells 5 and 7, and <strong>9</strong> appears only in cells 5 and 7. Both cells therefore shrink to <strong>2 9</strong>, dropping 1 and 4 from cell 5 and dropping 6 and 8 from cell 7.
+                </p>
+                <figure class="g-figure">
+                    <table class="g-board g-row">
+                        <caption class="sr-only">A single Sudoku row with a hidden pair of 2 and 9 in cells 5 and 7, stripping other candidates from those two cells.</caption>
+                        <tbody>
+                            <tr>
+                                <td class="is-given">3</td>
+                                <td>1 4 6</td>
+                                <td class="is-given">7</td>
+                                <td>4 6</td>
+                                <td class="is-focus"><s>1</s> 2 <s>4</s> 9</td>
+                                <td class="is-given">5</td>
+                                <td class="is-focus">2 <s>6</s> <s>8</s> 9</td>
+                                <td>1 6 8</td>
+                                <td>4 8</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <figcaption>Example E: digits 2 and 9 appear only in cells 5 and 7 (yellow). All other candidates in those two cells are struck out, leaving 2 9 in both.</figcaption>
+                </figure>
+                <h3>Common mistake</h3>
+                <p>
+                    Removing the hidden pair digits from <em>other</em> cells instead of removing the extra digits from the pair cells themselves. By definition, a hidden pair&rsquo;s digits are already absent from the rest of the unit; the cleanup happens inside the two cells.
+                </p>
+            </section>
+
+            <section id="x-wing">
+                <h2>X-Wing</h2>
+                <h3>What it is</h3>
+                <p>
+                    X-Wing is a rectangle pattern for one digit across two rows and two columns. Suppose a digit can appear in only two columns inside row A, and in the exact same two columns inside row B. Because one 5 (say) must go in each row, the true positions must be either top-left with bottom-right or top-right with bottom-left. Either way, both columns receive their copy of that digit inside those two rows, so you can remove it from every other cell of both columns.
+                </p>
+                <h3>How to spot it</h3>
+                <p>
+                    When singles and pairs dry up, go digit by digit with full candidates. Look for two rows that each contain only two candidates for that digit, aligned in the same two columns. Check the swapped version too: two columns locked to the same two rows eliminate from those two rows.
+                </p>
+                <h3>Example</h3>
+                <p>
+                    The schematic board below shows only candidate <strong>5</strong>. In <strong>rows 2 and 7</strong>, 5 is possible only in <strong>columns 3 and 8</strong>, forming opposite corners at R2C3, R2C8, R7C3, and R7C8. That locks column 3&rsquo;s 5 and column 8&rsquo;s 5 into rows 2 and 7, so 5 is removed from every other cell in columns 3 and 8.
+                </p>
+                <figure class="g-figure">
+                    <table class="g-board g-sudoku">
+                        <caption class="sr-only">Schematic 9x9 Sudoku showing only candidate 5, with an X-Wing in rows 2 and 7 across columns 3 and 8 eliminating 5 from the rest of columns 3 and 8.</caption>
+                        <tbody>
+                            <tr><td data-c="r1c1"></td><td data-c="r1c2"></td><td data-c="r1c3" class="is-unit"></td><td data-c="r1c4"></td><td data-c="r1c5"></td><td data-c="r1c6"></td><td data-c="r1c7"></td><td data-c="r1c8" class="is-unit"></td><td data-c="r1c9"></td></tr>
+                            <tr><td data-c="r2c1" class="is-unit"></td><td data-c="r2c2" class="is-unit"></td><td data-c="r2c3" class="is-focus">5</td><td data-c="r2c4" class="is-unit"></td><td data-c="r2c5" class="is-unit"></td><td data-c="r2c6" class="is-unit"></td><td data-c="r2c7" class="is-unit"></td><td data-c="r2c8" class="is-focus">5</td><td data-c="r2c9" class="is-unit"></td></tr>
+                            <tr><td data-c="r3c1"></td><td data-c="r3c2"></td><td data-c="r3c3" class="is-unit"></td><td data-c="r3c4"></td><td data-c="r3c5"></td><td data-c="r3c6"></td><td data-c="r3c7"></td><td data-c="r3c8" class="is-out"><s>5</s></td><td data-c="r3c9"></td></tr>
+                            <tr><td data-c="r4c1"></td><td data-c="r4c2"></td><td data-c="r4c3" class="is-out"><s>5</s></td><td data-c="r4c4"></td><td data-c="r4c5"></td><td data-c="r4c6"></td><td data-c="r4c7"></td><td data-c="r4c8" class="is-unit"></td><td data-c="r4c9"></td></tr>
+                            <tr><td data-c="r5c1"></td><td data-c="r5c2"></td><td data-c="r5c3" class="is-unit"></td><td data-c="r5c4"></td><td data-c="r5c5"></td><td data-c="r5c6"></td><td data-c="r5c7"></td><td data-c="r5c8" class="is-out"><s>5</s></td><td data-c="r5c9"></td></tr>
+                            <tr><td data-c="r6c1"></td><td data-c="r6c2"></td><td data-c="r6c3" class="is-out"><s>5</s></td><td data-c="r6c4"></td><td data-c="r6c5"></td><td data-c="r6c6"></td><td data-c="r6c7"></td><td data-c="r6c8" class="is-unit"></td><td data-c="r6c9"></td></tr>
+                            <tr><td data-c="r7c1" class="is-unit"></td><td data-c="r7c2" class="is-unit"></td><td data-c="r7c3" class="is-focus">5</td><td data-c="r7c4" class="is-unit"></td><td data-c="r7c5" class="is-unit"></td><td data-c="r7c6" class="is-unit"></td><td data-c="r7c7" class="is-unit"></td><td data-c="r7c8" class="is-focus">5</td><td data-c="r7c9" class="is-unit"></td></tr>
+                            <tr><td data-c="r8c1"></td><td data-c="r8c2"></td><td data-c="r8c3" class="is-unit"></td><td data-c="r8c4"></td><td data-c="r8c5"></td><td data-c="r8c6"></td><td data-c="r8c7"></td><td data-c="r8c8" class="is-out"><s>5</s></td><td data-c="r8c9"></td></tr>
+                            <tr><td data-c="r9c1"></td><td data-c="r9c2"></td><td data-c="r9c3" class="is-out"><s>5</s></td><td data-c="r9c4"></td><td data-c="r9c5"></td><td data-c="r9c6"></td><td data-c="r9c7"></td><td data-c="r9c8" class="is-unit"></td><td data-c="r9c9"></td></tr>
+                        </tbody>
+                    </table>
+                    <figcaption>Example F (schematic, candidate 5 only): yellow corners in rows 2 and 7 sit in columns 3 and 8. Red crossed-out 5s show sample eliminations along columns 3 and 8; every other cell of those two columns loses 5 as well.</figcaption>
+                </figure>
+                <h3>Common mistake</h3>
+                <p>
+                    Allowing a third candidate in one of the defining rows, or eliminating along the defining rows instead of the crossing columns. In the row-based X-Wing above, rows 2 and 7 already have only two 5s each; the eliminations belong in columns 3 and 8.
+                </p>
+            </section>
+
+            <section id="order-of-attack">
+                <h2>Order of attack</h2>
+                <p>
+                    Work from the cheapest scan to the most involved pattern, and jump straight back to step 1 whenever you place a digit or remove a candidate.
+                </p>
+                <ol class="g-steps">
+                    <li>Scan for <strong>hidden singles</strong> in boxes, then in crowded rows and columns.</li>
+                    <li>Check the busiest cells for <strong>naked singles</strong>.</li>
+                    <li>Look for <strong>pointing pairs</strong> and triples inside boxes to trim rows and columns.</li>
+                    <li>Add full candidates if needed, then scan each unit for <strong>naked pairs</strong>.</li>
+                    <li>Count digit locations in each unit to spot <strong>hidden pairs</strong>.</li>
+                    <li>Highlight one digit at a time across the grid to find an <strong>X-Wing</strong>.</li>
+                </ol>
+            </section>
+
+            <section id="when-stuck">
+                <h2>When you are stuck</h2>
+                <p>
+                    Before hunting for exotic logic, re-check your notes against every placed digit in the affected row, column, and box. A single missed erasure causes most stalls. Next, switch to a digit you have not scanned in a while&mdash;fresh eyes catch hidden singles quickly.
+                </p>
+                <p>
+                    If you want a nudge without giving away the answer, upload or open the board in the <a href="/sudoku-solver">Classic Sudoku Solver</a>. Its Play Mode hints open in three steps: first highlighting where to look, next naming the technique and reason, and only showing the move if you ask for the final step. You can also download clean sheets on the <a href="/printable-puzzles">printable puzzles</a> page for offline practice, or read the <a href="/killer-sudoku-rule-of-45">Killer Sudoku Rule of 45 guide</a> once classic patterns feel routine.
+                </p>
+                <div class="g-cta">
+                    <p><strong>Ready to practice these moves?</strong> Open Example A&rsquo;s daily board or solve a photo with step-by-step Play Mode hints.</p>
+                    <a class="g-btn" href="/sudoku-solver#daily=2026-12-27">Open 27 Dec 2026 puzzle</a>
+                    <a class="g-btn-secondary" href="/sudoku-solver">Open Sudoku Solver</a>
+                </div>
+            </section>
+
+            <section id="faq">
+                <h2>Frequently asked questions</h2>
+                <div class="g-faq">
+                    <details>
+                        <summary>Which Sudoku technique should I learn first?</summary>
+                        <p>Start with hidden singles, then naked singles. Those two moves solve easy puzzles on their own and stay responsible for most placements even inside hard puzzles.</p>
+                    </details>
+                    <details>
+                        <summary>Do I need full pencil marks to find a pointing pair?</summary>
+                        <p>No. Pointing pairs are easiest to spot with simple box notes, where you only pencil in a digit when it has two or three possible spots inside a 3&times;3 box.</p>
+                    </details>
+                    <details>
+                        <summary>What is the difference between a naked pair and a hidden pair?</summary>
+                        <p>A naked pair removes its two digits from other cells in the same unit because the pair cells hold nothing else. A hidden pair removes extra digits from inside the pair cells because those two digits appear nowhere else in the unit.</p>
+                    </details>
+                    <details>
+                        <summary>Is X-Wing enough to solve every Sudoku?</summary>
+                        <p>No, though it unlocks many hard grids. Expert puzzles may require patterns such as Swordfish, XY-Wing, or Skyscraper after X-Wing eliminations run out.</p>
+                    </details>
+                </div>
+            </section>
+
+            <aside class="g-related" aria-label="Related guides">
+                <h2>Keep reading</h2>
+                <ul>
+                    <li><a href="/sudoku-solver">Classic Sudoku Solver &amp; Play Mode</a></li>
+                    <li><a href="/sudoku-solver#daily=2026-12-27">Daily Sudoku from 27 December 2026</a></li>
+                    <li><a href="/killer-sudoku-rule-of-45">Killer Sudoku Rule of 45</a></li>
+                    <li><a href="/printable-puzzles">Printable Puzzles</a></li>
+                    <li><a href="/guides">All PuzzleSolver Guides</a></li>
+                </ul>
+            </aside>
+        </article>
+    </main>
+
+    <footer class="bg-white border-t border-slate-200 mt-auto">
+        <div class="max-w-5xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-500">
+            <div>&copy; 2026 <span class="font-semibold text-slate-700">PuzzleSolver</span></div>
+            <nav aria-label="Footer navigation" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs">
+                <a href="/" class="hover:text-indigo-600 transition-colors">Home</a>
+                <a href="/killer-sudoku-solver" class="hover:text-indigo-600 transition-colors">Killer Sudoku Solver</a>
+                <a href="/sudoku-solver" class="hover:text-indigo-600 transition-colors">Sudoku Solver</a>
+                <a href="/nonogram-solver" class="hover:text-indigo-600 transition-colors">Nonogram Solver</a>
+                <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily Puzzles</a>
+                <a href="/printable-puzzles" class="hover:text-indigo-600 transition-colors">Printable Puzzles</a>
+                <a href="/guides" class="hover:text-indigo-600 transition-colors">Guides</a>
+                <a href="/killer-sudoku-combinations" class="hover:text-indigo-600 transition-colors">Killer Combinations</a>
+                <a href="/about" class="hover:text-indigo-600 transition-colors">About</a>
+                <a href="/privacy" class="hover:text-indigo-600 transition-colors">Privacy Policy</a>
+                <a href="/terms" class="hover:text-indigo-600 transition-colors">Terms of Service</a>
+                <a href="/contact" class="hover:text-indigo-600 transition-colors">Contact</a>
+            </nav>
+        </div>
+    </footer>
+</body>
+</html>

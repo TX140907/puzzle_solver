@@ -1,7 +1,157 @@
+/**
+ * Cloudflare Pages edge middleware for PuzzleSolver:
+ * - Canonical redirects (www -> apex, legacy ?mode=..., trailing slashes / .html)
+ * - Route-specific SEO metadata & guide panel pruning for solver routes
+ * - Optional Google AdSense injection (OFF by default)
+ *
+ * Environment variables (Cloudflare Pages -> Settings -> Environment variables):
+ *   - ADSENSE_CLIENT : Optional. Valid only when matching /^ca-pub-\d{16}$/.
+ *                      When unset or invalid, AdSense stays OFF and output is unchanged.
+ *   - ADSENSE_SLOT   : Optional. Valid only when matching /^\d{6,12}$/.
+ *                      When valid together with ADSENSE_CLIENT, fills <div data-ad-slot>
+ *                      placeholders on AD_ROUTES with responsive ad units.
+ *
+ * Important:
+ *   - Cloudflare Pages requires a redeploy after adding or changing these variables.
+ *   - A Google-certified consent message must be turned on in AdSense
+ *     (Privacy & messaging) for visitors in the EEA, UK, and Switzerland.
+ */
+
 const ACTIVE_MODE_CLS =
   'px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm whitespace-nowrap text-center';
 const INACTIVE_MODE_CLS =
   'px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-600 hover:text-slate-900 whitespace-nowrap text-center';
+
+const ADSENSE_CLIENT_RE = /^ca-pub-\d{16}$/;
+const ADSENSE_SLOT_RE = /^\d{6,12}$/;
+const NON_HTML_EXT_RE = /\.(?:js|css|json|png|jpe?g|webp|gif|ico|svg|webmanifest|txt|xml|woff2?)$/i;
+
+const AD_ROUTES = new Set([
+  '/',
+  '/killer-sudoku-solver',
+  '/sudoku-solver',
+  '/nonogram-solver',
+  '/daily',
+  '/killer-sudoku-combinations',
+  '/guides',
+  '/sudoku-techniques',
+  '/killer-sudoku-rule-of-45',
+  '/how-to-solve-nonograms',
+  '/printable-puzzles',
+]);
+
+const PRIVACY_ADS_STATUS =
+  'We show ads served by Google AdSense. Visitors in regions that require it are asked for consent before advertising cookies are used.';
+
+function getAdsConfig(env) {
+  if (!env) return null;
+  const rawClient = typeof env.ADSENSE_CLIENT === 'string' ? env.ADSENSE_CLIENT.trim() : '';
+  if (!ADSENSE_CLIENT_RE.test(rawClient)) return null;
+  const rawSlot = typeof env.ADSENSE_SLOT === 'string' ? env.ADSENSE_SLOT.trim() : '';
+  const slot = ADSENSE_SLOT_RE.test(rawSlot) ? rawSlot : null;
+  return {
+    client: rawClient,
+    pubId: rawClient.slice(3),
+    slot,
+  };
+}
+
+function buildAdsTxtResponse(ads, method) {
+  const body = method === 'HEAD' ? null : `google.com, ${ads.pubId}, DIRECT, f08c47fec0942fa0\n`;
+  return new Response(body, {
+    status: 200,
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'public, max-age=3600',
+    },
+  });
+}
+
+function stripConditionalHeaders(headers) {
+  const next = new Headers(headers);
+  next.delete('if-none-match');
+  next.delete('if-modified-since');
+  return next;
+}
+
+function stripValidators(response) {
+  const headers = new Headers(response.headers);
+  headers.delete('etag');
+  headers.delete('last-modified');
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+function fetchUpstream(context, ads, targetUrl) {
+  const method = context.request.method;
+  const canStrip = ads && (method === 'GET' || method === 'HEAD');
+  const reqUrl = targetUrl || context.request.url;
+  const pathname = new URL(reqUrl).pathname;
+  const shouldStrip = canStrip && !NON_HTML_EXT_RE.test(pathname);
+  const headers = shouldStrip ? stripConditionalHeaders(context.request.headers) : context.request.headers;
+
+  if (targetUrl) {
+    const req = new Request(reqUrl, { method, headers });
+    return context.env && context.env.ASSETS
+      ? context.env.ASSETS.fetch(req)
+      : context.next();
+  }
+
+  if (shouldStrip) {
+    const req = new Request(reqUrl, { method, headers });
+    return context.next(req);
+  }
+
+  return context.next();
+}
+
+function applyAds(response, cleanPath, ads) {
+  if (!ads || response.status !== 200) {
+    return response;
+  }
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  if (!contentType.includes('text/html')) {
+    return response;
+  }
+
+  const showAds = AD_ROUTES.has(cleanPath);
+  let headAdditions = `<meta name="google-adsense-account" content="${ads.client}">`;
+  if (showAds) {
+    headAdditions += `<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ads.client}" crossorigin="anonymous"></script>`;
+  }
+
+  let rewriter = new HTMLRewriter().on('head', {
+    element(el) {
+      el.append(headAdditions, { html: true });
+    },
+  });
+
+  if (showAds && ads.slot) {
+    const adMarkup =
+      `<p class="ad-label">Advertisement</p>` +
+      `<ins class="adsbygoogle" style="display:block" data-ad-client="${ads.client}" data-ad-slot="${ads.slot}" data-ad-format="auto" data-full-width-responsive="true"></ins>` +
+      `<script>(adsbygoogle = window.adsbygoogle || []).push({});</script>`;
+    rewriter = rewriter.on('div[data-ad-slot]', {
+      element(el) {
+        el.removeAttribute('hidden');
+        el.setInnerContent(adMarkup, { html: true });
+      },
+    });
+  }
+
+  if (cleanPath === '/privacy') {
+    rewriter = rewriter.on('p#ads-status', {
+      element(el) {
+        el.setInnerContent(PRIVACY_ADS_STATUS);
+      },
+    });
+  }
+
+  return rewriter.transform(stripValidators(response));
+}
 
 function buildRouteJsonLd(name, url, description) {
   return JSON.stringify({
@@ -86,6 +236,17 @@ export async function onRequest(context) {
     return Response.redirect(url.toString(), 301);
   }
 
+  const ads = getAdsConfig(context.env);
+
+  // 1b. Serve /ads.txt dynamically when a valid ADSENSE_CLIENT is configured
+  if (
+    ads &&
+    url.pathname === '/ads.txt' &&
+    (context.request.method === 'GET' || context.request.method === 'HEAD')
+  ) {
+    return buildAdsTxtResponse(ads, context.request.method);
+  }
+
   // 2. Redirect legacy ?mode=... URLs on "/" (or "/index.html") to clean canonical solver paths
   const rawLower = url.pathname.toLowerCase();
   if ((rawLower === '/' || rawLower === '/index.html') && url.searchParams.has('mode')) {
@@ -115,30 +276,25 @@ export async function onRequest(context) {
   }
 
   if (!meta) {
+    const response = await fetchUpstream(context, ads);
     if (cleanPath === '/') {
-      const response = await context.next();
       const contentType = response.headers.get('content-type') || '';
       if (!contentType.includes('text/html')) {
         return response;
       }
       const removeEl = { element(el) { el.remove(); } };
-      return new HTMLRewriter()
+      const rewritten = new HTMLRewriter()
         .on('#guide-panel-killer', removeEl)
         .on('#guide-panel-classic', removeEl)
         .on('#guide-panel-nonogram', removeEl)
         .transform(response);
+      return applyAds(rewritten, cleanPath, ads);
     }
-    return context.next();
+    return applyAds(response, cleanPath, ads);
   }
 
   // 4. Serve index.html via ASSETS (required once web/404.html disables SPA fallback)
-  const indexReq = new Request(new URL('/', url.origin).toString(), {
-    method: context.request.method,
-    headers: context.request.headers,
-  });
-  const response = context.env && context.env.ASSETS
-    ? await context.env.ASSETS.fetch(indexReq)
-    : await context.next();
+  const response = await fetchUpstream(context, ads, new URL('/', url.origin).toString());
 
   const contentType = response.headers.get('content-type') || '';
   if (!contentType.includes('text/html')) {
@@ -163,7 +319,7 @@ export async function onRequest(context) {
     },
   });
 
-  return new HTMLRewriter()
+  const rewritten = new HTMLRewriter()
     .on('title', {
       element(el) {
         el.setInnerContent(meta.title);
@@ -241,4 +397,6 @@ export async function onRequest(context) {
       },
     })
     .transform(response);
+
+  return applyAds(rewritten, cleanPath, ads);
 }

@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Learn how to solve nonograms (Picross, Griddlers, Hanjie) without guessing. Covers full lines, overlap math, edges, crosses, and a complete 10x10 walkthrough.">
+    <meta name="theme-color" content="#4f46e5">
+    <link rel="canonical" href="https://puzzlesolver.xyz/how-to-solve-nonograms">
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="PuzzleSolver">
+    <meta property="og:title" content="How to Solve Nonograms: Step-by-Step Picross Guide | PuzzleSolver">
+    <meta property="og:description" content="Learn how to solve nonograms (Picross, Griddlers, Hanjie) without guessing. Covers full lines, overlap math, edges, crosses, and a complete 10x10 walkthrough.">
+    <meta property="og:url" content="https://puzzlesolver.xyz/how-to-solve-nonograms">
+    <meta property="og:image" content="https://puzzlesolver.xyz/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="How to Solve Nonograms: Step-by-Step Picross Guide | PuzzleSolver">
+    <meta name="twitter:description" content="Learn how to solve nonograms (Picross, Griddlers, Hanjie) without guessing. Covers full lines, overlap math, edges, crosses, and a complete 10x10 walkthrough.">
+    <meta name="twitter:image" content="https://puzzlesolver.xyz/og-image.png">
+    <title>How to Solve Nonograms: Step-by-Step Picross Guide | PuzzleSolver</title>
+    <script id="page-jsonld" type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Article",
+          "headline": "How to solve nonograms, step by step",
+          "description": "Learn how to solve nonograms (Picross, Griddlers, Hanjie) without guessing. Covers full lines, overlap math, edges, crosses, and a complete 10x10 walkthrough.",
+          "url": "https://puzzlesolver.xyz/how-to-solve-nonograms",
+          "mainEntityOfPage": "https://puzzlesolver.xyz/how-to-solve-nonograms",
+          "datePublished": "2026-12-27",
+          "dateModified": "2026-12-27",
+          "image": "https://puzzlesolver.xyz/og-image.png",
+          "author": {
+            "@type": "Organization",
+            "name": "PuzzleSolver",
+            "url": "https://puzzlesolver.xyz/"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "PuzzleSolver",
+            "url": "https://puzzlesolver.xyz/"
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Home",
+              "item": "https://puzzlesolver.xyz/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Guides",
+              "item": "https://puzzlesolver.xyz/guides"
+            },
+            {
+              "@type": "ListItem",
+              "position": 3,
+              "name": "How to solve nonograms",
+              "item": "https://puzzlesolver.xyz/how-to-solve-nonograms"
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="96x96" href="/icon-96.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="/styles.css?v=20261202">
+    <link rel="stylesheet" href="/guide.css?v=20261228b">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        .g-header-nav a { white-space: nowrap; }
+        @media (max-width: 479px) {
+            .g-header-inner { gap: 0.5rem; padding-left: 0.75rem; padding-right: 0.75rem; }
+            .g-header-nav { gap: 0.75rem; }
+            .g-nav-hide-sm { display: none; }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+    <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-50">
+        <div class="g-header-inner max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+            <a href="/" class="flex items-center gap-2 shrink-0 hover:opacity-90 transition-opacity">
+                <svg class="w-7 h-7 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path>
+                </svg>
+                <span class="text-lg font-bold text-slate-800 tracking-tight">Puzzle<span class="text-indigo-600">Solver</span></span>
+            </a>
+            <nav aria-label="Site navigation" class="g-header-nav flex items-center gap-4 text-sm font-medium text-slate-600">
+                <a href="/" class="hover:text-indigo-600 transition-colors">Solver</a>
+                <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily</a>
+                <a href="/guides" class="text-indigo-600 font-semibold">Guides</a>
+                <a href="/about" class="g-nav-hide-sm hover:text-indigo-600 transition-colors">About</a>
+                <a href="/contact" class="g-nav-hide-sm hover:text-indigo-600 transition-colors">Contact</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="g-main">
+        <article class="g-article">
+            <nav class="g-crumbs" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span aria-hidden="true">/</span>
+                <a href="/guides">Guides</a>
+                <span aria-hidden="true">/</span>
+                <span aria-current="page">How to solve nonograms</span>
+            </nav>
+
+            <h1>How to solve nonograms, step by step</h1>
+
+            <p class="g-lead">A nonogram starts as a blank grid with number clues on the top and left showing each filled block in order. With four basic line rules, you can solve most puzzles without guessing.</p>
+
+            <nav class="g-toc" aria-label="Table of contents">
+                <p><strong>On this page</strong></p>
+                <ol>
+                    <li><a href="#rules">Rules in one minute</a></li>
+                    <li><a href="#full-lines">Full lines</a></li>
+                    <li><a href="#overlap">Overlap</a></li>
+                    <li><a href="#edges">Edges</a></li>
+                    <li><a href="#empty-cells">Empty cells and gaps</a></li>
+                    <li><a href="#worked-example">Worked 10&times;10 example</a></li>
+                    <li><a href="#larger-grids">Larger grids (15&times;15 and up)</a></li>
+                    <li><a href="#mistakes">Common mistakes</a></li>
+                    <li><a href="#faq">Frequently asked questions</a></li>
+                </ol>
+            </nav>
+
+            <h2 id="rules">Rules in one minute</h2>
+            <p>Each cell is either filled (black) or empty (a cross). The clues beside each row and above each column list the lengths of consecutive filled blocks in that line, in order.</p>
+            <p>A clue of <code>2 4 2</code> means a block of 2, at least one empty cell, a block of 4, at least one empty cell, and a block of 2. Extra empty cells can sit between blocks or at the ends, but separate blocks never touch.</p>
+            <p>Rows and columns share the same grid, so every mark you place in one direction gives new clues to the other.</p>
+
+            <h2 id="full-lines">Full lines</h2>
+            <p>Start with lines that have zero spare room. For a single number, that happens when the clue matches the line length: a <code>10</code> in a 10-cell line fills every cell.</p>
+            <p>Multi-number clues can be full too. Sum the numbers and add <code>1</code> for each required gap between them. If the total equals the line length, every cell is fixed.</p>
+            <div class="g-tip">
+                <p><strong>Example:</strong> For <code>2 4 2</code> in 10 cells, <code>2 + 1 + 4 + 1 + 2 = 10</code>, so the line is <code>##.####.##</code>.</p>
+            </div>
+            <p>A clue of <code>0</code> means the whole line is empty—cross out every cell at once.</p>
+
+            <h2 id="overlap">Overlap</h2>
+            <p>When a line is not full, imagine packing the clues as far left as possible and as far right as possible. Any cell covered by the same block in both positions must be filled.</p>
+            <p>For one clue <code>n</code> in a line of length <code>L</code>, it guarantees <code>2n &minus; L</code> middle cells when positive. With clue <code>7</code> in 10 cells, <code>2 &times; 7 &minus; 10 = 4</code>: left placement covers 1–7, right covers 4–10, so cells 4–7 are filled.</p>
+            <figure class="g-figure">
+                <table class="g-board g-nono g-row">
+                    <tbody>
+                        <tr>
+                            <td class="is-clue">7</td>
+                            <td></td>
+                            <td></td>
+                            <td></td>
+                            <td class="is-fill"></td>
+                            <td class="is-fill"></td>
+                            <td class="is-fill"></td>
+                            <td class="is-fill"></td>
+                            <td></td>
+                            <td></td>
+                            <td></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <figcaption>Overlap for clue 7 in 10 cells: cells 4 to 7 are always filled.</figcaption>
+            </figure>
+            <p>For multiple clues, subtract the minimum span (clues plus one gap between pairs) from <code>L</code> to find the slack. Shorten each block by that slack to see which middle cells overlap.</p>
+
+            <h2 id="edges">Edges</h2>
+            <p>Grid borders pin blocks down. If the first cell of a line is filled, it belongs to the first clue. Extend it straight inward to that clue&rsquo;s length, then place a cross immediately after it.</p>
+            <p>Below, the clue is <code>4</code> and cell 1 is filled, so cells 1–4 are filled and cell 5 is empty.</p>
+            <figure class="g-figure">
+                <table class="g-board g-nono g-row">
+                    <tbody>
+                        <tr>
+                            <td class="is-clue">4</td>
+                            <td class="is-fill"></td>
+                            <td class="is-fill"></td>
+                            <td class="is-fill"></td>
+                            <td class="is-fill"></td>
+                            <td class="is-x"></td>
+                            <td></td>
+                            <td></td>
+                            <td></td>
+                            <td></td>
+                            <td></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <figcaption>Edge rule: with clue 4 and cell 1 filled, cells 1 to 4 are filled and cell 5 is crossed out.</figcaption>
+            </figure>
+            <p>A cross next to a wall works like a new edge. If a filled cell sits near an edge where a block cannot fit outward, it must grow inward instead.</p>
+
+            <h2 id="empty-cells">Empty cells and gaps</h2>
+            <p>Crosses split long lines into smaller gaps. If a gap is shorter than the smallest clue that could sit there, fill the entire gap with crosses.</p>
+            <figure class="g-figure">
+                <table class="g-board g-nono g-row">
+                    <tbody>
+                        <tr>
+                            <td class="is-clue">3</td>
+                            <td class="is-x"></td>
+                            <td class="is-x"></td>
+                            <td class="is-x"></td>
+                            <td></td>
+                            <td></td>
+                            <td></td>
+                            <td></td>
+                            <td></td>
+                            <td></td>
+                            <td></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <figcaption>Splitting by a cross: clue 3 cannot fit left of cell 3, so cells 1 and 2 are empty.</figcaption>
+            </figure>
+            <p>Once all clue blocks in a line are placed, cross out every remaining blank cell so crossing lines gain the new limits.</p>
+
+            <div class="ad-slot" data-ad-slot hidden></div>
+
+            <h2 id="worked-example">Worked 10&times;10 example</h2>
+            <p>Let us walk through the <a href="/nonogram-solver#daily=2026-12-27">daily Nonogram of 27 December 2026</a> from start to finish. In the line strings below, <code>#</code> means filled, <code>.</code> means known empty, and <code>?</code> means unknown.</p>
+            <p>The row clues from top to bottom are <code>8</code>, <code>8</code>, <code>10</code>, <code>6</code>, <code>8</code>, <code>2 4 2</code>, <code>1 4 1</code>, <code>8</code>, <code>6</code>, and <code>4</code>. The column clues from left to right are <code>1 1</code>, <code>3 4</code>, <code>5 2</code>, <code>10</code>, <code>10</code>, <code>10</code>, <code>10</code>, <code>5 2</code>, <code>3 4</code>, and <code>1 1</code>.</p>
+
+            <ol class="g-steps">
+                <li><strong>Fill the full lines.</strong> Row 3 (<code>10</code>) and columns 4, 5, 6, and 7 (<code>10</code>) are completely filled. Row 6 has clue <code>2 4 2</code>, and <code>2 + 1 + 4 + 1 + 2 = 10</code>, so row 6 is <code>##.####.##</code>, placing crosses at columns 3 and 8.</li>
+                <li><strong>Apply overlap.</strong> Rows 1, 2, 5, and 8 each have clue <code>8</code>, so <code>2 &times; 8 &minus; 10 = 6</code> middle cells (columns 3 to 8) are filled. Rows 4 and 9 each have clue <code>6</code>, giving 2 middle cells (columns 5 and 6), which are already filled from Step 1.</li>
+            </ol>
+
+            <figure class="g-figure">
+                <table class="g-board g-nono">
+                    <tbody>
+                        <tr>
+                            <td class="is-clue"></td>
+                            <td class="is-clue">1<br>1</td>
+                            <td class="is-clue">3<br>4</td>
+                            <td class="is-clue">5<br>2</td>
+                            <td class="is-clue">10</td>
+                            <td class="is-clue">10</td>
+                            <td class="is-clue">10</td>
+                            <td class="is-clue">10</td>
+                            <td class="is-clue">5<br>2</td>
+                            <td class="is-clue">3<br>4</td>
+                            <td class="is-clue">1<br>1</td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">8</td>
+                            <td data-c="r1c1"></td><td data-c="r1c2"></td><td data-c="r1c3" class="is-fill"></td><td data-c="r1c4" class="is-fill"></td><td data-c="r1c5" class="is-fill"></td><td data-c="r1c6" class="is-fill"></td><td data-c="r1c7" class="is-fill"></td><td data-c="r1c8" class="is-fill"></td><td data-c="r1c9"></td><td data-c="r1c10"></td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">8</td>
+                            <td data-c="r2c1"></td><td data-c="r2c2"></td><td data-c="r2c3" class="is-fill"></td><td data-c="r2c4" class="is-fill"></td><td data-c="r2c5" class="is-fill"></td><td data-c="r2c6" class="is-fill"></td><td data-c="r2c7" class="is-fill"></td><td data-c="r2c8" class="is-fill"></td><td data-c="r2c9"></td><td data-c="r2c10"></td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">10</td>
+                            <td data-c="r3c1" class="is-fill"></td><td data-c="r3c2" class="is-fill"></td><td data-c="r3c3" class="is-fill"></td><td data-c="r3c4" class="is-fill"></td><td data-c="r3c5" class="is-fill"></td><td data-c="r3c6" class="is-fill"></td><td data-c="r3c7" class="is-fill"></td><td data-c="r3c8" class="is-fill"></td><td data-c="r3c9" class="is-fill"></td><td data-c="r3c10" class="is-fill"></td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">6</td>
+                            <td data-c="r4c1"></td><td data-c="r4c2"></td><td data-c="r4c3"></td><td data-c="r4c4" class="is-fill"></td><td data-c="r4c5" class="is-fill"></td><td data-c="r4c6" class="is-fill"></td><td data-c="r4c7" class="is-fill"></td><td data-c="r4c8"></td><td data-c="r4c9"></td><td data-c="r4c10"></td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">8</td>
+                            <td data-c="r5c1"></td><td data-c="r5c2"></td><td data-c="r5c3" class="is-fill"></td><td data-c="r5c4" class="is-fill"></td><td data-c="r5c5" class="is-fill"></td><td data-c="r5c6" class="is-fill"></td><td data-c="r5c7" class="is-fill"></td><td data-c="r5c8" class="is-fill"></td><td data-c="r5c9"></td><td data-c="r5c10"></td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">2 4 2</td>
+                            <td data-c="r6c1" class="is-fill"></td><td data-c="r6c2" class="is-fill"></td><td data-c="r6c3" class="is-x"></td><td data-c="r6c4" class="is-fill"></td><td data-c="r6c5" class="is-fill"></td><td data-c="r6c6" class="is-fill"></td><td data-c="r6c7" class="is-fill"></td><td data-c="r6c8" class="is-x"></td><td data-c="r6c9" class="is-fill"></td><td data-c="r6c10" class="is-fill"></td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">1 4 1</td>
+                            <td data-c="r7c1"></td><td data-c="r7c2"></td><td data-c="r7c3"></td><td data-c="r7c4" class="is-fill"></td><td data-c="r7c5" class="is-fill"></td><td data-c="r7c6" class="is-fill"></td><td data-c="r7c7" class="is-fill"></td><td data-c="r7c8"></td><td data-c="r7c9"></td><td data-c="r7c10"></td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">8</td>
+                            <td data-c="r8c1"></td><td data-c="r8c2"></td><td data-c="r8c3" class="is-fill"></td><td data-c="r8c4" class="is-fill"></td><td data-c="r8c5" class="is-fill"></td><td data-c="r8c6" class="is-fill"></td><td data-c="r8c7" class="is-fill"></td><td data-c="r8c8" class="is-fill"></td><td data-c="r8c9"></td><td data-c="r8c10"></td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">6</td>
+                            <td data-c="r9c1"></td><td data-c="r9c2"></td><td data-c="r9c3"></td><td data-c="r9c4" class="is-fill"></td><td data-c="r9c5" class="is-fill"></td><td data-c="r9c6" class="is-fill"></td><td data-c="r9c7" class="is-fill"></td><td data-c="r9c8"></td><td data-c="r9c9"></td><td data-c="r9c10"></td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">4</td>
+                            <td data-c="r10c1"></td><td data-c="r10c2"></td><td data-c="r10c3"></td><td data-c="r10c4" class="is-fill"></td><td data-c="r10c5" class="is-fill"></td><td data-c="r10c6" class="is-fill"></td><td data-c="r10c7" class="is-fill"></td><td data-c="r10c8"></td><td data-c="r10c9"></td><td data-c="r10c10"></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <figcaption>After Steps 1 and 2: rows 3 and 6 (crosses at C3, C8) and columns 4–7 are full; C3 and C8 are filled in rows 1, 2, 5, and 8 by overlap.</figcaption>
+            </figure>
+
+            <ol class="g-steps" start="3">
+                <li><strong>Use known cells in columns.</strong> Columns 1 and 10 (<code>1 1</code>) already have rows 3 and 6 filled, so both blocks are done and all remaining cells in those two columns become empty. Column 3 (<code>5 2</code>) currently reads <code>###?#.?#??</code>. The cross at row 6 isolates five cells above it, so the <code>5</code> must fill rows 1 to 5. Below the cross, row 8 is part of the <code>2</code>, which can only reach row 7 or row 9, so row 10 is empty. Column 3 becomes <code>#####.?#?.</code>, and column 8 mirrors it.</li>
+                <li><strong>Return to the rows.</strong> Row 1 (<code>8</code>) is now <code>.?######?.</code>: with both outer edges empty, only eight cells remain, so it becomes <code>.########.</code>. Rows 2, 5, and 8 follow the same pattern. Row 4 (<code>6</code>) now has columns 3 through 8 filled, completing <code>..######..</code>. Row 7 (<code>1 4 1</code>) already has its middle <code>4</code> at columns 4 to 7, so columns 3 and 8 must be crosses; with columns 1 and 10 empty, only columns 2 and 9 can hold the two single blocks, giving <code>.#.####.#.</code>.</li>
+                <li><strong>Finish columns 2, 3, 8, and 9.</strong> Column 2 (<code>3 4</code>) now has rows 1 to 3 filled, a cross at row 4, and rows 5 to 8 filled, so rows 9 and 10 are empty: <code>###.####..</code>. Column 3 (<code>5 2</code>) has a cross at row 7 and a filled cell at row 8, so its <code>2</code> must extend into row 9: <code>#####..##.</code>. Columns 8 and 9 mirror them, completing rows 9 and 10 as well.</li>
+            </ol>
+
+            <figure class="g-figure">
+                <table class="g-board g-nono">
+                    <tbody>
+                        <tr>
+                            <td class="is-clue"></td>
+                            <td class="is-clue">1<br>1</td>
+                            <td class="is-clue">3<br>4</td>
+                            <td class="is-clue">5<br>2</td>
+                            <td class="is-clue">10</td>
+                            <td class="is-clue">10</td>
+                            <td class="is-clue">10</td>
+                            <td class="is-clue">10</td>
+                            <td class="is-clue">5<br>2</td>
+                            <td class="is-clue">3<br>4</td>
+                            <td class="is-clue">1<br>1</td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">8</td>
+                            <td data-c="r1c1" class="is-x"></td><td data-c="r1c2" class="is-fill"></td><td data-c="r1c3" class="is-fill"></td><td data-c="r1c4" class="is-fill"></td><td data-c="r1c5" class="is-fill"></td><td data-c="r1c6" class="is-fill"></td><td data-c="r1c7" class="is-fill"></td><td data-c="r1c8" class="is-fill"></td><td data-c="r1c9" class="is-fill"></td><td data-c="r1c10" class="is-x"></td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">8</td>
+                            <td data-c="r2c1" class="is-x"></td><td data-c="r2c2" class="is-fill"></td><td data-c="r2c3" class="is-fill"></td><td data-c="r2c4" class="is-fill"></td><td data-c="r2c5" class="is-fill"></td><td data-c="r2c6" class="is-fill"></td><td data-c="r2c7" class="is-fill"></td><td data-c="r2c8" class="is-fill"></td><td data-c="r2c9" class="is-fill"></td><td data-c="r2c10" class="is-x"></td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">10</td>
+                            <td data-c="r3c1" class="is-fill"></td><td data-c="r3c2" class="is-fill"></td><td data-c="r3c3" class="is-fill"></td><td data-c="r3c4" class="is-fill"></td><td data-c="r3c5" class="is-fill"></td><td data-c="r3c6" class="is-fill"></td><td data-c="r3c7" class="is-fill"></td><td data-c="r3c8" class="is-fill"></td><td data-c="r3c9" class="is-fill"></td><td data-c="r3c10" class="is-fill"></td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">6</td>
+                            <td data-c="r4c1" class="is-x"></td><td data-c="r4c2" class="is-x"></td><td data-c="r4c3" class="is-fill"></td><td data-c="r4c4" class="is-fill"></td><td data-c="r4c5" class="is-fill"></td><td data-c="r4c6" class="is-fill"></td><td data-c="r4c7" class="is-fill"></td><td data-c="r4c8" class="is-fill"></td><td data-c="r4c9" class="is-x"></td><td data-c="r4c10" class="is-x"></td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">8</td>
+                            <td data-c="r5c1" class="is-x"></td><td data-c="r5c2" class="is-fill"></td><td data-c="r5c3" class="is-fill"></td><td data-c="r5c4" class="is-fill"></td><td data-c="r5c5" class="is-fill"></td><td data-c="r5c6" class="is-fill"></td><td data-c="r5c7" class="is-fill"></td><td data-c="r5c8" class="is-fill"></td><td data-c="r5c9" class="is-fill"></td><td data-c="r5c10" class="is-x"></td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">2 4 2</td>
+                            <td data-c="r6c1" class="is-fill"></td><td data-c="r6c2" class="is-fill"></td><td data-c="r6c3" class="is-x"></td><td data-c="r6c4" class="is-fill"></td><td data-c="r6c5" class="is-fill"></td><td data-c="r6c6" class="is-fill"></td><td data-c="r6c7" class="is-fill"></td><td data-c="r6c8" class="is-x"></td><td data-c="r6c9" class="is-fill"></td><td data-c="r6c10" class="is-fill"></td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">1 4 1</td>
+                            <td data-c="r7c1" class="is-x"></td><td data-c="r7c2" class="is-fill"></td><td data-c="r7c3" class="is-x"></td><td data-c="r7c4" class="is-fill"></td><td data-c="r7c5" class="is-fill"></td><td data-c="r7c6" class="is-fill"></td><td data-c="r7c7" class="is-fill"></td><td data-c="r7c8" class="is-x"></td><td data-c="r7c9" class="is-fill"></td><td data-c="r7c10" class="is-x"></td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">8</td>
+                            <td data-c="r8c1" class="is-x"></td><td data-c="r8c2" class="is-fill"></td><td data-c="r8c3" class="is-fill"></td><td data-c="r8c4" class="is-fill"></td><td data-c="r8c5" class="is-fill"></td><td data-c="r8c6" class="is-fill"></td><td data-c="r8c7" class="is-fill"></td><td data-c="r8c8" class="is-fill"></td><td data-c="r8c9" class="is-fill"></td><td data-c="r8c10" class="is-x"></td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">6</td>
+                            <td data-c="r9c1" class="is-x"></td><td data-c="r9c2" class="is-x"></td><td data-c="r9c3" class="is-fill"></td><td data-c="r9c4" class="is-fill"></td><td data-c="r9c5" class="is-fill"></td><td data-c="r9c6" class="is-fill"></td><td data-c="r9c7" class="is-fill"></td><td data-c="r9c8" class="is-fill"></td><td data-c="r9c9" class="is-x"></td><td data-c="r9c10" class="is-x"></td>
+                        </tr>
+                        <tr>
+                            <td class="is-clue">4</td>
+                            <td data-c="r10c1" class="is-x"></td><td data-c="r10c2" class="is-x"></td><td data-c="r10c3" class="is-x"></td><td data-c="r10c4" class="is-fill"></td><td data-c="r10c5" class="is-fill"></td><td data-c="r10c6" class="is-fill"></td><td data-c="r10c7" class="is-fill"></td><td data-c="r10c8" class="is-x"></td><td data-c="r10c9" class="is-x"></td><td data-c="r10c10" class="is-x"></td>
+                        </tr>
+                    </tbody>
+                </table>
+                <figcaption>Completed 10&times;10 Nonogram from 27 December 2026: every row and column clue is satisfied with a single unique solution.</figcaption>
+            </figure>
+
+            <p>Notice how quickly the puzzle collapsed once the row and column clues started feeding each other. You can play fresh puzzles like this one on the <a href="/daily">daily puzzles</a> page or download sheets from <a href="/printable-puzzles">printable puzzles</a>.</p>
+
+            <div class="ad-slot" data-ad-slot hidden></div>
+
+            <h2 id="larger-grids">Larger grids (15&times;15 and up)</h2>
+            <p>On 15&times;15 or larger grids, skip sequential scanning and start with the longest clues—single numbers over half the board width, or multi-clue lines with almost no slack. Those create anchors across the middle.</p>
+            <p>After each deduction, recheck only the lines that just changed. If you update row 12, column 4, check row 12 and column 4 next instead of restarting from the top.</p>
+
+            <h2 id="mistakes">Common mistakes</h2>
+            <ul>
+                <li><strong>Guessing early.</strong> Re-check the longest unfinished lines and look for missing crosses before trying a hypothesis.</li>
+                <li><strong>Forgotten crosses.</strong> Blank spaces look like valid room. Cross off finished lines, gaps too small for any clue, and the squares touching completed blocks.</li>
+            </ul>
+            <p>To check a stuck screenshot or practice with hints, use the <a href="/nonogram-solver">Nonogram Solver</a>.</p>
+
+            <h2 id="faq">Frequently asked questions</h2>
+            <div class="g-faq">
+                <details>
+                    <summary>Are Nonogram, Picross, Griddlers and Hanjie the same?</summary>
+                    <p>Yes. They are different names for the same grid-shading puzzle. Nintendo popularized <em>Picross</em>, while puzzle books often print them as <em>Griddlers</em> or <em>Hanjie</em>. The rules and logic are identical.</p>
+                </details>
+                <details>
+                    <summary>Do I ever need to guess in a nonogram?</summary>
+                    <p>Every daily puzzle on PuzzleSolver has a single unique solution. Most smaller grids solve with line logic alone; on larger or harder puzzles, you may occasionally need to test one cell and check for a contradiction.</p>
+                </details>
+                <details>
+                    <summary>What does a clue of 0 mean?</summary>
+                    <p>A clue of <code>0</code> means the row or column has no filled cells. Mark the whole line with crosses immediately.</p>
+                </details>
+                <details>
+                    <summary>Should I fill cells or place crosses first?</summary>
+                    <p>Do both as soon as they are proven. Full lines and overlaps give early fills, while completed blocks, short gaps, and edges create the crosses that unlock the next fills.</p>
+                </details>
+            </div>
+
+            <div class="g-cta">
+                <p><strong>Practice on a real grid.</strong> Try today&rsquo;s nonogram with step-by-step hints, or upload a screenshot to check your work.</p>
+                <a class="g-btn" href="/nonogram-solver">Open Nonogram Solver</a>
+                <a class="g-btn-secondary" href="/daily">Play daily puzzles</a>
+            </div>
+        </article>
+    </main>
+
+    <footer class="bg-white border-t border-slate-200 mt-auto">
+        <div class="max-w-5xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-500">
+            <div>&copy; 2026 <span class="font-semibold text-slate-700">PuzzleSolver</span></div>
+            <nav aria-label="Footer navigation" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs">
+                <a href="/" class="hover:text-indigo-600 transition-colors">Home</a>
+                <a href="/killer-sudoku-solver" class="hover:text-indigo-600 transition-colors">Killer Sudoku Solver</a>
+                <a href="/sudoku-solver" class="hover:text-indigo-600 transition-colors">Sudoku Solver</a>
+                <a href="/nonogram-solver" class="hover:text-indigo-600 transition-colors">Nonogram Solver</a>
+                <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily Puzzles</a>
+                <a href="/printable-puzzles" class="hover:text-indigo-600 transition-colors">Printable Puzzles</a>
+                <a href="/guides" class="text-indigo-600 font-semibold">Guides</a>
+                <a href="/killer-sudoku-combinations" class="hover:text-indigo-600 transition-colors">Killer Combinations</a>
+                <a href="/about" class="hover:text-indigo-600 transition-colors">About</a>
+                <a href="/privacy" class="hover:text-indigo-600 transition-colors">Privacy Policy</a>
+                <a href="/terms" class="hover:text-indigo-600 transition-colors">Terms of Service</a>
+                <a href="/contact" class="hover:text-indigo-600 transition-colors">Contact</a>
+            </nav>
+        </div>
+    </footer>
+</body>
+</html>

@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Print daily Sudoku, Killer Sudoku, and Nonogram puzzles on A4 or US Letter paper, plus blank 9x9 Sudoku, notes grids, and 10x10 to 25x25 Nonogram sheets.">
+    <meta name="theme-color" content="#4f46e5">
+    <link rel="canonical" href="https://puzzlesolver.xyz/printable-puzzles">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="PuzzleSolver">
+    <meta property="og:title" content="Printable Sudoku, Killer Sudoku &amp; Nonogram | PuzzleSolver">
+    <meta property="og:description" content="Print daily Sudoku, Killer Sudoku, and Nonogram puzzles on A4 or US Letter paper, plus blank 9x9 Sudoku, notes grids, and 10x10 to 25x25 Nonogram sheets.">
+    <meta property="og:url" content="https://puzzlesolver.xyz/printable-puzzles">
+    <meta property="og:image" content="https://puzzlesolver.xyz/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Printable Sudoku, Killer Sudoku &amp; Nonogram | PuzzleSolver">
+    <meta name="twitter:description" content="Print daily Sudoku, Killer Sudoku, and Nonogram puzzles on A4 or US Letter paper, plus blank 9x9 Sudoku, notes grids, and 10x10 to 25x25 Nonogram sheets.">
+    <meta name="twitter:image" content="https://puzzlesolver.xyz/og-image.png">
+    <title>Printable Sudoku, Killer Sudoku &amp; Nonogram | PuzzleSolver</title>
+    <script id="page-jsonld" type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebPage",
+          "name": "Printable puzzles and blank grids",
+          "headline": "Printable puzzles and blank grids",
+          "description": "Print daily Sudoku, Killer Sudoku, and Nonogram puzzles on A4 or US Letter paper, plus blank 9x9 Sudoku, notes grids, and 10x10 to 25x25 Nonogram sheets.",
+          "url": "https://puzzlesolver.xyz/printable-puzzles",
+          "datePublished": "2026-12-27",
+          "dateModified": "2026-12-27",
+          "publisher": {
+            "@type": "Organization",
+            "name": "PuzzleSolver",
+            "url": "https://puzzlesolver.xyz/"
+          },
+          "isPartOf": {
+            "@type": "WebSite",
+            "name": "PuzzleSolver",
+            "url": "https://puzzlesolver.xyz/"
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Home",
+              "item": "https://puzzlesolver.xyz/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Guides",
+              "item": "https://puzzlesolver.xyz/guides"
+            },
+            {
+              "@type": "ListItem",
+              "position": 3,
+              "name": "Printable puzzles and blank grids",
+              "item": "https://puzzlesolver.xyz/printable-puzzles"
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="96x96" href="/icon-96.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="/styles.css?v=20261202">
+    <link rel="stylesheet" href="/guide.css?v=20261228b">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+
+        .pr-header-nav a {
+            white-space: nowrap;
+        }
+        @media (max-width: 479px) {
+            .pr-header-inner {
+                gap: 0.5rem;
+                padding-left: 0.75rem;
+                padding-right: 0.75rem;
+            }
+            .pr-header-nav {
+                gap: 0.75rem;
+            }
+            .pr-nav-hide-xs {
+                display: none;
+            }
+        }
+
+        .pr-section {
+            margin-top: 2rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid #e2e8f0;
+        }
+        .pr-section:first-of-type {
+            margin-top: 1.25rem;
+            padding-top: 0;
+            border-top: none;
+        }
+
+        .pr-controls {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            gap: 0.875rem 1.25rem;
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.875rem;
+            padding: 1rem;
+            margin: 1rem 0 1.25rem;
+        }
+        .pr-field {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+        .pr-label {
+            font-size: 0.8125rem;
+            font-weight: 600;
+            color: #334155;
+        }
+        .pr-input,
+        .pr-select {
+            min-height: 40px;
+            padding: 0.45rem 0.75rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 0.625rem;
+            background-color: #ffffff;
+            color: #0f172a;
+            font-family: inherit;
+            font-size: 0.875rem;
+        }
+        .pr-input:focus-visible,
+        .pr-select:focus-visible,
+        .pr-btn:focus-visible,
+        .pr-check input:focus-visible {
+            outline: 2px solid #4f46e5;
+            outline-offset: 2px;
+        }
+
+        .pr-fieldset {
+            border: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+        .pr-fieldset legend {
+            font-size: 0.8125rem;
+            font-weight: 600;
+            color: #334155;
+            margin-bottom: 0.25rem;
+        }
+        .pr-checks {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem 0.9rem;
+            min-height: 40px;
+        }
+        .pr-check {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.875rem;
+            color: #1e293b;
+            cursor: pointer;
+            user-select: none;
+        }
+        .pr-check input {
+            width: 1rem;
+            height: 1rem;
+            accent-color: #4f46e5;
+            cursor: pointer;
+        }
+
+        .pr-btn {
+            min-height: 40px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.4rem;
+            padding: 0.5rem 1.1rem;
+            border-radius: 0.625rem;
+            background-color: #4f46e5;
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 0.875rem;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+        .pr-btn:hover:not(:disabled) {
+            background-color: #4338ca;
+        }
+        .pr-btn:disabled {
+            background-color: #cbd5e1;
+            color: #475569;
+            cursor: not-allowed;
+        }
+
+        .pr-status {
+            padding: 0.75rem 1rem;
+            border-radius: 0.75rem;
+            background-color: #fff1f2;
+            border: 1px solid #fecdd3;
+            color: #9f1239;
+            font-size: 0.875rem;
+            line-height: 1.45;
+            font-weight: 500;
+            margin-bottom: 1rem;
+        }
+        .pr-status.is-info {
+            background-color: #eef2ff;
+            border-color: #c7d2fe;
+            color: #3730a3;
+        }
+        .pr-status[hidden] {
+            display: none;
+        }
+
+        .pr-preview-wrap {
+            min-height: 420px;
+        }
+        .pr-blank-preview-wrap {
+            min-height: 390px;
+        }
+
+        .pr-sheet {
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+        }
+        .pr-page {
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+        }
+        .pr-item {
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.875rem;
+            padding: 1.25rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        .pr-item-head {
+            width: 100%;
+            text-align: center;
+        }
+        .pr-item-title {
+            margin: 0;
+            font-size: 1.0625rem;
+            line-height: 1.3;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .pr-item-meta {
+            margin: 0.2rem 0 0;
+            font-size: 0.8125rem;
+            color: #475569;
+        }
+        .pr-svg-box {
+            width: 100%;
+            max-width: 440px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .pr-svg-box.is-nono {
+            max-width: 520px;
+        }
+        .pr-svg-box svg {
+            width: 100%;
+            height: auto;
+            display: block;
+            shape-rendering: geometricPrecision;
+        }
+        .pr-online-link {
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: #4338ca;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+        .pr-online-link:hover {
+            color: #312e81;
+        }
+        .pr-page-footer {
+            display: none;
+            font-size: 0.75rem;
+            color: #334155;
+            text-align: center;
+            letter-spacing: 0.02em;
+        }
+
+        .pr-loading {
+            padding: 2rem 1rem;
+            text-align: center;
+            color: #475569;
+            font-size: 0.9375rem;
+            border: 1px dashed #cbd5e1;
+            border-radius: 0.875rem;
+            background-color: #ffffff;
+        }
+
+        .pr-help-text {
+            font-size: 0.9375rem;
+            line-height: 1.65;
+            color: #334155;
+        }
+        .pr-help-text h3 {
+            margin-top: 1.25rem;
+            margin-bottom: 0.35rem;
+            font-size: 1rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .pr-help-text p {
+            margin: 0;
+        }
+        .pr-help-text a {
+            color: #4338ca;
+            font-weight: 600;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .pr-btn {
+                transition: none;
+            }
+        }
+
+        @page {
+            size: portrait;
+            margin: 12mm;
+        }
+
+        @media print {
+            html,
+            body {
+                background: #ffffff !important;
+                color: #000000 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                min-height: 0 !important;
+                height: auto !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+
+            header,
+            footer,
+            .ad-slot,
+            .g-crumbs,
+            .g-lead,
+            .pr-print-hide,
+            .pr-controls,
+            .pr-status,
+            .pr-online-link,
+            .pr-article-title,
+            .pr-section-heading,
+            .pr-help-section,
+            .pr-faq-section,
+            .pr-loading {
+                display: none !important;
+            }
+
+            .g-main,
+            .g-article {
+                max-width: none !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
+            }
+
+            .pr-section {
+                margin: 0 !important;
+                padding: 0 !important;
+                border: none !important;
+            }
+
+            /* Default (Ctrl+P) and body.print-daily print the daily sheet */
+            body:not(.print-blank) #blank-section {
+                display: none !important;
+            }
+            body.print-blank #daily-section {
+                display: none !important;
+            }
+
+            .pr-preview-wrap,
+            .pr-blank-preview-wrap {
+                min-height: 0 !important;
+            }
+
+            .pr-sheet {
+                display: block !important;
+                gap: 0 !important;
+            }
+
+            .pr-page {
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                justify-content: flex-start !important;
+                width: 100% !important;
+                box-sizing: border-box !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+                break-after: page !important;
+                page-break-after: always !important;
+                gap: 0 !important;
+                padding: 0 !important;
+            }
+            .pr-page:last-child {
+                break-after: auto !important;
+                page-break-after: auto !important;
+            }
+
+            .pr-item {
+                width: 100% !important;
+                border: none !important;
+                border-radius: 0 !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                background: #ffffff !important;
+                box-shadow: none !important;
+                gap: 3mm !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+
+            .pr-item-head {
+                margin: 0 !important;
+            }
+            .pr-item-title {
+                font-size: 13pt !important;
+                color: #000000 !important;
+            }
+            .pr-item-meta {
+                font-size: 9.5pt !important;
+                color: #000000 !important;
+                margin-top: 1mm !important;
+            }
+
+            /* 1 puzzle per page fills page width cleanly on both A4 and US Letter */
+            .pr-sheet[data-per-page="1"] .pr-svg-box {
+                width: 100% !important;
+                max-width: 178mm !important;
+                height: 180mm !important;
+            }
+            .pr-sheet[data-per-page="1"] .pr-svg-box svg {
+                width: 100% !important;
+                height: 100% !important;
+                max-width: none !important;
+                max-height: none !important;
+            }
+            .pr-sheet[data-per-page="1"] .pr-page-footer {
+                display: block !important;
+                margin-top: 5mm !important;
+                font-size: 8.5pt !important;
+                color: #000000 !important;
+            }
+
+            /* 2 puzzles per page fit comfortably within 240mm on US Letter (255mm usable) & A4 (273mm usable) */
+            .pr-sheet[data-per-page="2"] .pr-page {
+                gap: 5mm !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .pr-sheet[data-per-page="2"] .pr-item {
+                gap: 1.5mm !important;
+            }
+            .pr-sheet[data-per-page="2"] .pr-item-head {
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .pr-sheet[data-per-page="2"] .pr-item-title {
+                font-size: 11pt !important;
+                line-height: 1.2 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .pr-sheet[data-per-page="2"] .pr-item-meta {
+                font-size: 8.5pt !important;
+                line-height: 1.2 !important;
+                margin: 0.5mm 0 0 !important;
+                padding: 0 !important;
+            }
+            .pr-sheet[data-per-page="2"] .pr-svg-box {
+                width: 100% !important;
+                max-width: 148mm !important;
+                height: 92mm !important;
+                max-height: 92mm !important;
+            }
+            .pr-sheet[data-per-page="2"] .pr-svg-box svg {
+                width: 100% !important;
+                height: 100% !important;
+                max-width: none !important;
+                max-height: none !important;
+            }
+            .pr-sheet[data-per-page="2"] .pr-page-footer {
+                display: block !important;
+                margin: 2mm 0 0 !important;
+                padding: 0 !important;
+                font-size: 8pt !important;
+                line-height: 1.2 !important;
+                color: #000000 !important;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+    <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-50">
+        <div class="pr-header-inner max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+            <a href="/" class="flex items-center gap-2 shrink-0 hover:opacity-90 transition-opacity">
+                <svg class="w-7 h-7 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path>
+                </svg>
+                <span class="text-lg font-bold text-slate-800 tracking-tight">Puzzle<span class="text-indigo-600">Solver</span></span>
+            </a>
+            <nav aria-label="Site navigation" class="pr-header-nav flex items-center gap-4 text-sm font-medium text-slate-600">
+                <a href="/" class="hover:text-indigo-600 transition-colors">Solver</a>
+                <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily</a>
+                <a href="/guides" class="hover:text-indigo-600 transition-colors">Guides</a>
+                <a href="/about" class="pr-nav-hide-xs hover:text-indigo-600 transition-colors">About</a>
+                <a href="/contact" class="pr-nav-hide-xs hover:text-indigo-600 transition-colors">Contact</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="g-main flex-1">
+        <article class="g-article">
+            <nav class="g-crumbs" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span aria-hidden="true"> / </span>
+                <a href="/guides">Guides</a>
+                <span aria-hidden="true"> / </span>
+                <span aria-current="page">Printable puzzles</span>
+            </nav>
+
+            <h1 class="pr-article-title">Printable puzzles and blank grids</h1>
+            <p class="g-lead">Print today&rsquo;s or any past daily Sudoku, Killer Sudoku, and Nonogram puzzle, or grab a crisp blank grid sized for A4 and US Letter paper.</p>
+
+            <section id="daily-section" class="pr-section" aria-labelledby="daily-sheet-heading">
+                <h2 id="daily-sheet-heading" class="pr-section-heading">Print a daily puzzle</h2>
+
+                <div class="pr-controls" role="region" aria-label="Daily puzzle print options">
+                    <div class="pr-field">
+                        <label for="daily-date-input" class="pr-label">Date</label>
+                        <input id="daily-date-input" class="pr-input" type="date" min="2026-12-27" max="2027-12-31">
+                    </div>
+
+                    <fieldset class="pr-fieldset">
+                        <legend>Puzzles</legend>
+                        <div class="pr-checks">
+                            <label class="pr-check">
+                                <input id="chk-classic" type="checkbox" value="classic" checked>
+                                <span>Sudoku</span>
+                            </label>
+                            <label class="pr-check">
+                                <input id="chk-killer" type="checkbox" value="killer" checked>
+                                <span>Killer Sudoku</span>
+                            </label>
+                            <label class="pr-check">
+                                <input id="chk-nonogram" type="checkbox" value="nonogram" checked>
+                                <span>Nonogram</span>
+                            </label>
+                        </div>
+                    </fieldset>
+
+                    <div class="pr-field">
+                        <label for="per-page-select" class="pr-label">Puzzles per page</label>
+                        <select id="per-page-select" class="pr-select">
+                            <option value="1">1 per page</option>
+                            <option value="2">2 per page</option>
+                        </select>
+                    </div>
+
+                    <button id="btn-print-daily" type="button" class="pr-btn" disabled>Print daily sheet</button>
+                </div>
+
+                <div id="daily-print-status" class="pr-status" role="alert" hidden></div>
+
+                <div id="daily-preview-wrap" class="pr-preview-wrap">
+                    <div id="daily-print-sheet" class="pr-sheet" data-per-page="1">
+                        <p class="pr-loading">Loading daily puzzles&hellip;</p>
+                    </div>
+                </div>
+            </section>
+
+            <section id="blank-section" class="pr-section" aria-labelledby="blank-grids-heading">
+                <h2 id="blank-grids-heading" class="pr-section-heading">Blank grids</h2>
+
+                <div class="pr-controls" role="region" aria-label="Blank grid print options">
+                    <div class="pr-field">
+                        <label for="blank-grid-select" class="pr-label">Grid type</label>
+                        <select id="blank-grid-select" class="pr-select">
+                            <option value="sudoku">Blank Sudoku 9&times;9</option>
+                            <option value="sudoku-notes">Sudoku with room for notes</option>
+                            <option value="nonogram-10">Nonogram 10&times;10</option>
+                            <option value="nonogram-15">Nonogram 15&times;15</option>
+                            <option value="nonogram-20">Nonogram 20&times;20</option>
+                            <option value="nonogram-25">Nonogram 25&times;25</option>
+                        </select>
+                    </div>
+
+                    <button id="btn-print-blank" type="button" class="pr-btn">Print blank grid</button>
+                </div>
+
+                <div id="blank-preview-wrap" class="pr-blank-preview-wrap">
+                    <div id="blank-print-sheet" class="pr-sheet" data-per-page="1">
+                        <div class="pr-page">
+                            <div class="pr-item">
+                                <div class="pr-item-head">
+                                    <h3 class="pr-item-title">Blank Sudoku 9&times;9</h3>
+                                    <p class="pr-item-meta">Empty 9&times;9 grid</p>
+                                </div>
+                                <div class="pr-svg-box">
+                                    <svg viewBox="0 0 366 366" role="img" aria-label="Blank 9 by 9 Sudoku grid">
+                                        <title>Blank 9 by 9 Sudoku grid</title>
+                                        <rect x="3" y="3" width="360" height="360" fill="#ffffff"></rect>
+                                        <line x1="43" y1="3" x2="43" y2="363" stroke="#475569" stroke-width="0.8"></line>
+                                        <line x1="3" y1="43" x2="363" y2="43" stroke="#475569" stroke-width="0.8"></line>
+                                        <line x1="83" y1="3" x2="83" y2="363" stroke="#475569" stroke-width="0.8"></line>
+                                        <line x1="3" y1="83" x2="363" y2="83" stroke="#475569" stroke-width="0.8"></line>
+                                        <line x1="123" y1="3" x2="123" y2="363" stroke="#000000" stroke-width="2.6"></line>
+                                        <line x1="3" y1="123" x2="363" y2="123" stroke="#000000" stroke-width="2.6"></line>
+                                        <line x1="163" y1="3" x2="163" y2="363" stroke="#475569" stroke-width="0.8"></line>
+                                        <line x1="3" y1="163" x2="363" y2="163" stroke="#475569" stroke-width="0.8"></line>
+                                        <line x1="203" y1="3" x2="203" y2="363" stroke="#475569" stroke-width="0.8"></line>
+                                        <line x1="3" y1="203" x2="363" y2="203" stroke="#475569" stroke-width="0.8"></line>
+                                        <line x1="243" y1="3" x2="243" y2="363" stroke="#000000" stroke-width="2.6"></line>
+                                        <line x1="3" y1="243" x2="363" y2="243" stroke="#000000" stroke-width="2.6"></line>
+                                        <line x1="283" y1="3" x2="283" y2="363" stroke="#475569" stroke-width="0.8"></line>
+                                        <line x1="3" y1="283" x2="363" y2="283" stroke="#475569" stroke-width="0.8"></line>
+                                        <line x1="323" y1="3" x2="323" y2="363" stroke="#475569" stroke-width="0.8"></line>
+                                        <line x1="3" y1="323" x2="363" y2="323" stroke="#475569" stroke-width="0.8"></line>
+                                        <rect x="3" y="3" width="360" height="360" fill="none" stroke="#000000" stroke-width="3.2"></rect>
+                                    </svg>
+                                </div>
+                            </div>
+                            <p class="pr-page-footer">puzzlesolver.xyz</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="pr-section pr-help-section pr-help-text" aria-labelledby="printing-tips-heading">
+                <h2 id="printing-tips-heading">Tips for printing and solving on paper</h2>
+
+                <h3>How to print cleanly</h3>
+                <p>Use portrait orientation on A4 or US Letter paper and keep scaling at 100%, or choose fit to printable area if your printer trims close to the edge. Black-and-white or grayscale mode produces crisp grid lines and saves ink. Turning off your browser&rsquo;s headers and footers removes extra URLs and dates from the margins. One puzzle per page leaves comfortable space for small cage notes and long Nonogram rows, while two per page saves paper for daily Sudoku practice. A soft pencil makes erasing clean during longer solves.</p>
+
+                <h3>Which level to pick for beginners</h3>
+                <p>Daily Classic Sudoku follows a steady weekly rhythm: Monday and Tuesday puzzles are Easy, Wednesday through Friday are Medium, and the weekend puzzles are Hard. Beginners should start with an Easy Sudoku sheet and read the guide to <a href="/sudoku-techniques">Sudoku solving techniques</a> before moving up. For Killer Sudoku, begin by solving small two- and three-cell cages so the sums stay easy to check. For Nonograms, start with a 10&times;10 puzzle before working up to 15&times;15 or larger grids, and see <a href="/how-to-solve-nonograms">how to solve Nonograms</a> for guaranteed first fills.</p>
+
+                <h3>Copying puzzles onto blank grids</h3>
+                <p>Blank sheets are useful when a newspaper or magazine puzzle is cramped, faintly printed, or short on writing room. Pick the standard 9&times;9 Sudoku grid when you only write final digits, or select the notes grid, which splits each square faintly into a 3&times;3 block so candidate pencil marks stay organized. Blank Nonogram sheets come in 10&times;10, 15&times;15, 20&times;20, and 25&times;25 sizes with empty clue margins along the top and left. Copy the given clues in pen, then work out your own marks in pencil.</p>
+
+                <h3>Checking a finished paper sheet with a photo</h3>
+                <p>When you finish a puzzle on paper, or get stuck halfway through, you can check it by uploading a photo to the solver. Place the sheet flat under even light, keep harsh shadows off the grid, and fit all four outer corners inside the frame. Open the matching solver, upload the image, and verify any highlighted clues before checking your solution or asking for a hint. For more walkthroughs across all three puzzle types, browse the <a href="/guides">PuzzleSolver guides</a>.</p>
+            </section>
+
+            <div class="ad-slot" data-ad-slot hidden></div>
+
+            <section class="pr-section pr-faq-section g-faq" aria-labelledby="printable-faq-heading">
+                <h2 id="printable-faq-heading">Frequently asked questions</h2>
+                <details>
+                    <summary>Can I print these puzzles for personal or classroom use?</summary>
+                    <p>Yes. You are welcome to print the daily puzzles and blank grids for personal solving, study groups, or classroom handouts.</p>
+                </details>
+                <details>
+                    <summary>Where can I find the answers to a printed daily puzzle?</summary>
+                    <p>Open the &ldquo;Play or check this puzzle online&rdquo; link shown beneath each daily puzzle on this page to play it in the solver, check your progress, or reveal the full solution.</p>
+                </details>
+                <details>
+                    <summary>Do I need to sign up to print puzzles?</summary>
+                    <p>No. Printing daily sheets and blank grids is free and requires no account or sign-up.</p>
+                </details>
+            </section>
+        </article>
+    </main>
+
+    <footer class="bg-white border-t border-slate-200 mt-auto">
+        <div class="max-w-5xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-500">
+            <div>&copy; 2026 <span class="font-semibold text-slate-700">PuzzleSolver</span></div>
+            <nav aria-label="Footer navigation" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs">
+                <a href="/" class="hover:text-indigo-600 transition-colors">Home</a>
+                <a href="/killer-sudoku-solver" class="hover:text-indigo-600 transition-colors">Killer Sudoku Solver</a>
+                <a href="/sudoku-solver" class="hover:text-indigo-600 transition-colors">Sudoku Solver</a>
+                <a href="/nonogram-solver" class="hover:text-indigo-600 transition-colors">Nonogram Solver</a>
+                <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily Puzzles</a>
+                <a href="/printable-puzzles" class="text-indigo-600 font-semibold">Printable Puzzles</a>
+                <a href="/guides" class="hover:text-indigo-600 transition-colors">Guides</a>
+                <a href="/killer-sudoku-combinations" class="hover:text-indigo-600 transition-colors">Killer Combinations</a>
+                <a href="/about" class="hover:text-indigo-600 transition-colors">About</a>
+                <a href="/privacy" class="hover:text-indigo-600 transition-colors">Privacy</a>
+                <a href="/terms" class="hover:text-indigo-600 transition-colors">Terms</a>
+                <a href="/contact" class="hover:text-indigo-600 transition-colors">Contact</a>
+            </nav>
+        </div>
+    </footer>
+
+    <script src="/printable.js?v=20261227" defer></script>
+</body>
+</html>

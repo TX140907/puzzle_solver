@@ -1028,6 +1028,11 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             "/nonogram-solver": ("index.html", "text/html; charset=utf-8", True),
             "/killer-sudoku-combinations": ("killer-sudoku-combinations.html", "text/html; charset=utf-8", True),
             "/daily": ("daily.html", "text/html; charset=utf-8", True),
+            "/guides": ("guides.html", "text/html; charset=utf-8", True),
+            "/sudoku-techniques": ("sudoku-techniques.html", "text/html; charset=utf-8", True),
+            "/killer-sudoku-rule-of-45": ("killer-sudoku-rule-of-45.html", "text/html; charset=utf-8", True),
+            "/how-to-solve-nonograms": ("how-to-solve-nonograms.html", "text/html; charset=utf-8", True),
+            "/printable-puzzles": ("printable-puzzles.html", "text/html; charset=utf-8", True),
             "/about": ("about.html", "text/html; charset=utf-8", True),
             "/privacy": ("privacy.html", "text/html; charset=utf-8", True),
             "/terms": ("terms.html", "text/html; charset=utf-8", True),
@@ -1056,7 +1061,9 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             "/app.js": ("app.js", "application/javascript; charset=utf-8", False),
             "/cage-calculator.js": ("cage-calculator.js", "application/javascript; charset=utf-8", False),
             "/daily.js": ("daily.js", "application/javascript; charset=utf-8", False),
+            "/printable.js": ("printable.js", "application/javascript; charset=utf-8", False),
             "/styles.css": ("styles.css", "text/css; charset=utf-8", False),
+            "/guide.css": ("guide.css", "text/css; charset=utf-8", False),
             **{
                 f"/daily-data/{ym}.json": (f"daily-data/{ym}.json", "application/json; charset=utf-8", False)
                 for ym in ["2026-12", *(f"2027-{m:02d}" for m in range(1, 13))]

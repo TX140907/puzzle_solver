@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Learn the Killer Sudoku Rule of 45 with innies, outies, multi-unit strips, and worked examples from the 27 December 2026 daily puzzle.">
+    <meta name="theme-color" content="#4f46e5">
+    <link rel="canonical" href="https://puzzlesolver.xyz/killer-sudoku-rule-of-45">
+    <meta property="og:type" content="article">
+    <meta property="og:site_name" content="PuzzleSolver">
+    <meta property="og:title" content="Killer Sudoku Rule of 45: Innies and Outies Explained | PuzzleSolver">
+    <meta property="og:description" content="Learn the Killer Sudoku Rule of 45 with innies, outies, multi-unit strips, and worked examples from the 27 December 2026 daily puzzle.">
+    <meta property="og:url" content="https://puzzlesolver.xyz/killer-sudoku-rule-of-45">
+    <meta property="og:image" content="https://puzzlesolver.xyz/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Killer Sudoku Rule of 45: Innies and Outies Explained | PuzzleSolver">
+    <meta name="twitter:description" content="Learn the Killer Sudoku Rule of 45 with innies, outies, multi-unit strips, and worked examples from the 27 December 2026 daily puzzle.">
+    <meta name="twitter:image" content="https://puzzlesolver.xyz/og-image.png">
+    <title>Killer Sudoku Rule of 45: Innies and Outies Explained | PuzzleSolver</title>
+    <script id="page-jsonld" type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "Article",
+          "headline": "The Rule of 45 in Killer Sudoku",
+          "description": "Learn the Killer Sudoku Rule of 45 with innies, outies, multi-unit strips, and worked examples from the 27 December 2026 daily puzzle.",
+          "url": "https://puzzlesolver.xyz/killer-sudoku-rule-of-45",
+          "datePublished": "2026-12-27",
+          "dateModified": "2026-12-27",
+          "author": {
+            "@type": "Organization",
+            "name": "PuzzleSolver",
+            "url": "https://puzzlesolver.xyz/"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "PuzzleSolver",
+            "url": "https://puzzlesolver.xyz/"
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Home",
+              "item": "https://puzzlesolver.xyz/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Guides",
+              "item": "https://puzzlesolver.xyz/guides"
+            },
+            {
+              "@type": "ListItem",
+              "position": 3,
+              "name": "The Rule of 45 in Killer Sudoku",
+              "item": "https://puzzlesolver.xyz/killer-sudoku-rule-of-45"
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="96x96" href="/icon-96.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="/styles.css?v=20261202">
+    <link rel="stylesheet" href="/guide.css?v=20261228b">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        @media (max-width: 479px) { .nav-hide-xs { display: none; } }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+    <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-50">
+        <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+            <a href="/" class="flex items-center gap-2 shrink-0 hover:opacity-90 transition-opacity">
+                <svg class="w-7 h-7 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path>
+                </svg>
+                <span class="text-lg font-bold text-slate-800 tracking-tight">Puzzle<span class="text-indigo-600">Solver</span></span>
+            </a>
+            <nav aria-label="Site navigation" class="flex items-center gap-4 text-sm font-medium text-slate-600">
+                <a href="/" class="hover:text-indigo-600 transition-colors">Solver</a>
+                <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily</a>
+                <a href="/guides" class="text-indigo-600 font-semibold">Guides</a>
+                <a href="/about" class="hover:text-indigo-600 transition-colors nav-hide-xs">About</a>
+                <a href="/contact" class="hover:text-indigo-600 transition-colors nav-hide-xs">Contact</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="g-main">
+        <article class="g-article">
+            <nav class="g-crumbs" aria-label="Breadcrumb">
+                <a href="/">Home</a> / <a href="/guides">Guides</a> / <span>Rule of 45</span>
+            </nav>
+
+            <h1>The Rule of 45 in Killer Sudoku</h1>
+            <p class="g-lead">
+                The Rule of 45 turns cage totals into digits and two-cell sums before you place candidates. Every example uses the 30-cage <a href="/killer-sudoku-solver#daily=2026-12-27">daily Killer Sudoku for 27 December 2026</a>. Notation: <strong>R3C9</strong> means row 3, column 9; boxes are numbered 1 to 9 left to right, top to bottom.
+            </p>
+
+            <nav class="g-toc" aria-label="On this page">
+                <a href="#why-45">Why 45</a>
+                <a href="#innies">Innies</a>
+                <a href="#outies">Outies</a>
+                <a href="#multiple-units">Multiple units</a>
+                <a href="#combine-results">Combine results</a>
+                <a href="#cage-combinations">Cage combinations</a>
+                <a href="#routine">Routine</a>
+                <a href="#mistakes">Mistakes</a>
+                <a href="#faq">FAQ</a>
+            </nav>
+
+            <section id="why-45">
+                <h2>Why every unit adds to 45</h2>
+                <p>
+                    Every row, column, and 3&times;3 box in a 9&times;9 Sudoku holds each digit from 1 to 9 exactly once. Add those nine digits together and the sum is always <strong>45</strong> (1+2+3+4+5+6+7+8+9 = 45).
+                </p>
+                <p>
+                    Killer Sudoku keeps that rule and adds dashed cages with fixed sums. Whenever the cages around a row, column, or box nearly match the unit's border, comparing their total against 45 exposes the leftover cells without testing candidates. Once a few digits or short sums appear, standard logic from <a href="/sudoku-techniques">Classic Sudoku techniques</a> helps finish the rest of the board.
+                </p>
+            </section>
+
+            <section id="innies">
+                <h2>Innies: cells tucked inside a unit</h2>
+                <p>
+                    An <strong>innie</strong> is a cell inside a unit that belongs to a cage spilling across the unit's border. To solve an innie, add every cage that sits completely inside the unit and subtract that sum from 45. Whatever remains equals the total of the innie cell or cells.
+                </p>
+                <p>
+                    In box 3 (rows 1&ndash;3, columns 7&ndash;9) of the <a href="/killer-sudoku-solver#daily=2026-12-27">27 December 2026 daily Killer Sudoku</a>, the cages completely inside box 3 add to <strong>12+18+6 = 36</strong>. Subtract from 45: <strong>45&minus;36 = 9</strong>. Only one cell inside box 3 is left over, <strong>R3C9</strong>, so <strong>R3C9 = 9</strong>.
+                </p>
+                <p>
+                    That placement immediately narrows the cage that crosses the border. R3C9 belongs to the 17 cage made of R3C9, R4C8, and R4C9. Subtracting 9 leaves <strong>R4C8+R4C9 = 17&minus;9 = 8</strong>. Because two cells inside the same cage cannot repeat a digit, the pair R4C8 and R4C9 cannot be 4 and 4.
+                </p>
+
+                <figure class="g-figure">
+                    <table class="g-board g-sudoku">
+                        <caption class="sr-only">9x9 Sudoku grid highlighting box 3 with R3C9 placed as 9 and R4C8 and R4C9 highlighted as the remaining cells of its 17 cage.</caption>
+                        <tbody>
+                            <tr>
+                                <td data-c="r1c1"></td><td data-c="r1c2"></td><td data-c="r1c3"></td><td data-c="r1c4"></td><td data-c="r1c5"></td><td data-c="r1c6"></td><td data-c="r1c7" class="is-unit"></td><td data-c="r1c8" class="is-unit"></td><td data-c="r1c9" class="is-unit"></td>
+                            </tr>
+                            <tr>
+                                <td data-c="r2c1"></td><td data-c="r2c2"></td><td data-c="r2c3"></td><td data-c="r2c4"></td><td data-c="r2c5"></td><td data-c="r2c6"></td><td data-c="r2c7" class="is-unit"></td><td data-c="r2c8" class="is-unit"></td><td data-c="r2c9" class="is-unit"></td>
+                            </tr>
+                            <tr>
+                                <td data-c="r3c1"></td><td data-c="r3c2"></td><td data-c="r3c3"></td><td data-c="r3c4"></td><td data-c="r3c5"></td><td data-c="r3c6"></td><td data-c="r3c7" class="is-unit"></td><td data-c="r3c8" class="is-unit"></td><td data-c="r3c9" class="is-new">9</td>
+                            </tr>
+                            <tr>
+                                <td data-c="r4c1"></td><td data-c="r4c2"></td><td data-c="r4c3"></td><td data-c="r4c4"></td><td data-c="r4c5"></td><td data-c="r4c6"></td><td data-c="r4c7"></td><td data-c="r4c8" class="is-focus"></td><td data-c="r4c9" class="is-focus"></td>
+                            </tr>
+                            <tr>
+                                <td data-c="r5c1"></td><td data-c="r5c2"></td><td data-c="r5c3"></td><td data-c="r5c4"></td><td data-c="r5c5"></td><td data-c="r5c6"></td><td data-c="r5c7"></td><td data-c="r5c8"></td><td data-c="r5c9"></td>
+                            </tr>
+                            <tr>
+                                <td data-c="r6c1"></td><td data-c="r6c2"></td><td data-c="r6c3"></td><td data-c="r6c4"></td><td data-c="r6c5"></td><td data-c="r6c6"></td><td data-c="r6c7"></td><td data-c="r6c8"></td><td data-c="r6c9"></td>
+                            </tr>
+                            <tr>
+                                <td data-c="r7c1"></td><td data-c="r7c2"></td><td data-c="r7c3"></td><td data-c="r7c4"></td><td data-c="r7c5"></td><td data-c="r7c6"></td><td data-c="r7c7"></td><td data-c="r7c8"></td><td data-c="r7c9"></td>
+                            </tr>
+                            <tr>
+                                <td data-c="r8c1"></td><td data-c="r8c2"></td><td data-c="r8c3"></td><td data-c="r8c4"></td><td data-c="r8c5"></td><td data-c="r8c6"></td><td data-c="r8c7"></td><td data-c="r8c8"></td><td data-c="r8c9"></td>
+                            </tr>
+                            <tr>
+                                <td data-c="r9c1"></td><td data-c="r9c2"></td><td data-c="r9c3"></td><td data-c="r9c4"></td><td data-c="r9c5"></td><td data-c="r9c6"></td><td data-c="r9c7"></td><td data-c="r9c8"></td><td data-c="r9c9"></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <figcaption>Figure 1: Box 3 is shaded in soft indigo. Its internal cages total 36, so the innie R3C9 (indigo) is 9. Because R3C9 shares a 17 cage with R4C8 and R4C9 (yellow), those two outies sum to 8.</figcaption>
+                </figure>
+            </section>
+
+            <section id="outies">
+                <h2>Outies: cells sticking outside a unit</h2>
+                <p>
+                    An <strong>outie</strong> works in the opposite direction. Add every cage that touches the unit&mdash;including any cage that crosses past its border&mdash;and subtract 45. The difference is the total of the cells that stick outside the unit.
+                </p>
+                <p>
+                    Check box 3 again. The cages touching box 3 add to <strong>12+18+6+17 = 53</strong>. Subtract 45: <strong>53&minus;45 = 8</strong>. That gives <strong>R4C8+R4C9 = 8</strong> directly, without having to place R3C9 first.
+                </p>
+                <p>
+                    Innies and outies are two ways to read the same border. Pick whichever leaves fewer stray cells or easier addition. A single outie gives you a digit immediately, while two outies give you a short sum linking their cage and the row, column, or box they share.
+                </p>
+            </section>
+
+            <div class="ad-slot" data-ad-slot hidden></div>
+
+            <section id="multiple-units">
+                <h2>Use two or three rows or columns together</h2>
+                <p>
+                    Single units often have messy borders. Grouping <em>k</em> non-overlapping units of the same type keeps interior cages inside the sum and simplifies the edge.
+                </p>
+
+                <table class="g-table">
+                    <thead>
+                        <tr>
+                            <th>Units (<em>k</em>)</th>
+                            <th>Total</th>
+                            <th>Common grouping</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>1</td>
+                            <td>45</td>
+                            <td>One row, column, or box</td>
+                        </tr>
+                        <tr>
+                            <td>2</td>
+                            <td>90</td>
+                            <td>Two adjacent rows, columns, or boxes</td>
+                        </tr>
+                        <tr>
+                            <td>3</td>
+                            <td>135</td>
+                            <td>Three rows, columns, or one band</td>
+                        </tr>
+                        <tr>
+                            <td>4</td>
+                            <td>180</td>
+                            <td>Four neighbouring rows or columns</td>
+                        </tr>
+                    </tbody>
+                </table>
+
+                <p>
+                    Columns 7&ndash;9 total <strong>3&times;45 = 135</strong>. Cages completely inside add to <strong>12+18+6+17+13+22+12+18+8 = 126</strong>. The one cell left, <strong>R9C7</strong>, is <strong>9</strong>. It belongs to the 20 cage R9C5, R9C6, R9C7, so <strong>R9C5+R9C6 = 11</strong>.
+                </p>
+
+                <figure class="g-figure">
+                    <table class="g-board g-sudoku">
+                        <caption class="sr-only">9x9 Sudoku grid highlighting columns 7 to 9 with R9C7 placed as 9 and R9C5 and R9C6 highlighted as the remaining cells of its 20 cage.</caption>
+                        <tbody>
+                            <tr>
+                                <td data-c="r1c1"></td><td data-c="r1c2"></td><td data-c="r1c3"></td><td data-c="r1c4"></td><td data-c="r1c5"></td><td data-c="r1c6"></td><td data-c="r1c7" class="is-unit"></td><td data-c="r1c8" class="is-unit"></td><td data-c="r1c9" class="is-unit"></td>
+                            </tr>
+                            <tr>
+                                <td data-c="r2c1"></td><td data-c="r2c2"></td><td data-c="r2c3"></td><td data-c="r2c4"></td><td data-c="r2c5"></td><td data-c="r2c6"></td><td data-c="r2c7" class="is-unit"></td><td data-c="r2c8" class="is-unit"></td><td data-c="r2c9" class="is-unit"></td>
+                            </tr>
+                            <tr>
+                                <td data-c="r3c1"></td><td data-c="r3c2"></td><td data-c="r3c3"></td><td data-c="r3c4"></td><td data-c="r3c5"></td><td data-c="r3c6"></td><td data-c="r3c7" class="is-unit"></td><td data-c="r3c8" class="is-unit"></td><td data-c="r3c9" class="is-unit"></td>
+                            </tr>
+                            <tr>
+                                <td data-c="r4c1"></td><td data-c="r4c2"></td><td data-c="r4c3"></td><td data-c="r4c4"></td><td data-c="r4c5"></td><td data-c="r4c6"></td><td data-c="r4c7" class="is-unit"></td><td data-c="r4c8" class="is-unit"></td><td data-c="r4c9" class="is-unit"></td>
+                            </tr>
+                            <tr>
+                                <td data-c="r5c1"></td><td data-c="r5c2"></td><td data-c="r5c3"></td><td data-c="r5c4"></td><td data-c="r5c5"></td><td data-c="r5c6"></td><td data-c="r5c7" class="is-unit"></td><td data-c="r5c8" class="is-unit"></td><td data-c="r5c9" class="is-unit"></td>
+                            </tr>
+                            <tr>
+                                <td data-c="r6c1"></td><td data-c="r6c2"></td><td data-c="r6c3"></td><td data-c="r6c4"></td><td data-c="r6c5"></td><td data-c="r6c6"></td><td data-c="r6c7" class="is-unit"></td><td data-c="r6c8" class="is-unit"></td><td data-c="r6c9" class="is-unit"></td>
+                            </tr>
+                            <tr>
+                                <td data-c="r7c1"></td><td data-c="r7c2"></td><td data-c="r7c3"></td><td data-c="r7c4"></td><td data-c="r7c5"></td><td data-c="r7c6"></td><td data-c="r7c7" class="is-unit"></td><td data-c="r7c8" class="is-unit"></td><td data-c="r7c9" class="is-unit"></td>
+                            </tr>
+                            <tr>
+                                <td data-c="r8c1"></td><td data-c="r8c2"></td><td data-c="r8c3"></td><td data-c="r8c4"></td><td data-c="r8c5"></td><td data-c="r8c6"></td><td data-c="r8c7" class="is-unit"></td><td data-c="r8c8" class="is-unit"></td><td data-c="r8c9" class="is-unit"></td>
+                            </tr>
+                            <tr>
+                                <td data-c="r9c1"></td><td data-c="r9c2"></td><td data-c="r9c3"></td><td data-c="r9c4"></td><td data-c="r9c5" class="is-focus"></td><td data-c="r9c6" class="is-focus"></td><td data-c="r9c7" class="is-new">9</td><td data-c="r9c8" class="is-unit"></td><td data-c="r9c9" class="is-unit"></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <figcaption>Figure 2: Columns 7&ndash;9 (soft indigo) sum to 135. The cages completely inside add to 126, placing R9C7 (indigo) as 9. The rest of its 20 cage, R9C5 and R9C6 (yellow), must sum to 11.</figcaption>
+                </figure>
+            </section>
+
+            <section id="combine-results">
+                <h2>Combine two results</h2>
+                <p>
+                    Sometimes an equation leaves two unknown cells and no single placement yet. When two separate sums share one cell, subtract the smaller equation from the larger one: the shared cell cancels out and gives you the exact difference between the other two cells.
+                </p>
+                <p>
+                    Start with the outies of columns 1&ndash;3. Together, those three columns total 3&times;45 = 135. The cages touching columns 1&ndash;3 add to <strong>19+10+17+13+9+17+6+13+10+14+16 = 144</strong>. Subtract 135: <strong>144&minus;135 = 9</strong>. The two cells outside columns 1&ndash;3 are R1C4 and R9C4, so <strong>R1C4+R9C4 = 9</strong>.
+                </p>
+                <p>
+                    Next, check the outies of box 7 (rows 7&ndash;9, columns 1&ndash;3). The cages touching box 7 add to <strong>13+10+17+16 = 56</strong>. Subtract 45: <strong>56&minus;45 = 11</strong>. The two cells outside box 7 are R6C1 and R9C4, so <strong>R6C1+R9C4 = 11</strong>.
+                </p>
+                <p>
+                    Notice that <strong>R9C4</strong> appears in both results. Subtract the first equation from the second: (R6C1+R9C4) &minus; (R1C4+R9C4) = 11&minus;9 = 2. That proves <strong>R6C1 is 2 larger than R1C4</strong>, linking row 1 and row 6 even before either digit is placed.
+                </p>
+            </section>
+
+            <div class="ad-slot" data-ad-slot hidden></div>
+
+            <section id="cage-combinations">
+                <h2>Finish with cage combinations</h2>
+                <p>
+                    The Rule of 45 gives you totals; cage combinations turn those totals into candidate digits. You can look up any size and sum in the <a href="/killer-sudoku-combinations">Killer Sudoku combinations calculator</a>.
+                </p>
+                <p>
+                    Row 9 of the 27 December 2026 puzzle shows how the two tools work together. The cages touching row 9 add to <strong>16+20+10+8 = 54</strong>, so 54&minus;45 = 9 gives <strong>R8C1+R8C9 = 9</strong>. R8C9 belongs to the 8 cage R8C9, R9C8, R9C9, whose only valid combinations are <strong>1-2-5</strong> and <strong>1-3-4</strong>. That forces R8C9 to be <strong>1, 2, 3, 4, or 5</strong> (ruling out 6, 7, 8, and 9). Because the two cells sum to 9, R8C1 can only be <strong>8, 7, 6, 5, or 4</strong> (ruling out 1, 2, 3, and 9).
+                </p>
+                <p>
+                    Log the puzzle's small cages at the same time. This 30-cage grid has single-cell cages <strong>9 at R5C1</strong> and <strong>6 at R6C5</strong>, plus three two-cell 6 cages: <strong>R3C7&ndash;R3C8</strong>, <strong>R5C5&ndash;R5C6</strong>, and <strong>R6C2&ndash;R6C3</strong>. Because digits cannot repeat inside a cage, each two-cell 6 cage can only be <strong>1-5</strong> or <strong>2-4</strong> (never 3-3).
+                </p>
+                <aside class="g-tip">
+                    <p><strong>Tip:</strong> Jot two-cell sums along the shared border or keep a short scratch list beside the grid. Pairing a sum with one restricted cage narrows candidates across both units at once.</p>
+                </aside>
+            </section>
+
+            <section id="routine">
+                <h2>A routine to follow</h2>
+                <ol class="g-steps">
+                    <li>Fill in every single-cell cage and note fixed small cages, such as two-cell 6 cages limited to 1-5 or 2-4.</li>
+                    <li>Scan outer rows, outer columns, and corner boxes for a single innie or a single outie before turning to the middle of the board.</li>
+                    <li>When single units have messy borders, check two-unit (90) and three-unit (135) strips to cancel interior cages.</li>
+                    <li>Record two-cell sums you uncover, and subtract any two equations that share a cell to find exact differences.</li>
+                    <li>Check each remaining sum against its valid cage combinations, then finish forced cells with <a href="/sudoku-techniques">Classic Sudoku logic</a>.</li>
+                </ol>
+            </section>
+
+            <section id="mistakes">
+                <h2>Mistakes to avoid</h2>
+                <div class="g-cards">
+                    <div class="g-card">
+                        <h3>Cage repeats</h3>
+                        <p>Do not count a cage twice when it crosses between two units inside a strip. Every cage belongs in your sum exactly once, no matter how many boxes it touches.</p>
+                    </div>
+                    <div class="g-card">
+                        <h3>Missed cage</h3>
+                        <p>Skipping a small or single-cell cage makes your total too low and invents a false innie or outie. Re-count the cells covered by the cages you added to be sure none were dropped.</p>
+                    </div>
+                    <div class="g-card">
+                        <h3>Wrong total</h3>
+                        <p>Verify the target total (45, 90, 135, or 180) and every carry when adding. Columns 1&ndash;3 touch 11 cages, where an error of 1 breaks the entire deduction.</p>
+                    </div>
+                </div>
+            </section>
+
+            <section id="faq">
+                <h2>Frequently asked questions</h2>
+                <div class="g-faq">
+                    <details>
+                        <summary>Does the Rule of 45 work on every Killer Sudoku?</summary>
+                        <p>Yes. Every standard row, column, and 3&times;3 box contains the digits 1 to 9 once, so any <em>k</em> non-overlapping units always sum to 45&times;<em>k</em>.</p>
+                    </details>
+                    <details>
+                        <summary>When should I check innies instead of outies?</summary>
+                        <p>Use whichever leaves fewer stray cells. If cages inside a unit cover eight cells, the innie reveals the ninth cell directly. If cages touching a unit cover ten cells, the outie gives the single cell outside.</p>
+                    </details>
+                    <details>
+                        <summary>Can I mix rows, columns, and boxes in one total?</summary>
+                        <p>Not directly, because overlapping cells would be counted twice. Stick to non-overlapping units of the same type, or subtract two separate equations that share a cell.</p>
+                    </details>
+                    <details>
+                        <summary>Where can I practise the Rule of 45?</summary>
+                        <p>Open the <a href="/killer-sudoku-solver#daily=2026-12-27">27 December 2026 puzzle</a> in the solver, test cage splits in <a href="/killer-sudoku-combinations">Killer Combinations</a>, or print fresh grids from <a href="/printable-puzzles">Printable Puzzles</a>.</p>
+                    </details>
+                </div>
+            </section>
+
+            <section class="g-cta">
+                <h2>Try these sums on the real grid</h2>
+                <p>Open the 27 December 2026 daily Killer Sudoku in the solver or look up any cage total.</p>
+                <a class="g-btn" href="/killer-sudoku-solver#daily=2026-12-27">Open daily puzzle</a>
+                <a class="g-btn-secondary" href="/killer-sudoku-combinations">Combinations calculator</a>
+            </section>
+
+            <nav class="g-related" aria-label="Related guides">
+                <h2>Related guides and tools</h2>
+                <ul>
+                    <li><a href="/killer-sudoku-solver">Killer Sudoku Solver</a> &mdash; solve, get hints, or play daily puzzles.</li>
+                    <li><a href="/killer-sudoku-combinations">Killer Sudoku Combinations</a> &mdash; digit sets for any cage.</li>
+                    <li><a href="/sudoku-techniques">Classic Sudoku Techniques</a> &mdash; finish placements after sums.</li>
+                    <li><a href="/printable-puzzles">Printable Puzzles</a> &mdash; practise on paper.</li>
+                </ul>
+            </nav>
+        </article>
+    </main>
+
+    <footer class="bg-white border-t border-slate-200 mt-auto">
+        <div class="max-w-5xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-500">
+            <div>&copy; 2026 <span class="font-semibold text-slate-700">PuzzleSolver</span></div>
+            <nav aria-label="Footer navigation" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs">
+                <a href="/" class="hover:text-indigo-600 transition-colors">Home</a>
+                <a href="/killer-sudoku-solver" class="hover:text-indigo-600 transition-colors">Killer Sudoku Solver</a>
+                <a href="/sudoku-solver" class="hover:text-indigo-600 transition-colors">Sudoku Solver</a>
+                <a href="/nonogram-solver" class="hover:text-indigo-600 transition-colors">Nonogram Solver</a>
+                <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily Puzzles</a>
+                <a href="/printable-puzzles" class="hover:text-indigo-600 transition-colors">Printable Puzzles</a>
+                <a href="/guides" class="hover:text-indigo-600 transition-colors">Guides</a>
+                <a href="/killer-sudoku-combinations" class="hover:text-indigo-600 transition-colors">Killer Combinations</a>
+                <a href="/about" class="hover:text-indigo-600 transition-colors">About</a>
+                <a href="/privacy" class="hover:text-indigo-600 transition-colors">Privacy</a>
+                <a href="/terms" class="hover:text-indigo-600 transition-colors">Terms</a>
+                <a href="/contact" class="hover:text-indigo-600 transition-colors">Contact</a>
+            </nav>
+        </div>
+    </footer>
+</body>
+</html>

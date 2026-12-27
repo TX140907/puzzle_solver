@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "include": ["/*"],
+  "exclude": [
+    "/app.js",
+    "/daily.js",
+    "/cage-calculator.js",
+    "/printable.js",
+    "/styles.css",
+    "/guide.css",
+    "/daily-data/*",
+    "/sample-puzzles/*",
+    "/favicon.ico",
+    "/favicon.svg",
+    "/icon-96.png",
+    "/icon-192.png",
+    "/icon-512.png",
+    "/icon-maskable-512.png",
+    "/apple-touch-icon.png",
+    "/og-image.png",
+    "/manifest.webmanifest",
+    "/robots.txt",
+    "/sitemap.xml"
+  ]
+}

@@ -54,6 +54,9 @@
 
         .daily-header-nav a {
             white-space: nowrap;
+            display: inline-flex;
+            align-items: center;
+            min-height: 40px;
         }
         @media (max-width: 479px) {
             .daily-header-inner {
@@ -64,8 +67,15 @@
             .daily-header-nav {
                 gap: 0.75rem;
             }
-            .daily-nav-contact {
+            .daily-header-nav a.daily-nav-about,
+            .daily-header-nav a.daily-nav-contact {
                 display: none;
+            }
+        }
+        @media (max-width: 359px) {
+            .daily-header-nav {
+                gap: 0.5rem;
+                font-size: 0.8125rem;
             }
         }
 
@@ -523,6 +533,8 @@
                 transition: none;
             }
         }
+
+        .ad-slot{margin:32px auto;min-height:280px;max-width:100%;text-align:center}.ad-slot[hidden]{display:none}.ad-label{font-size:12px;color:#64748b;margin:0 0 6px}@media print{.ad-slot{display:none}}
     </style>
 </head>
 <body class="text-slate-800 antialiased min-h-screen flex flex-col">
@@ -537,7 +549,8 @@
             <nav aria-label="Site navigation" class="daily-header-nav flex items-center gap-4 text-sm font-medium text-slate-600">
                 <a href="/" class="hover:text-indigo-600 transition-colors">Solver</a>
                 <a href="/daily" class="text-indigo-600 font-semibold">Daily</a>
-                <a href="/about" class="hover:text-indigo-600 transition-colors">About</a>
+                <a href="/guides" class="hover:text-indigo-600 transition-colors">Guides</a>
+                <a href="/about" class="daily-nav-about hover:text-indigo-600 transition-colors">About</a>
                 <a href="/contact" class="daily-nav-contact hover:text-indigo-600 transition-colors">Contact</a>
             </nav>
         </div>
@@ -601,6 +614,8 @@
             </div>
         </section>
 
+        <div class="ad-slot" data-ad-slot hidden></div>
+
         <section class="daily-info-card bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-8">
             <div>
                 <h2>How the daily puzzles work</h2>
@@ -622,11 +637,13 @@
                 <a href="/killer-sudoku-solver" class="hover:text-indigo-600 transition-colors">Killer Sudoku Solver</a>
                 <a href="/sudoku-solver" class="hover:text-indigo-600 transition-colors">Sudoku Solver</a>
                 <a href="/nonogram-solver" class="hover:text-indigo-600 transition-colors">Nonogram Solver</a>
+                <a href="/daily" class="text-indigo-600 font-semibold">Daily Puzzles</a>
+                <a href="/printable-puzzles" class="hover:text-indigo-600 transition-colors">Printable Puzzles</a>
+                <a href="/guides" class="hover:text-indigo-600 transition-colors">Guides</a>
                 <a href="/killer-sudoku-combinations" class="hover:text-indigo-600 transition-colors">Killer Combinations</a>
-                <a href="/daily" class="text-indigo-600 font-semibold">Daily</a>
                 <a href="/about" class="hover:text-indigo-600 transition-colors">About</a>
-                <a href="/privacy" class="hover:text-indigo-600 transition-colors">Privacy Policy</a>
-                <a href="/terms" class="hover:text-indigo-600 transition-colors">Terms of Service</a>
+                <a href="/privacy" class="hover:text-indigo-600 transition-colors">Privacy</a>
+                <a href="/terms" class="hover:text-indigo-600 transition-colors">Terms</a>
                 <a href="/contact" class="hover:text-indigo-600 transition-colors">Contact</a>
             </nav>
         </div>

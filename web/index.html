@@ -55,6 +55,56 @@
             font-family: 'Inter', sans-serif;
             background-color: #f8fafc;
         }
+        .header-logo {
+            order: 1;
+        }
+        .mode-switcher {
+            order: 3;
+            width: 100%;
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .primary-nav {
+            order: 2;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: #475569;
+            flex-shrink: 0;
+        }
+        .primary-nav a {
+            white-space: nowrap;
+            min-height: 40px;
+            display: inline-flex;
+            align-items: center;
+            padding: 0 0.125rem;
+        }
+        .primary-nav .nav-secondary {
+            display: none;
+        }
+        @media (max-width: 359px) {
+            .primary-nav {
+                gap: 0.5rem;
+                font-size: 0.8125rem;
+            }
+        }
+        @media (min-width: 768px) {
+            .mode-switcher {
+                order: 2;
+                width: auto;
+                display: inline-flex;
+            }
+            .primary-nav {
+                order: 3;
+                gap: 1rem;
+            }
+            .primary-nav .nav-secondary {
+                display: inline-flex;
+            }
+        }
+        .ad-slot{margin:32px auto;min-height:280px;max-width:100%;text-align:center}.ad-slot[hidden]{display:none}.ad-label{font-size:12px;color:#64748b;margin:0 0 6px}@media print{.ad-slot{display:none}}
         ::-webkit-scrollbar { width: 8px; }
         ::-webkit-scrollbar-track { background: #f1f1f1; }
         ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
@@ -1305,7 +1355,7 @@
     <!-- HEADER -->
     <header id="app-header" class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-50">
         <div class="header-inner max-w-6xl mx-auto px-3 sm:px-4 min-h-14 sm:min-h-16 py-1.5 sm:py-2 flex flex-wrap items-center justify-between gap-2 sm:gap-2.5">
-            <a href="/" class="flex items-center gap-2 shrink-0 hover:opacity-90 transition-opacity">
+            <a href="/" class="header-logo flex items-center gap-2 shrink-0 hover:opacity-90 transition-opacity">
                 <svg class="w-6 h-6 sm:w-8 sm:h-8 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path>
                 </svg>
@@ -1313,7 +1363,7 @@
             </a>
 
             <!-- Puzzle Mode Switcher -->
-            <div class="w-full sm:w-auto grid grid-cols-3 sm:inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200" role="tablist" aria-label="Puzzle solver mode">
+            <div class="mode-switcher items-center bg-slate-100 p-1 rounded-xl border border-slate-200" role="tablist" aria-label="Puzzle solver mode">
                 <a id="btn-mode-killer" href="/killer-sudoku-solver" role="tab" aria-selected="true"
                    class="px-2 sm:px-4 py-1.5 rounded-lg text-xs sm:text-sm font-semibold transition-all bg-white text-indigo-700 shadow-sm whitespace-nowrap text-center">
                     Killer Sudoku
@@ -1328,11 +1378,11 @@
                 </a>
             </div>
 
-            <nav aria-label="Primary links" class="hidden md:flex items-center gap-4 text-sm font-medium text-slate-600 shrink-0">
+            <nav aria-label="Primary links" class="primary-nav">
                 <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily</a>
-                <a href="#puzzle-guides" class="hover:text-indigo-600 transition-colors">Guides &amp; FAQ</a>
-                <a href="/about" class="hover:text-indigo-600 transition-colors">About</a>
-                <a href="/contact" class="hover:text-indigo-600 transition-colors">Contact</a>
+                <a href="/guides" class="hover:text-indigo-600 transition-colors">Guides</a>
+                <a href="/about" class="nav-secondary hover:text-indigo-600 transition-colors">About</a>
+                <a href="/contact" class="nav-secondary hover:text-indigo-600 transition-colors">Contact</a>
             </nav>
         </div>
     </header>
@@ -2070,6 +2120,7 @@
 
         <!-- ILLUSTRATED INTERACTIVE GUIDES, TIPS & FAQ -->
         <section id="puzzle-guides" aria-label="How to Play, Visual Examples, and Winning Strategies" class="mt-4 pt-6 border-t border-slate-200 space-y-5">
+            <div class="ad-slot" data-ad-slot hidden></div>
             <div id="guide-panels">
                 <!-- guide:killer:start -->
                 <!-- PANEL 1: KILLER SUDOKU -->
@@ -2259,6 +2310,7 @@
                             </div>
                         </dl>
                     </div>
+                    <p class="text-xs sm:text-sm text-slate-600">Want to go deeper? Read the <a href="/killer-sudoku-rule-of-45" class="font-semibold text-indigo-700 hover:underline">Killer Sudoku Rule of 45 guide</a> or check every cage sum in the <a href="/killer-sudoku-combinations" class="font-semibold text-indigo-700 hover:underline">Killer Sudoku combinations chart</a>.</p>
                 </div>
                 <!-- guide:killer:end -->
 
@@ -2414,6 +2466,7 @@
                             </div>
                         </dl>
                     </div>
+                    <p class="text-xs sm:text-sm text-slate-600">Ready for harder boards? Browse step-by-step <a href="/sudoku-techniques" class="font-semibold text-indigo-700 hover:underline">Sudoku solving techniques</a> from hidden singles to X-Wing.</p>
                 </div>
                 <!-- guide:classic:end -->
 
@@ -2460,18 +2513,18 @@
                                 <div class="flex items-center gap-2 text-[11px]">
                                     <span class="w-12 text-right font-semibold text-slate-400">Left</span>
                                     <div class="flex-1 grid grid-cols-10 gap-0.5 h-3.5">
-                                        <div class="bg-sky-300 rounded-xs"></div><div class="bg-sky-300 rounded-xs"></div><div class="bg-sky-300 rounded-xs"></div>
-                                        <div class="bg-indigo-400 rounded-xs"></div><div class="bg-indigo-400 rounded-xs"></div><div class="bg-indigo-400 rounded-xs"></div><div class="bg-indigo-400 rounded-xs"></div>
-                                        <div class="bg-slate-200 rounded-xs"></div><div class="bg-slate-200 rounded-xs"></div><div class="bg-slate-200 rounded-xs"></div>
+                                        <div class="bg-sky-300 rounded-sm"></div><div class="bg-sky-300 rounded-sm"></div><div class="bg-sky-300 rounded-sm"></div>
+                                        <div class="bg-indigo-400 rounded-sm"></div><div class="bg-indigo-400 rounded-sm"></div><div class="bg-indigo-400 rounded-sm"></div><div class="bg-indigo-400 rounded-sm"></div>
+                                        <div class="bg-slate-200 rounded-sm"></div><div class="bg-slate-200 rounded-sm"></div><div class="bg-slate-200 rounded-sm"></div>
                                     </div>
                                 </div>
                                 <!-- Right shift helper -->
                                 <div class="flex items-center gap-2 text-[11px]">
                                     <span class="w-12 text-right font-semibold text-slate-400">Right</span>
                                     <div class="flex-1 grid grid-cols-10 gap-0.5 h-3.5">
-                                        <div class="bg-slate-200 rounded-xs"></div><div class="bg-slate-200 rounded-xs"></div><div class="bg-slate-200 rounded-xs"></div>
-                                        <div class="bg-indigo-400 rounded-xs"></div><div class="bg-indigo-400 rounded-xs"></div><div class="bg-indigo-400 rounded-xs"></div><div class="bg-indigo-400 rounded-xs"></div>
-                                        <div class="bg-amber-300 rounded-xs"></div><div class="bg-amber-300 rounded-xs"></div><div class="bg-amber-300 rounded-xs"></div>
+                                        <div class="bg-slate-200 rounded-sm"></div><div class="bg-slate-200 rounded-sm"></div><div class="bg-slate-200 rounded-sm"></div>
+                                        <div class="bg-indigo-400 rounded-sm"></div><div class="bg-indigo-400 rounded-sm"></div><div class="bg-indigo-400 rounded-sm"></div><div class="bg-indigo-400 rounded-sm"></div>
+                                        <div class="bg-amber-300 rounded-sm"></div><div class="bg-amber-300 rounded-sm"></div><div class="bg-amber-300 rounded-sm"></div>
                                     </div>
                                 </div>
                                 <!-- Actual board row -->
@@ -2585,6 +2638,7 @@
                             </div>
                         </dl>
                     </div>
+                    <p class="text-xs sm:text-sm text-slate-600">Want more line logic? Read our full guide on <a href="/how-to-solve-nonograms" class="font-semibold text-indigo-700 hover:underline">how to solve Nonograms</a>.</p>
                 </div>
                 <!-- guide:nonogram:end -->
             </div>
@@ -2631,6 +2685,7 @@
                         </div>
                     </dl>
                 </div>
+                <p class="text-xs sm:text-sm text-slate-600">Looking for something to print or learn? Browse <a href="/printable-puzzles" class="font-semibold text-indigo-700 hover:underline">printable puzzles</a> or read the <a href="/guides" class="font-semibold text-indigo-700 hover:underline">puzzle solving guides</a>.</p>
             </div>
             <!-- home-overview:end -->
 
@@ -2644,14 +2699,17 @@
         <div class="max-w-5xl mx-auto px-4 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-500">
             <div>&copy; 2026 <span class="font-semibold text-slate-700">PuzzleSolver</span> &middot; Killer Sudoku, Classic Sudoku &amp; Nonogram Solver</div>
             <nav aria-label="Footer navigation" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs">
+                <a href="/" class="hover:text-indigo-600 transition-colors">Home</a>
                 <a href="/killer-sudoku-solver" class="hover:text-indigo-600 transition-colors">Killer Sudoku Solver</a>
                 <a href="/sudoku-solver" class="hover:text-indigo-600 transition-colors">Sudoku Solver</a>
                 <a href="/nonogram-solver" class="hover:text-indigo-600 transition-colors">Nonogram Solver</a>
+                <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily Puzzles</a>
+                <a href="/printable-puzzles" class="hover:text-indigo-600 transition-colors">Printable Puzzles</a>
+                <a href="/guides" class="hover:text-indigo-600 transition-colors">Guides</a>
                 <a href="/killer-sudoku-combinations" class="hover:text-indigo-600 transition-colors">Killer Combinations</a>
-                <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily</a>
                 <a href="/about" class="hover:text-indigo-600 transition-colors">About</a>
-                <a href="/privacy" class="hover:text-indigo-600 transition-colors">Privacy Policy</a>
-                <a href="/terms" class="hover:text-indigo-600 transition-colors">Terms of Service</a>
+                <a href="/privacy" class="hover:text-indigo-600 transition-colors">Privacy</a>
+                <a href="/terms" class="hover:text-indigo-600 transition-colors">Terms</a>
                 <a href="/contact" class="hover:text-indigo-600 transition-colors">Contact</a>
             </nav>
         </div>
@@ -2670,6 +2728,6 @@
         </div>
     </div>
 
-    <script src="/app.js?v=20261227e" defer></script>
+    <script src="/app.js?v=20261227f" defer></script>
 </body>
 </html>
