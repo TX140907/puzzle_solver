@@ -1,0 +1,857 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Print 24 free Killer Sudoku puzzles across Easy, Medium, and Hard levels with optional answer keys, sized cleanly for A4 and US Letter paper.">
+    <meta name="theme-color" content="#4f46e5">
+    <link rel="canonical" href="https://puzzlesolver.xyz/printable-killer-sudoku">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="PuzzleSolver">
+    <meta property="og:title" content="Printable Killer Sudoku: Easy, Medium, Hard + Answers | PuzzleSolver">
+    <meta property="og:description" content="Print 24 free Killer Sudoku puzzles across Easy, Medium, and Hard levels with optional answer keys, sized cleanly for A4 and US Letter paper.">
+    <meta property="og:url" content="https://puzzlesolver.xyz/printable-killer-sudoku">
+    <meta property="og:image" content="https://puzzlesolver.xyz/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Printable Killer Sudoku: Easy, Medium, Hard + Answers | PuzzleSolver">
+    <meta name="twitter:description" content="Print 24 free Killer Sudoku puzzles across Easy, Medium, and Hard levels with optional answer keys, sized cleanly for A4 and US Letter paper.">
+    <meta name="twitter:image" content="https://puzzlesolver.xyz/og-image.png">
+    <title>Printable Killer Sudoku: Easy, Medium, Hard + Answers | PuzzleSolver</title>
+    <script id="page-jsonld" type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebPage",
+          "name": "Printable Killer Sudoku",
+          "headline": "Printable Killer Sudoku",
+          "description": "Print 24 free Killer Sudoku puzzles across Easy, Medium, and Hard levels with optional answer keys, sized cleanly for A4 and US Letter paper.",
+          "url": "https://puzzlesolver.xyz/printable-killer-sudoku",
+          "datePublished": "2026-12-28",
+          "dateModified": "2026-12-28",
+          "publisher": {
+            "@type": "Organization",
+            "name": "PuzzleSolver",
+            "url": "https://puzzlesolver.xyz/"
+          },
+          "isPartOf": {
+            "@type": "WebSite",
+            "name": "PuzzleSolver",
+            "url": "https://puzzlesolver.xyz/"
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Home",
+              "item": "https://puzzlesolver.xyz/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Guides",
+              "item": "https://puzzlesolver.xyz/guides"
+            },
+            {
+              "@type": "ListItem",
+              "position": 3,
+              "name": "Printable Killer Sudoku",
+              "item": "https://puzzlesolver.xyz/printable-killer-sudoku"
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="96x96" href="/icon-96.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="/styles.css?v=20261202">
+    <link rel="stylesheet" href="/guide.css?v=20261228c">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+
+        .pr-header-nav a {
+            white-space: nowrap;
+        }
+        @media (max-width: 479px) {
+            .pr-header-inner {
+                gap: 0.5rem;
+                padding-left: 0.75rem;
+                padding-right: 0.75rem;
+            }
+            .pr-header-nav {
+                gap: 0.75rem;
+            }
+            .pr-nav-hide-xs {
+                display: none;
+            }
+        }
+
+        .pr-section {
+            margin-top: 2rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid #e2e8f0;
+        }
+        .pr-section:first-of-type {
+            margin-top: 1.25rem;
+            padding-top: 0;
+            border-top: none;
+        }
+
+        .pr-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 0.9rem;
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.875rem;
+            padding: 1rem;
+            margin: 1rem 0 1.25rem;
+        }
+        .pk-controls-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            gap: 0.875rem 1.25rem;
+        }
+        .pr-field {
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+        .pr-label {
+            font-size: 0.8125rem;
+            font-weight: 600;
+            color: #334155;
+        }
+        .pr-select {
+            min-height: 40px;
+            padding: 0.45rem 0.75rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 0.625rem;
+            background-color: #ffffff;
+            color: #0f172a;
+            font-family: inherit;
+            font-size: 0.875rem;
+        }
+        .pr-select:focus-visible,
+        .pr-btn:focus-visible,
+        .pk-link-btn:focus-visible,
+        .pr-check input:focus-visible {
+            outline: 2px solid #4f46e5;
+            outline-offset: 2px;
+        }
+
+        .pr-fieldset {
+            border: none;
+            margin: 0;
+            padding: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 0.35rem;
+        }
+        .pr-fieldset legend {
+            font-size: 0.8125rem;
+            font-weight: 600;
+            color: #334155;
+            margin-bottom: 0.25rem;
+        }
+        .pr-checks {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem 0.9rem;
+            min-height: 36px;
+        }
+        .pr-check {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.4rem;
+            font-size: 0.875rem;
+            color: #1e293b;
+            cursor: pointer;
+            user-select: none;
+        }
+        .pr-check input {
+            width: 1rem;
+            height: 1rem;
+            accent-color: #4f46e5;
+            cursor: pointer;
+        }
+        .pk-puzzle-check {
+            min-width: 3rem;
+        }
+        .pk-legend-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem 0.75rem;
+        }
+        .pk-bulk-btns {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+        }
+        .pk-link-btn {
+            background-color: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 0.375rem;
+            padding: 0.2rem 0.55rem;
+            font-family: inherit;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: #3730a3;
+            cursor: pointer;
+        }
+        .pk-link-btn:hover {
+            background-color: #eef2ff;
+            border-color: #a5b4fc;
+        }
+
+        .pr-btn {
+            min-height: 40px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.4rem;
+            padding: 0.5rem 1.1rem;
+            border-radius: 0.625rem;
+            background-color: #4f46e5;
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 0.875rem;
+            font-weight: 600;
+            border: none;
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+        .pr-btn:hover:not(:disabled) {
+            background-color: #4338ca;
+        }
+        .pr-btn:disabled {
+            background-color: #cbd5e1;
+            color: #475569;
+            cursor: not-allowed;
+        }
+
+        .pr-status {
+            padding: 0.75rem 1rem;
+            border-radius: 0.75rem;
+            background-color: #fff1f2;
+            border: 1px solid #fecdd3;
+            color: #9f1239;
+            font-size: 0.875rem;
+            line-height: 1.45;
+            font-weight: 500;
+            margin-bottom: 1rem;
+        }
+        .pr-status.is-info {
+            background-color: #eef2ff;
+            border-color: #c7d2fe;
+            color: #3730a3;
+        }
+        .pr-status[hidden] {
+            display: none;
+        }
+
+        .pr-preview-wrap {
+            min-height: 420px;
+        }
+
+        .pr-sheet {
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+        }
+        .pr-page {
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+        }
+        .pr-item {
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.875rem;
+            padding: 1.25rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.75rem;
+        }
+        .pr-item-head {
+            width: 100%;
+            text-align: center;
+        }
+        .pr-item-title {
+            margin: 0;
+            font-size: 1.0625rem;
+            line-height: 1.3;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .pr-item-meta {
+            margin: 0.2rem 0 0;
+            font-size: 0.8125rem;
+            color: #475569;
+        }
+        .pr-svg-box {
+            width: 100%;
+            max-width: 440px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .pr-svg-box svg {
+            width: 100%;
+            height: auto;
+            display: block;
+            shape-rendering: geometricPrecision;
+        }
+        .pr-online-link {
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: #4338ca;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+        .pr-online-link:hover {
+            color: #312e81;
+        }
+        .pr-page-footer {
+            display: none;
+            font-size: 0.75rem;
+            color: #334155;
+            text-align: center;
+            letter-spacing: 0.02em;
+        }
+
+        .pr-loading {
+            padding: 2rem 1rem;
+            text-align: center;
+            color: #475569;
+            font-size: 0.9375rem;
+            border: 1px dashed #cbd5e1;
+            border-radius: 0.875rem;
+            background-color: #ffffff;
+        }
+
+        /* Screen-collapsed answer key */
+        .pk-answer-details {
+            margin-top: 1.25rem;
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.875rem;
+            padding: 0.875rem 1.125rem;
+        }
+        .pk-answer-details[hidden] {
+            display: none;
+        }
+        .pk-answer-details summary {
+            font-weight: 600;
+            font-size: 0.9375rem;
+            color: #0f172a;
+            cursor: pointer;
+            list-style: none;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+        }
+        .pk-answer-details summary::-webkit-details-marker {
+            display: none;
+        }
+        .pk-answer-details summary::after {
+            content: "+";
+            color: #4f46e5;
+            font-size: 1.25rem;
+            font-weight: 600;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+        .pk-answer-details[open] summary::after {
+            content: "\2212";
+        }
+        .pk-answer-sheet {
+            margin-top: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+        }
+        .pr-answer-title {
+            margin: 0 0 0.75rem;
+            font-size: 1.0625rem;
+            font-weight: 700;
+            color: #0f172a;
+            text-align: center;
+        }
+        .pk-answer-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 0.875rem;
+        }
+        @media (min-width: 640px) {
+            .pk-answer-grid {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+                gap: 0.75rem;
+            }
+        }
+        .pk-answer-card {
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.625rem;
+            padding: 0.5rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.35rem;
+        }
+        .pr-answer-label {
+            margin: 0;
+            font-size: 0.8125rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .pk-answer-svg-box {
+            width: 100%;
+            max-width: 180px;
+        }
+        .pk-answer-svg-box svg {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        .pr-help-text {
+            font-size: 0.9375rem;
+            line-height: 1.65;
+            color: #334155;
+        }
+        .pr-help-text h2 {
+            margin-top: 1.75rem;
+            margin-bottom: 0.5rem;
+        }
+        .pr-help-text h2:first-child {
+            margin-top: 0;
+        }
+        .pr-help-text p {
+            margin: 0 0 0.875rem;
+        }
+        .pr-help-text ul {
+            margin: 0 0 1rem;
+            padding-left: 1.25rem;
+        }
+        .pr-help-text li {
+            margin-bottom: 0.4rem;
+        }
+        .pr-help-text a {
+            color: #4338ca;
+            font-weight: 600;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .pr-btn {
+                transition: none;
+            }
+        }
+
+        @page {
+            size: portrait;
+            margin: 12mm;
+        }
+
+        @media print {
+            html,
+            body {
+                background: #ffffff !important;
+                color: #000000 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                min-height: 0 !important;
+                height: auto !important;
+                -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
+            }
+
+            header,
+            footer,
+            .ad-slot,
+            .g-crumbs,
+            .g-lead,
+            .pr-controls,
+            .pr-status,
+            .pr-online-link,
+            .pr-article-title,
+            .pr-section-heading,
+            .pr-help-section,
+            .pr-faq-section,
+            .pr-loading,
+            .pk-answer-details summary,
+            .pk-answer-details[hidden] {
+                display: none !important;
+            }
+
+            .g-main,
+            .g-article {
+                max-width: none !important;
+                width: 100% !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                background: transparent !important;
+                border: none !important;
+                box-shadow: none !important;
+            }
+
+            .pr-section {
+                margin: 0 !important;
+                padding: 0 !important;
+                border: none !important;
+            }
+
+            .pr-preview-wrap {
+                min-height: 0 !important;
+            }
+
+            .pr-sheet {
+                display: block !important;
+                gap: 0 !important;
+            }
+
+            .pr-page {
+                display: flex !important;
+                flex-direction: column !important;
+                align-items: center !important;
+                justify-content: flex-start !important;
+                width: 100% !important;
+                box-sizing: border-box !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+                break-after: page !important;
+                page-break-after: always !important;
+                gap: 0 !important;
+                padding: 0 !important;
+            }
+            .pr-page:last-child {
+                break-after: auto !important;
+                page-break-after: auto !important;
+            }
+
+            .pr-item {
+                width: 100% !important;
+                border: none !important;
+                border-radius: 0 !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                background: #ffffff !important;
+                box-shadow: none !important;
+                gap: 3mm !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+
+            .pr-item-head {
+                margin: 0 !important;
+            }
+            .pr-item-title {
+                font-size: 13pt !important;
+                color: #000000 !important;
+            }
+            .pr-item-meta {
+                font-size: 9.5pt !important;
+                color: #000000 !important;
+                margin-top: 1mm !important;
+            }
+
+            .pr-sheet[data-per-page="1"] .pr-svg-box {
+                width: 100% !important;
+                max-width: 178mm !important;
+                height: 180mm !important;
+            }
+            .pr-sheet[data-per-page="1"] .pr-svg-box svg {
+                width: 100% !important;
+                height: 100% !important;
+                max-width: none !important;
+                max-height: none !important;
+            }
+            .pr-sheet[data-per-page="1"] .pr-page-footer {
+                display: block !important;
+                margin-top: 5mm !important;
+                font-size: 8.5pt !important;
+                color: #000000 !important;
+            }
+
+            .pr-sheet[data-per-page="2"] .pr-page {
+                gap: 5mm !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .pr-sheet[data-per-page="2"] .pr-item {
+                gap: 1.5mm !important;
+            }
+            .pr-sheet[data-per-page="2"] .pr-item-title {
+                font-size: 11pt !important;
+                line-height: 1.2 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .pr-sheet[data-per-page="2"] .pr-item-meta {
+                font-size: 8.5pt !important;
+                line-height: 1.2 !important;
+                margin: 0.5mm 0 0 !important;
+                padding: 0 !important;
+            }
+            .pr-sheet[data-per-page="2"] .pr-svg-box {
+                width: 100% !important;
+                max-width: 108mm !important;
+                height: 104mm !important;
+                max-height: 104mm !important;
+            }
+            .pr-sheet[data-per-page="2"] .pr-svg-box svg {
+                width: 100% !important;
+                height: 100% !important;
+                max-width: none !important;
+                max-height: none !important;
+            }
+            .pr-sheet[data-per-page="2"] .pr-page-footer {
+                display: block !important;
+                margin: 2mm 0 0 !important;
+                padding: 0 !important;
+                font-size: 8pt !important;
+                line-height: 1.2 !important;
+                color: #000000 !important;
+            }
+
+            /* Answer key prints as 4x2 grids on its own final page(s) */
+            .pk-answer-details:not([hidden]) {
+                display: block !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: none !important;
+                background: #ffffff !important;
+            }
+            .pk-answer-sheet {
+                display: block !important;
+                margin: 0 !important;
+            }
+            .pk-answer-page {
+                break-before: page !important;
+                page-break-before: always !important;
+                gap: 4mm !important;
+                align-items: stretch !important;
+            }
+            .pr-answer-title {
+                font-size: 13pt !important;
+                margin: 0 0 4mm !important;
+                color: #000000 !important;
+            }
+            .pk-answer-grid {
+                display: grid !important;
+                grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+                gap: 8mm 4mm !important;
+                width: 100% !important;
+            }
+            .pk-answer-card {
+                border: none !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                gap: 1.5mm !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+            .pr-answer-label {
+                font-size: 9pt !important;
+                color: #000000 !important;
+            }
+            .pk-answer-svg-box {
+                width: 100% !important;
+                max-width: 44mm !important;
+            }
+            .pk-answer-page .pr-page-footer {
+                display: block !important;
+                margin-top: 8mm !important;
+                font-size: 8.5pt !important;
+                color: #000000 !important;
+            }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+    <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-50">
+        <div class="pr-header-inner max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+            <a href="/" class="flex items-center gap-2 shrink-0 hover:opacity-90 transition-opacity">
+                <svg class="w-7 h-7 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path>
+                </svg>
+                <span class="text-lg font-bold text-slate-800 tracking-tight">Puzzle<span class="text-indigo-600">Solver</span></span>
+            </a>
+            <nav aria-label="Site navigation" class="pr-header-nav flex items-center gap-4 text-sm font-medium text-slate-600">
+                <a href="/" class="hover:text-indigo-600 transition-colors">Solver</a>
+                <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily</a>
+                <a href="/guides" class="hover:text-indigo-600 transition-colors">Guides</a>
+                <a href="/about" class="pr-nav-hide-xs hover:text-indigo-600 transition-colors">About</a>
+                <a href="/contact" class="pr-nav-hide-xs hover:text-indigo-600 transition-colors">Contact</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="g-main flex-1">
+        <article class="g-article">
+            <nav class="g-crumbs" aria-label="Breadcrumb">
+                <a href="/">Home</a>
+                <span aria-hidden="true"> / </span>
+                <a href="/guides">Guides</a>
+                <span aria-hidden="true"> / </span>
+                <span aria-current="page">Printable Killer Sudoku</span>
+            </nav>
+
+            <h1 class="pr-article-title">Printable Killer Sudoku</h1>
+            <p class="g-lead">Print free Killer Sudoku puzzles in Easy, Medium, and Hard difficulty with optional answer keys, laid out cleanly for A4 and US Letter paper.</p>
+
+            <section id="killer-pack-section" class="pr-section" aria-labelledby="killer-pack-heading">
+                <h2 id="killer-pack-heading" class="pr-section-heading">Choose puzzles to print</h2>
+
+                <div class="pr-controls" role="region" aria-label="Killer Sudoku print options">
+                    <div class="pk-controls-row">
+                        <fieldset class="pr-fieldset">
+                            <legend>Level</legend>
+                            <div class="pr-checks">
+                                <label class="pr-check">
+                                    <input type="radio" name="pk-level" id="pk-level-easy" value="easy" checked>
+                                    <span>Easy</span>
+                                </label>
+                                <label class="pr-check">
+                                    <input type="radio" name="pk-level" id="pk-level-medium" value="medium">
+                                    <span>Medium</span>
+                                </label>
+                                <label class="pr-check">
+                                    <input type="radio" name="pk-level" id="pk-level-hard" value="hard">
+                                    <span>Hard</span>
+                                </label>
+                            </div>
+                        </fieldset>
+
+                        <div class="pr-field">
+                            <label for="pk-per-page" class="pr-label">Puzzles per page</label>
+                            <select id="pk-per-page" class="pr-select">
+                                <option value="1">1 per page</option>
+                                <option value="2">2 per page</option>
+                            </select>
+                        </div>
+
+                        <label class="pr-check" style="min-height: 40px;">
+                            <input type="checkbox" id="pk-chk-answers" checked>
+                            <span>Add answer key</span>
+                        </label>
+
+                        <button id="pk-btn-print" type="button" class="pr-btn" disabled>Print puzzles</button>
+                    </div>
+
+                    <fieldset class="pr-fieldset">
+                        <div class="pk-legend-row">
+                            <legend style="margin-bottom: 0;">Puzzles to print</legend>
+                            <div class="pk-bulk-btns">
+                                <button type="button" id="pk-btn-all" class="pk-link-btn">All</button>
+                                <button type="button" id="pk-btn-none" class="pk-link-btn">None</button>
+                            </div>
+                        </div>
+                        <div id="pk-puzzle-checks" class="pr-checks"></div>
+                    </fieldset>
+                </div>
+
+                <div id="pk-status" class="pr-status" role="alert" hidden></div>
+
+                <div id="pk-preview-wrap" class="pr-preview-wrap">
+                    <div id="pk-sheet" class="pr-sheet" data-per-page="1">
+                        <p class="pr-loading">Loading Killer Sudoku pack&hellip;</p>
+                    </div>
+                </div>
+
+                <details id="pk-answer-details" class="pk-answer-details" hidden>
+                    <summary>Show answer key</summary>
+                    <div id="pk-answer-sheet" class="pk-answer-sheet"></div>
+                </details>
+            </section>
+
+            <section class="pr-section pr-help-section pr-help-text" aria-labelledby="levels-heading">
+                <h2 id="levels-heading">Which level to choose</h2>
+                <p>Every puzzle in this pack has exactly one solution and can be solved by pure logic, without guessing.</p>
+                <ul>
+                    <li><strong>Easy (E1 to E8):</strong> Between 10 and 13 digits are given at the start, and every cage holds at most four cells. Good for learning how cage sums interact with standard Sudoku rules.</li>
+                    <li><strong>Medium (M1 to M8):</strong> No digits are given. Each puzzle can be solved with cage combinations, singles, and the Rule of 45 on a single row, column, or box.</li>
+                    <li><strong>Hard (H1 to H8):</strong> No digits are given, and you will also need the Rule of 45 across two or three rows or columns to unlock key digits.</li>
+                </ul>
+
+                <h2 id="rules-heading">Rules in short</h2>
+                <p>Fill every row, column, and 3&times;3 box with the digits 1 through 9 without repeats. Dashed outlines group cells into cages, and the small number in a cage&rsquo;s top-left corner is the exact sum of its digits. Digits cannot repeat inside a cage either, even when the cage bends across two different boxes.</p>
+
+                <h2 id="paper-heading">How to start on paper</h2>
+                <p>Print in portrait mode on A4 or US Letter paper at 100% scale, and choose black-and-white or grayscale for crisp dashed cage lines. One puzzle per page leaves comfortable space for candidate notes, while two per page fits neatly for quick practice. Start with two- and three-cell cages that have only one digit set, such as 3 (1 and 2) or 17 (8 and 9). Keep our <a href="/killer-sudoku-combinations">Killer Sudoku combinations</a> sheet nearby, then look for locked outies and innies with the <a href="/killer-sudoku-rule-of-45">Killer Sudoku Rule of 45 guide</a>.</p>
+            </section>
+
+            <div class="ad-slot" data-ad-slot hidden></div>
+
+            <section class="pr-section pr-help-section pr-help-text" aria-labelledby="check-photo-heading">
+                <h2 id="check-photo-heading">How to check your work with a photo</h2>
+                <p>If you finish a sheet or get stuck midway, place the paper flat under even lighting without shadows across the grid. Open the <a href="/killer-sudoku-solver">Killer Sudoku solver</a>, upload a photo showing all four outer corners, and verify any yellow highlighted sums or digits. You can reveal the full solution or step through logical hints one move at a time. Looking for daily grids or blank sheets? Visit <a href="/printable-puzzles">printable puzzles</a>.</p>
+            </section>
+
+            <section class="pr-section pr-faq-section g-faq" aria-labelledby="pk-faq-heading">
+                <h2 id="pk-faq-heading">Frequently asked questions</h2>
+                <details>
+                    <summary>Are answers included?</summary>
+                    <p>Yes. The &ldquo;Add answer key&rdquo; box is turned on by default and adds a compact 4&times;2 answer page at the end of your printout. You can also expand &ldquo;Show answer key&rdquo; below the preview to check a single grid on screen.</p>
+                </details>
+                <details>
+                    <summary>Can digits repeat inside a cage?</summary>
+                    <p>No. Every digit inside a dashed cage must be unique, in addition to the standard row, column, and 3&times;3 box rules.</p>
+                </details>
+                <details>
+                    <summary>Can I print these for personal or classroom use?</summary>
+                    <p>Yes. Feel free to print copies for yourself, study groups, or classroom handouts.</p>
+                </details>
+                <details>
+                    <summary>Can I solve these puzzles online instead?</summary>
+                    <p>Yes. Use the &ldquo;Play online&rdquo; link under any previewed puzzle to open it in the interactive solver with notes and hints.</p>
+                </details>
+            </section>
+        </article>
+    </main>
+
+    <footer class="bg-white border-t border-slate-200 mt-auto">
+        <div class="max-w-5xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-500">
+            <div>&copy; 2026 <span class="font-semibold text-slate-700">PuzzleSolver</span></div>
+            <nav aria-label="Footer navigation" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs">
+                <a href="/" class="hover:text-indigo-600 transition-colors">Home</a>
+                <a href="/killer-sudoku-solver" class="hover:text-indigo-600 transition-colors">Killer Sudoku Solver</a>
+                <a href="/sudoku-solver" class="hover:text-indigo-600 transition-colors">Sudoku Solver</a>
+                <a href="/nonogram-solver" class="hover:text-indigo-600 transition-colors">Nonogram Solver</a>
+                <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily Puzzles</a>
+                <a href="/printable-puzzles" class="hover:text-indigo-600 transition-colors">Printable Puzzles</a>
+                <a href="/guides" class="hover:text-indigo-600 transition-colors">Guides</a>
+                <a href="/killer-sudoku-combinations" class="hover:text-indigo-600 transition-colors">Killer Combinations</a>
+                <a href="/about" class="hover:text-indigo-600 transition-colors">About</a>
+                <a href="/privacy" class="hover:text-indigo-600 transition-colors">Privacy</a>
+                <a href="/terms" class="hover:text-indigo-600 transition-colors">Terms</a>
+                <a href="/contact" class="hover:text-indigo-600 transition-colors">Contact</a>
+            </nav>
+        </div>
+    </footer>
+
+    <script src="/printable.js?v=20261228" defer></script>
+</body>
+</html>

@@ -38,6 +38,7 @@ const AD_ROUTES = new Set([
   '/killer-sudoku-rule-of-45',
   '/how-to-solve-nonograms',
   '/printable-puzzles',
+  '/printable-killer-sudoku',
 ]);
 
 const PRIVACY_ADS_STATUS =
@@ -174,9 +175,9 @@ const ROUTE_SEO_META = {
   '/killer-sudoku-solver': {
     mode: 'killer',
     canonical: 'https://puzzlesolver.xyz/killer-sudoku-solver',
-    title: 'Killer Sudoku Solver — Online & Screenshot | PuzzleSolver',
+    title: 'Killer Sudoku Solver from a Photo, Cages & Sums | PuzzleSolver',
     description:
-      'Free Killer Sudoku solver. Enter cages manually or upload a Killer Sudoku screenshot to solve the puzzle instantly.',
+      'Upload a photo or screenshot of a Killer Sudoku: the solver reads the dashed cages, corner sums and digits, then solves it or gives step-by-step hints. Free.',
     h1: 'Killer Sudoku Solver: from photo to solution',
     intro:
       'Upload a screenshot or photo. We read the cages, sums and digits, then solve the puzzle or guide you step by step.',
@@ -190,9 +191,9 @@ const ROUTE_SEO_META = {
   '/sudoku-solver': {
     mode: 'classic',
     canonical: 'https://puzzlesolver.xyz/sudoku-solver',
-    title: 'Sudoku Solver — Free Online & Screenshot | PuzzleSolver',
+    title: 'Sudoku Solver from Image or Photo, Step by Step | PuzzleSolver',
     description:
-      'Free 9x9 Sudoku solver. Enter numbers manually or upload a Sudoku screenshot to solve the puzzle instantly.',
+      'Upload a Sudoku photo, screenshot or newspaper grid, or type the digits. Get the full solution or hints that explain each step. Free, no sign-up.',
     h1: 'Sudoku Solver: from photo to solution',
     intro:
       'Upload a screenshot, a photo or a newspaper grid. We read the digits, then solve the puzzle or guide you step by step.',
@@ -206,9 +207,9 @@ const ROUTE_SEO_META = {
   '/nonogram-solver': {
     mode: 'nonogram',
     canonical: 'https://puzzlesolver.xyz/nonogram-solver',
-    title: 'Nonogram Solver — Online & Screenshot (Picross) | PuzzleSolver',
+    title: 'Nonogram Solver from Image, Picross Too | PuzzleSolver',
     description:
-      'Free Nonogram & Picross solver. Enter row and column clues or upload a Nonogram screenshot to solve grids from 4x4 up to 35x35+.',
+      'Upload a Nonogram or Picross screenshot and the solver reads the row and column clues. See the picture or get hints line by line. Grids up to 35x35.',
     h1: 'Nonogram Solver: from photo to picture',
     intro:
       'Upload a Nonogram or Picross puzzle. We read the row and column clues, then reveal the picture or guide you line by line.',

@@ -2284,7 +2284,8 @@
                     </article>
 
                     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 space-y-2">
-                        <h3 class="text-sm sm:text-base font-bold text-slate-900">Solving a Killer Sudoku from a screenshot</h3>
+                        <h3 class="text-sm sm:text-base font-bold text-slate-900">How to solve a Killer Sudoku from a photo or screenshot</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">The scanner reads three things: the dashed cage borders, the small sum in each cage corner, and any digits already filled in. Then it checks that all sums add up to 405 before you solve.</p>
                         <ol class="space-y-1.5 text-xs sm:text-sm text-slate-600 leading-relaxed">
                             <li>Capture the whole board, including every corner sum. Cropping off the outer border makes the cages harder to detect.</li>
                             <li>Check the total in the message above the board. A complete puzzle always adds up to 405, because each of the nine rows adds up to 45.</li>
@@ -2295,7 +2296,11 @@
 
                     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-4 sm:px-5 text-xs sm:text-sm space-y-3">
                         <h3 class="font-bold text-slate-900 text-sm sm:text-base">Killer Sudoku solver questions</h3>
-                        <dl class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs text-slate-600">
+                        <dl class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-600">
+                            <div>
+                                <dt class="font-semibold text-slate-800">Can it read a Killer Sudoku from a newspaper or book?</dt>
+                                <dd class="mt-0.5">Yes. Take the photo straight from above in even light with the whole board in the frame. Slightly curved or tilted pages are straightened before reading. Check any yellow sums before you solve.</dd>
+                            </div>
                             <div>
                                 <dt class="font-semibold text-slate-800">Why is one of my cage sums yellow?</dt>
                                 <dd class="mt-0.5">Either the reading was uncertain or the sum is impossible for that cage. A three-cell cage, for example, can only total 6 to 24. We keep the number exactly as it was read so that you can decide what it should be.</dd>
@@ -2310,7 +2315,7 @@
                             </div>
                         </dl>
                     </div>
-                    <p class="text-xs sm:text-sm text-slate-600">Want to go deeper? Read the <a href="/killer-sudoku-rule-of-45" class="font-semibold text-indigo-700 hover:underline">Killer Sudoku Rule of 45 guide</a> or check every cage sum in the <a href="/killer-sudoku-combinations" class="font-semibold text-indigo-700 hover:underline">Killer Sudoku combinations chart</a>.</p>
+                    <p class="text-xs sm:text-sm text-slate-600">Want to go deeper? Read the <a href="/killer-sudoku-rule-of-45" class="font-semibold text-indigo-700 hover:underline">Killer Sudoku Rule of 45 guide</a>, check every cage sum in the <a href="/killer-sudoku-combinations" class="font-semibold text-indigo-700 hover:underline">Killer Sudoku combinations chart</a>, or <a href="/printable-killer-sudoku" class="font-semibold text-indigo-700 hover:underline">print a Killer Sudoku pack</a>.</p>
                 </div>
                 <!-- guide:killer:end -->
 
@@ -2728,6 +2733,6 @@
         </div>
     </div>
 
-    <script src="/app.js?v=20261227f" defer></script>
+    <script src="/app.js?v=20261228" defer></script>
 </body>
 </html>

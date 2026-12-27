@@ -76,7 +76,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="/styles.css?v=20261202">
-    <link rel="stylesheet" href="/guide.css?v=20261228b">
+    <link rel="stylesheet" href="/guide.css?v=20261228c">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         body {
@@ -322,6 +322,92 @@
             background-color: #ffffff;
         }
 
+        .pr-answer-details {
+            margin-top: 1.25rem;
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.875rem;
+            padding: 0.875rem 1.125rem;
+        }
+        .pr-answer-details[hidden] {
+            display: none;
+        }
+        .pr-answer-details summary {
+            font-weight: 600;
+            font-size: 0.9375rem;
+            color: #0f172a;
+            cursor: pointer;
+            list-style: none;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.75rem;
+        }
+        .pr-answer-details summary::-webkit-details-marker {
+            display: none;
+        }
+        .pr-answer-details summary::after {
+            content: "+";
+            color: #4f46e5;
+            font-size: 1.25rem;
+            font-weight: 600;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+        .pr-answer-details[open] summary::after {
+            content: "\2212";
+        }
+        .pr-answer-sheet {
+            margin-top: 1rem;
+        }
+        .pr-answer-title {
+            margin: 0 0 0.75rem;
+            font-size: 1.0625rem;
+            font-weight: 700;
+            color: #0f172a;
+            text-align: center;
+        }
+        .pr-daily-answer-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 0.875rem;
+            width: 100%;
+        }
+        .pr-answer-card {
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.625rem;
+            padding: 0.75rem;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.45rem;
+        }
+        .pr-answer-label {
+            margin: 0;
+            font-size: 0.875rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .pr-answer-svg-box {
+            width: 100%;
+            max-width: 210px;
+        }
+        .pr-answer-svg-box.is-nono {
+            max-width: 210px;
+        }
+        .pr-answer-svg-box svg {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+        .pr-answer-fail {
+            margin: 0.5rem 0;
+            font-size: 0.8125rem;
+            color: #9f1239;
+            text-align: center;
+        }
+
         .pr-help-text {
             font-size: 0.9375rem;
             line-height: 1.65;
@@ -381,7 +467,9 @@
             .pr-section-heading,
             .pr-help-section,
             .pr-faq-section,
-            .pr-loading {
+            .pr-loading,
+            .pr-answer-details summary,
+            .pr-answer-details[hidden] {
                 display: none !important;
             }
 
@@ -529,6 +617,61 @@
                 line-height: 1.2 !important;
                 color: #000000 !important;
             }
+
+            .pr-answer-details:not([hidden]) {
+                display: block !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                border: none !important;
+                background: #ffffff !important;
+            }
+            .pr-answer-sheet {
+                display: block !important;
+                margin: 0 !important;
+            }
+            .pr-answer-page {
+                break-before: page !important;
+                page-break-before: always !important;
+                gap: 4mm !important;
+                align-items: stretch !important;
+            }
+            .pr-answer-title {
+                font-size: 13pt !important;
+                margin: 0 0 4mm !important;
+                color: #000000 !important;
+            }
+            .pr-daily-answer-grid {
+                display: grid !important;
+                grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+                gap: 8mm 8mm !important;
+                width: 100% !important;
+            }
+            .pr-daily-answer-grid[data-count="1"] {
+                grid-template-columns: minmax(0, 1fr) !important;
+            }
+            .pr-answer-card {
+                border: none !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                gap: 2mm !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+            .pr-answer-label {
+                font-size: 10pt !important;
+                color: #000000 !important;
+            }
+            .pr-answer-svg-box,
+            .pr-answer-svg-box.is-nono {
+                width: 100% !important;
+                max-width: 78mm !important;
+            }
+            .pr-answer-page .pr-page-footer {
+                display: block !important;
+                margin-top: 8mm !important;
+                font-size: 8.5pt !important;
+                color: #000000 !important;
+            }
         }
     </style>
 </head>
@@ -599,6 +742,11 @@
                         </select>
                     </div>
 
+                    <label class="pr-check" style="min-height: 40px;">
+                        <input id="chk-daily-answers" type="checkbox">
+                        <span>Add answer key</span>
+                    </label>
+
                     <button id="btn-print-daily" type="button" class="pr-btn" disabled>Print daily sheet</button>
                 </div>
 
@@ -609,6 +757,11 @@
                         <p class="pr-loading">Loading daily puzzles&hellip;</p>
                     </div>
                 </div>
+
+                <details id="daily-answer-details" class="pr-answer-details" hidden>
+                    <summary>Show answer key</summary>
+                    <div id="daily-answer-sheet" class="pr-answer-sheet"></div>
+                </details>
             </section>
 
             <section id="blank-section" class="pr-section" aria-labelledby="blank-grids-heading">
@@ -675,7 +828,7 @@
                 <p>Use portrait orientation on A4 or US Letter paper and keep scaling at 100%, or choose fit to printable area if your printer trims close to the edge. Black-and-white or grayscale mode produces crisp grid lines and saves ink. Turning off your browser&rsquo;s headers and footers removes extra URLs and dates from the margins. One puzzle per page leaves comfortable space for small cage notes and long Nonogram rows, while two per page saves paper for daily Sudoku practice. A soft pencil makes erasing clean during longer solves.</p>
 
                 <h3>Which level to pick for beginners</h3>
-                <p>Daily Classic Sudoku follows a steady weekly rhythm: Monday and Tuesday puzzles are Easy, Wednesday through Friday are Medium, and the weekend puzzles are Hard. Beginners should start with an Easy Sudoku sheet and read the guide to <a href="/sudoku-techniques">Sudoku solving techniques</a> before moving up. For Killer Sudoku, begin by solving small two- and three-cell cages so the sums stay easy to check. For Nonograms, start with a 10&times;10 puzzle before working up to 15&times;15 or larger grids, and see <a href="/how-to-solve-nonograms">how to solve Nonograms</a> for guaranteed first fills.</p>
+                <p>Daily Classic Sudoku follows a steady weekly rhythm: Monday and Tuesday puzzles are Easy, Wednesday through Friday are Medium, and the weekend puzzles are Hard. Beginners should start with an Easy Sudoku sheet and read the guide to <a href="/sudoku-techniques">Sudoku solving techniques</a> before moving up. For Killer Sudoku, begin by solving small two- and three-cell cages so the sums stay easy to check, or browse our dedicated <a href="/printable-killer-sudoku">printable Killer Sudoku packs</a> in Easy, Medium, and Hard difficulty. For Nonograms, start with a 10&times;10 puzzle before working up to 15&times;15 or larger grids, and see <a href="/how-to-solve-nonograms">how to solve Nonograms</a> for guaranteed first fills.</p>
 
                 <h3>Copying puzzles onto blank grids</h3>
                 <p>Blank sheets are useful when a newspaper or magazine puzzle is cramped, faintly printed, or short on writing room. Pick the standard 9&times;9 Sudoku grid when you only write final digits, or select the notes grid, which splits each square faintly into a 3&times;3 block so candidate pencil marks stay organized. Blank Nonogram sheets come in 10&times;10, 15&times;15, 20&times;20, and 25&times;25 sizes with empty clue margins along the top and left. Copy the given clues in pen, then work out your own marks in pencil.</p>
@@ -694,7 +847,7 @@
                 </details>
                 <details>
                     <summary>Where can I find the answers to a printed daily puzzle?</summary>
-                    <p>Open the &ldquo;Play or check this puzzle online&rdquo; link shown beneath each daily puzzle on this page to play it in the solver, check your progress, or reveal the full solution.</p>
+                    <p>Check the &ldquo;Add answer key&rdquo; box in the daily form to compute solutions in your browser and append an answer page to your printout (or view them under &ldquo;Show answer key&rdquo; on screen). You can also open the &ldquo;Play or check this puzzle online&rdquo; link beneath each puzzle to play it in the solver or reveal the full solution.</p>
                 </details>
                 <details>
                     <summary>Do I need to sign up to print puzzles?</summary>
@@ -724,6 +877,6 @@
         </div>
     </footer>
 
-    <script src="/printable.js?v=20261227" defer></script>
+    <script src="/printable.js?v=20261228" defer></script>
 </body>
 </html>
