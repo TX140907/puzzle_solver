@@ -52,6 +52,13 @@ header nav[aria-label="Site navigation"] a {
     }
 }
 
+@media (min-width: 480px) and (max-width: 639.98px) {
+    header nav[aria-label="Site navigation"] {
+        gap: 0.625rem;
+        font-size: 0.8125rem;
+    }
+}
+
 @media (max-width: 359.98px) {
     header > div.px-4 {
         padding-left: 0.625rem;

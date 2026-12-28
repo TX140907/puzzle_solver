@@ -19,6 +19,9 @@
 /printable-packs/*
   Cache-Control: public, max-age=86400
 
+/play-packs/*
+  Cache-Control: public, max-age=86400
+
 /styles.css
   Cache-Control: public, max-age=86400
 
@@ -26,6 +29,18 @@
   Cache-Control: public, max-age=86400
 
 /printable.js
+  Cache-Control: public, max-age=86400
+
+/play.js
+  Cache-Control: public, max-age=86400
+
+/play.css
+  Cache-Control: public, max-age=86400
+
+/nonogram-maker.js
+  Cache-Control: public, max-age=86400
+
+/nonogram-maker.css
   Cache-Control: public, max-age=86400
 
 /manifest.webmanifest

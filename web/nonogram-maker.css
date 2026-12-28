@@ -1,0 +1,714 @@
+/* Nonogram Maker page styles.
+ * All page-specific class names use the nm- prefix.
+ * Shared layout/typography/FAQ/related styles come from /guide.css.
+ */
+
+.nm-main {
+    max-width: 70rem;
+}
+
+.nm-article {
+    max-width: 68rem;
+}
+
+/* Tool card: two columns on desktop, one column on phones (upload -> grid -> controls) */
+.nm-tool {
+    margin: 1.25rem 0 1.75rem;
+    padding: 0.875rem;
+    background-color: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.875rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    max-width: none !important;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+/* Ensure the hidden attribute always wins over display rules inside the tool */
+.nm-tool [hidden] {
+    display: none !important;
+}
+
+/* Reset heading/paragraph margins inherited from guide.css */
+.g-article .nm-tool h2,
+.g-article .nm-tool h3,
+.g-article .nm-tool p,
+.g-article .nm-tool legend {
+    margin: 0;
+}
+
+.nm-tool.nm-is-dragover {
+    border-color: #4f46e5;
+    border-style: dashed;
+    background-color: #eef2ff;
+}
+
+@media (min-width: 480px) {
+    .nm-tool {
+        padding: 1.125rem;
+    }
+}
+
+.nm-upload-area {
+    order: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.nm-editor-col {
+    order: 2;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.nm-controls-rest {
+    order: 3;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+}
+
+.nm-share-col {
+    order: 4;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.875rem;
+}
+
+@media (min-width: 860px) {
+    .nm-tool {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 19rem;
+        grid-template-rows: auto 1fr auto;
+        grid-template-areas:
+            "editor upload"
+            "editor controls"
+            "share  controls";
+        align-items: start;
+        gap: 0.875rem 1.25rem;
+        padding: 1.25rem;
+    }
+
+    .nm-editor-col {
+        grid-area: editor;
+        order: 0;
+    }
+
+    .nm-upload-area {
+        grid-area: upload;
+        order: 0;
+    }
+
+    .nm-controls-rest {
+        grid-area: controls;
+        order: 0;
+    }
+
+    .nm-share-col {
+        grid-area: share;
+        order: 0;
+    }
+}
+
+/* Upload block */
+.nm-file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.nm-upload-label {
+    width: 100%;
+    min-height: 44px;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+
+.nm-file-input:focus-visible + .nm-upload-label {
+    outline: 2px solid #4f46e5;
+    outline-offset: 2px;
+}
+
+.nm-tool .nm-upload-hint {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: #475569;
+}
+
+.nm-tool .nm-error-msg {
+    margin: 0;
+    padding: 0.55rem 0.75rem;
+    border-radius: 0.5rem;
+    border: 1px solid #fecdd3;
+    background-color: #fff1f2;
+    color: #9f1239;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    font-weight: 500;
+}
+
+/* Editor frame & canvas */
+.nm-editor-card {
+    background-color: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.75rem;
+    padding: 0.5rem;
+    min-width: 0;
+    box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.04);
+}
+
+@media (min-width: 480px) {
+    .nm-editor-card {
+        padding: 0.75rem;
+    }
+}
+
+.nm-canvas-scroll {
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    display: flex;
+    justify-content: center;
+    container-type: inline-size;
+}
+
+/* Reserve the 10x10 start grid height before JS renders to avoid CLS.
+ * Once JS adds .nm-is-ready, sizing comes purely from the rendered canvas
+ * so other grid sizes never leave an empty gap. */
+.nm-canvas-scroll:not(.nm-is-ready) .nm-canvas {
+    width: min(100%, 400px);
+    aspect-ratio: 400 / 396;
+    height: auto;
+}
+
+@supports (height: round(down, 10cqw, 10px)) {
+    .nm-canvas-scroll:not(.nm-is-ready) .nm-canvas {
+        aspect-ratio: auto;
+        height: clamp(136px, calc(36px + round(down, 100cqw - 40px, 10px)), 396px);
+    }
+}
+
+.nm-canvas-scroll.nm-is-overflowing {
+    justify-content: flex-start;
+}
+
+.nm-canvas {
+    display: block;
+    flex-shrink: 0;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: crosshair;
+    border-radius: 0.25rem;
+}
+
+.nm-canvas:focus-visible {
+    outline: 2px solid #4f46e5;
+    outline-offset: 2px;
+}
+
+.g-article .nm-tool .nm-editor-caption {
+    margin: 0.5rem 0 0;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: #475569;
+    text-align: center;
+}
+
+.nm-hint-touch {
+    display: none;
+}
+
+@media (pointer: coarse) {
+    .nm-hint-pointer {
+        display: none;
+    }
+
+    .nm-hint-touch {
+        display: inline;
+    }
+}
+
+/* Status line */
+.nm-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.625rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: 0.75rem;
+    border: 1px solid #cbd5e1;
+    background-color: #ffffff;
+    color: #334155;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    font-weight: 500;
+}
+
+.nm-status[data-state="empty"],
+.nm-status[data-state="timeout"] {
+    background-color: #f8fafc;
+    border-color: #cbd5e1;
+    color: #334155;
+}
+
+.nm-status[data-state="checking"],
+.nm-status[data-state="fixing"] {
+    background-color: #eef2ff;
+    border-color: #c7d2fe;
+    color: #3730a3;
+}
+
+.nm-status[data-state="unique"] {
+    background-color: #ecfdf5;
+    border-color: #a7f3d0;
+    color: #065f46;
+}
+
+.nm-status[data-state="multiple"] {
+    background-color: #fffbeb;
+    border-color: #fcd34d;
+    color: #92400e;
+}
+
+.nm-status[data-state="none"] {
+    background-color: #fff1f2;
+    border-color: #fecdd3;
+    color: #9f1239;
+}
+
+.nm-status-icon {
+    width: 1.125rem;
+    height: 1.125rem;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.nm-status-icon svg {
+    width: 100%;
+    height: 100%;
+}
+
+.nm-status-text {
+    flex: 1 1 10rem;
+    min-width: 0;
+}
+
+/* Control groups */
+.nm-panel {
+    background-color: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.625rem;
+}
+
+.nm-tool .nm-group-label {
+    margin: 0;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #475569;
+}
+
+.nm-presets {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.375rem;
+}
+
+@media (min-width: 480px) and (max-width: 859.98px) {
+    .nm-presets {
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+}
+
+.nm-custom-size {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: end;
+    gap: 0.5rem;
+}
+
+.nm-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    min-width: 0;
+}
+
+.nm-label {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #334155;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.nm-label-val {
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+    color: #475569;
+}
+
+.nm-input,
+.nm-select {
+    width: 100%;
+    min-height: 40px;
+    padding: 0.45rem 0.625rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.5rem;
+    background-color: #ffffff;
+    color: #0f172a;
+    font-family: inherit;
+    font-size: 0.875rem;
+    box-sizing: border-box;
+}
+
+.nm-input:focus-visible,
+.nm-select:focus-visible,
+.nm-btn:focus-visible,
+.nm-btn-secondary:focus-visible,
+.nm-btn-chip:focus-visible,
+.nm-check input:focus-visible,
+.nm-range:focus-visible {
+    outline: 2px solid #4f46e5;
+    outline-offset: 2px;
+}
+
+.nm-range {
+    width: 100%;
+    min-height: 32px;
+    margin: 0;
+    accent-color: #4f46e5;
+    cursor: pointer;
+}
+
+.nm-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.875rem;
+    color: #1e293b;
+    cursor: pointer;
+    user-select: none;
+    min-height: 32px;
+}
+
+.nm-check input {
+    width: 1rem;
+    height: 1rem;
+    accent-color: #4f46e5;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+/* Buttons matching printable pages */
+.nm-btn,
+.nm-btn-secondary,
+.nm-btn-chip {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    padding: 0.45rem 0.875rem;
+    border-radius: 0.625rem;
+    font-family: inherit;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.nm-btn {
+    background-color: #4f46e5;
+    color: #ffffff;
+    border: 1px solid #4f46e5;
+}
+
+.nm-btn:hover:not(:disabled):not([aria-disabled="true"]) {
+    background-color: #4338ca;
+    border-color: #4338ca;
+    color: #ffffff;
+}
+
+.nm-btn:disabled,
+.nm-btn[aria-disabled="true"] {
+    background-color: #cbd5e1;
+    border-color: #cbd5e1;
+    color: #475569;
+    cursor: not-allowed;
+}
+
+.nm-btn-secondary {
+    background-color: #ffffff;
+    color: #3730a3;
+    border: 1px solid #c7d2fe;
+}
+
+.nm-btn-secondary:hover:not(:disabled):not([aria-disabled="true"]) {
+    background-color: #eef2ff;
+    border-color: #a5b4fc;
+    color: #312e81;
+}
+
+.nm-btn-secondary:disabled,
+.nm-btn-secondary[aria-disabled="true"] {
+    background-color: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #64748b;
+    cursor: not-allowed;
+}
+
+.nm-btn-chip {
+    padding: 0.35rem 0.5rem;
+    font-size: 0.8125rem;
+    background-color: #ffffff;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.5rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.nm-btn-chip:hover:not(:disabled) {
+    background-color: #eef2ff;
+    border-color: #a5b4fc;
+    color: #3730a3;
+}
+
+.nm-btn-chip[aria-pressed="true"] {
+    background-color: #eef2ff;
+    border-color: #4f46e5;
+    color: #3730a3;
+}
+
+.nm-btn-sm {
+    padding: 0.375rem 0.75rem;
+    font-size: 0.8125rem;
+    white-space: nowrap;
+}
+
+.nm-btn-fix {
+    background-color: #d97706;
+    border-color: #d97706;
+    color: #ffffff;
+}
+
+.nm-btn-fix:hover:not(:disabled) {
+    background-color: #b45309;
+    border-color: #b45309;
+}
+
+.nm-btn-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.nm-btn-block {
+    width: 100%;
+}
+
+/* Override guide.css link underline on action anchor buttons */
+.g-article a.nm-btn,
+.g-article a.nm-btn-secondary {
+    text-decoration: none;
+}
+
+.g-article a.nm-btn {
+    color: #ffffff;
+}
+
+.g-article a.nm-btn-secondary {
+    color: #3730a3;
+}
+
+.g-article a.nm-btn[aria-disabled="true"] {
+    color: #475569;
+    pointer-events: none;
+}
+
+/* Actions area */
+.nm-actions-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+}
+
+.nm-png-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem;
+}
+
+@media (max-width: 379.98px) {
+    .nm-png-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+.nm-tool .nm-note {
+    margin: 0;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    color: #92400e;
+    background-color: #fffbeb;
+    border: 1px solid #fde68a;
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.625rem;
+}
+
+.nm-tool .nm-copy-feedback {
+    margin: 0;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    color: #065f46;
+    font-weight: 500;
+}
+
+.nm-copy-fallback {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.nm-copy-fallback .nm-input {
+    font-size: 0.75rem;
+    color: #334155;
+}
+
+/* Print root (hidden on screen) */
+.nm-print-root {
+    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .nm-tool,
+    .nm-btn,
+    .nm-btn-secondary,
+    .nm-btn-chip {
+        transition: none;
+    }
+}
+
+@page {
+    size: portrait;
+    margin: 12mm;
+}
+
+@media print {
+    html,
+    body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        min-height: 0 !important;
+        height: auto !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    header,
+    footer,
+    .g-main,
+    .ad-slot {
+        display: none !important;
+    }
+
+    .nm-print-root {
+        display: block !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .nm-print-page {
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+        break-after: page !important;
+        page-break-after: always !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+
+    .nm-print-page:last-child {
+        break-after: auto !important;
+        page-break-after: auto !important;
+    }
+
+    .nm-print-head {
+        text-align: center !important;
+        margin-bottom: 4mm !important;
+        width: 100% !important;
+    }
+
+    .nm-print-title {
+        margin: 0 !important;
+        font-size: 15pt !important;
+        line-height: 1.2 !important;
+        font-weight: 700 !important;
+        color: #000000 !important;
+    }
+
+    .nm-print-sub {
+        margin: 1.5mm 0 0 !important;
+        font-size: 9.5pt !important;
+        color: #000000 !important;
+    }
+
+    .nm-print-svg-box {
+        width: 100% !important;
+        max-width: 180mm !important;
+        max-height: 220mm !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+
+    .nm-print-svg-box svg {
+        width: 100% !important;
+        height: auto !important;
+        max-width: 180mm !important;
+        max-height: 220mm !important;
+        display: block !important;
+    }
+
+    .nm-print-footer {
+        margin: 4mm 0 0 !important;
+        font-size: 8.5pt !important;
+        color: #000000 !important;
+        text-align: center !important;
+    }
+}

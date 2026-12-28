@@ -39,6 +39,10 @@ const AD_ROUTES = new Set([
   '/how-to-solve-nonograms',
   '/printable-puzzles',
   '/printable-killer-sudoku',
+  '/play-sudoku',
+  '/play-killer-sudoku',
+  '/play-nonograms',
+  '/nonogram-maker',
 ]);
 
 const PRIVACY_ADS_STATUS =

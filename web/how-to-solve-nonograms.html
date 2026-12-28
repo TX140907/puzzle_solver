@@ -77,7 +77,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="/styles.css?v=20261202">
-    <link rel="stylesheet" href="/guide.css?v=20261228c">
+    <link rel="stylesheet" href="/guide.css?v=20261229">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <style>
         body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
@@ -99,11 +99,12 @@
                 <span class="text-lg font-bold text-slate-800 tracking-tight">Puzzle<span class="text-indigo-600">Solver</span></span>
             </a>
             <nav aria-label="Site navigation" class="g-header-nav flex items-center gap-4 text-sm font-medium text-slate-600">
-                <a href="/" class="hover:text-indigo-600 transition-colors">Solver</a>
+                <a href="/" class="g-hide-sm hover:text-indigo-600 transition-colors">Solver</a>
                 <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily</a>
+                <a href="/play-sudoku" class="hover:text-indigo-600 transition-colors">Play</a>
                 <a href="/guides" class="text-indigo-600 font-semibold">Guides</a>
-                <a href="/about" class="g-nav-hide-sm hover:text-indigo-600 transition-colors">About</a>
-                <a href="/contact" class="g-nav-hide-sm hover:text-indigo-600 transition-colors">Contact</a>
+                <a href="/about" class="g-hide-sm g-nav-hide-sm hover:text-indigo-600 transition-colors">About</a>
+                <a href="/contact" class="g-hide-sm g-nav-hide-sm hover:text-indigo-600 transition-colors">Contact</a>
             </nav>
         </div>
     </header>
@@ -363,7 +364,7 @@
                 <figcaption>Completed 10&times;10 Nonogram from 27 December 2026: every row and column clue is satisfied with a single unique solution.</figcaption>
             </figure>
 
-            <p>Notice how quickly the puzzle collapsed once the row and column clues started feeding each other. You can play fresh puzzles like this one on the <a href="/daily">daily puzzles</a> page or download sheets from <a href="/printable-puzzles">printable puzzles</a>.</p>
+            <p>Notice how quickly the puzzle collapsed once the row and column clues started feeding each other. You can play fresh puzzles like this one on the <a href="/daily">daily puzzles</a> page, choose a grid size on <a href="/play-nonograms">Play Nonograms by level</a>, download sheets from <a href="/printable-puzzles">printable puzzles</a>, or draw your own in the <a href="/nonogram-maker">Nonogram maker</a>.</p>
 
             <div class="ad-slot" data-ad-slot hidden></div>
 
@@ -415,6 +416,8 @@
                 <a href="/sudoku-solver" class="hover:text-indigo-600 transition-colors">Sudoku Solver</a>
                 <a href="/nonogram-solver" class="hover:text-indigo-600 transition-colors">Nonogram Solver</a>
                 <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily Puzzles</a>
+                <a href="/play-sudoku" class="hover:text-indigo-600 transition-colors">Play by Level</a>
+                <a href="/nonogram-maker" class="hover:text-indigo-600 transition-colors">Nonogram Maker</a>
                 <a href="/printable-puzzles" class="hover:text-indigo-600 transition-colors">Printable Puzzles</a>
                 <a href="/guides" class="text-indigo-600 font-semibold">Guides</a>
                 <a href="/killer-sudoku-combinations" class="hover:text-indigo-600 transition-colors">Killer Combinations</a>

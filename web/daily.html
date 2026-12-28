@@ -58,6 +58,9 @@
             align-items: center;
             min-height: 40px;
         }
+        @media (min-width: 480px) and (max-width: 639px) {
+            .daily-header-nav { gap: 0.625rem; font-size: 0.8125rem; }
+        }
         @media (max-width: 479px) {
             .daily-header-inner {
                 gap: 0.5rem;
@@ -67,6 +70,7 @@
             .daily-header-nav {
                 gap: 0.75rem;
             }
+            .daily-header-nav a.g-hide-sm,
             .daily-header-nav a.daily-nav-about,
             .daily-header-nav a.daily-nav-contact {
                 display: none;
@@ -572,11 +576,12 @@
                 <span class="text-lg font-bold text-slate-800 tracking-tight">Puzzle<span class="text-indigo-600">Solver</span></span>
             </a>
             <nav aria-label="Site navigation" class="daily-header-nav flex items-center gap-4 text-sm font-medium text-slate-600">
-                <a href="/" class="hover:text-indigo-600 transition-colors">Solver</a>
+                <a href="/" class="g-hide-sm hover:text-indigo-600 transition-colors">Solver</a>
                 <a href="/daily" class="text-indigo-600 font-semibold">Daily</a>
+                <a href="/play-sudoku" class="hover:text-indigo-600 transition-colors">Play</a>
                 <a href="/guides" class="hover:text-indigo-600 transition-colors">Guides</a>
-                <a href="/about" class="daily-nav-about hover:text-indigo-600 transition-colors">About</a>
-                <a href="/contact" class="daily-nav-contact hover:text-indigo-600 transition-colors">Contact</a>
+                <a href="/about" class="g-hide-sm daily-nav-about hover:text-indigo-600 transition-colors">About</a>
+                <a href="/contact" class="g-hide-sm daily-nav-contact hover:text-indigo-600 transition-colors">Contact</a>
             </nav>
         </div>
     </header>
@@ -664,6 +669,7 @@
                 <span class="daily-cal-legend-item"><span class="daily-legend-today"></span> Today</span>
                 <span class="daily-cal-legend-item"><span class="daily-legend-dot"></span> One dot per finished puzzle</span>
             </div>
+            <p style="margin: 0.75rem 0 0; font-size: 0.875rem; color: #475569;">Want more than one a day? Play <a href="/play-sudoku" class="text-indigo-600 font-semibold hover:underline">Sudoku</a>, <a href="/play-killer-sudoku" class="text-indigo-600 font-semibold hover:underline">Killer Sudoku</a> or <a href="/play-nonograms" class="text-indigo-600 font-semibold hover:underline">Nonograms</a> by level.</p>
         </section>
 
         <div class="ad-slot" data-ad-slot hidden></div>
@@ -690,6 +696,8 @@
                 <a href="/sudoku-solver" class="hover:text-indigo-600 transition-colors">Sudoku Solver</a>
                 <a href="/nonogram-solver" class="hover:text-indigo-600 transition-colors">Nonogram Solver</a>
                 <a href="/daily" class="text-indigo-600 font-semibold">Daily Puzzles</a>
+                <a href="/play-sudoku" class="hover:text-indigo-600 transition-colors">Play by Level</a>
+                <a href="/nonogram-maker" class="hover:text-indigo-600 transition-colors">Nonogram Maker</a>
                 <a href="/printable-puzzles" class="hover:text-indigo-600 transition-colors">Printable Puzzles</a>
                 <a href="/guides" class="hover:text-indigo-600 transition-colors">Guides</a>
                 <a href="/killer-sudoku-combinations" class="hover:text-indigo-600 transition-colors">Killer Combinations</a>

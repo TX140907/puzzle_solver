@@ -23,7 +23,10 @@ const state = {
     playUndoStack: [],
     isLoading: false,
     uncertainCells: new Set(),  // "r,c" strings
-    dailyKey: null,             // { date: 'YYYY-MM-DD', mode: 'classic'|'killer' } | null
+    dailyKey: null,             // { date: 'YYYY-MM-DD', mode } | { pack: LEVEL, n: N, mode } | null
+    playElapsedMs: 0,
+    playHintsUsed: 0,
+    lastWinNewBest: false,
     lastUploadedFile: null,
     suggestedMode: null,
     sudokuUndoStack: [],
@@ -50,7 +53,10 @@ const state = {
         undoStack: [],
         solutionGrid: null,
         isSolved: false,
-        dailyKey: null,           // { date: 'YYYY-MM-DD', mode: 'nonogram' } | null
+        dailyKey: null,           // { date: 'YYYY-MM-DD', mode: 'nonogram' } | { pack: LEVEL, n: N, mode: 'nonogram' } | null
+        playElapsedMs: 0,
+        playHintsUsed: 0,
+        lastWinNewBest: false,
         solveMs: null,
         steps: null,
         statusText: 'Input Ready',
@@ -147,6 +153,7 @@ const btnPlayPuzzleEl = document.getElementById('btn-play-puzzle');
 const btnSudokuGuideEl = document.getElementById('btn-sudoku-guide');
 const btnShareSudokuEl = document.getElementById('btn-share-sudoku');
 const btnShareSudokuSolvedEl = document.getElementById('btn-share-sudoku-solved');
+const btnShareSudokuSolvedLabelEl = document.getElementById('btn-share-sudoku-solved-label');
 const playQuickActionsEl = document.getElementById('play-quick-actions');
 const btnUndoPlaySideEl = document.getElementById('btn-undo-play-side');
 const btnResetPlaySideEl = document.getElementById('btn-reset-play-side');
@@ -155,6 +162,9 @@ const btnPlayAgainSudokuEl = document.getElementById('btn-play-again-sudoku');
 const btnSolveManualEl = document.getElementById('btn-solve-manual');
 const btnNewPuzzleEl = document.getElementById('btn-new-puzzle');
 const btnMoreDailySudokuEl = document.getElementById('btn-more-daily-sudoku');
+const btnNextLevelSudokuEl = document.getElementById('btn-next-level-sudoku');
+const btnNextLevelSudokuLabelEl = document.getElementById('btn-next-level-sudoku-label');
+const linkAllLevelsSudokuEl = document.getElementById('link-all-levels-sudoku');
 const btnNewPuzzleTopEl = document.getElementById('btn-new-puzzle-top');
 const btnExitPlayEl = document.getElementById('btn-exit-play');
 const btnResetPlayEl = document.getElementById('btn-reset-play');
@@ -176,7 +186,11 @@ const btnCameraCaptureEl = document.getElementById('btn-camera-capture');
 const btnTrySampleEl = document.getElementById('btn-try-sample');
 const heroDailyLinkEl = document.getElementById('hero-daily-link');
 const sudokuDailyPillEl = document.getElementById('sudoku-daily-pill');
+const sudokuPlayTimerEl = document.getElementById('sudoku-play-timer');
+const sudokuPlayTimerTextEl = document.getElementById('sudoku-play-timer-text');
 const nonogramDailyPillEl = document.getElementById('nonogram-daily-pill');
+const nonogramPlayTimerEl = document.getElementById('nonogram-play-timer');
+const nonogramPlayTimerTextEl = document.getElementById('nonogram-play-timer-text');
 const dropzoneLabelEl = document.getElementById('dropzone-label');
 const boardHintEl = document.getElementById('board-hint');
 
@@ -200,6 +214,9 @@ const btnNonogramResizeEl = document.getElementById('btn-nonogram-resize');
 const btnNonogramSolveEl = document.getElementById('btn-nonogram-solve');
 const btnNonogramNewEl = document.getElementById('btn-nonogram-new');
 const btnMoreDailyNonogramEl = document.getElementById('btn-more-daily-nonogram');
+const btnNextLevelNonogramEl = document.getElementById('btn-next-level-nonogram');
+const btnNextLevelNonogramLabelEl = document.getElementById('btn-next-level-nonogram-label');
+const linkAllLevelsNonogramEl = document.getElementById('link-all-levels-nonogram');
 const btnNonogramNewTopEl = document.getElementById('btn-nonogram-new-top');
 const btnNonogramExitPlayEl = document.getElementById('btn-nonogram-exit-play');
 const btnNonogramResetPlayEl = document.getElementById('btn-nonogram-reset-play');
@@ -224,6 +241,7 @@ const btnNonogramPlayEl = document.getElementById('btn-nonogram-play');
 const btnNonogramGuideEl = document.getElementById('btn-nonogram-guide');
 const btnShareNonogramEl = document.getElementById('btn-share-nonogram');
 const btnShareNonogramSolvedEl = document.getElementById('btn-share-nonogram-solved');
+const btnShareNonogramSolvedLabelEl = document.getElementById('btn-share-nonogram-solved-label');
 const btnNonogramToggleSolutionEl = document.getElementById('btn-nonogram-toggle-solution');
 const puzzleGuidesEl = document.getElementById('puzzle-guides');
 const GUIDE_MODES = ['killer', 'classic', 'nonogram'];
@@ -751,6 +769,491 @@ const DAILY_SHARE_TEXT_BY_MODE = {
 };
 const _dailyMonthCache = {};
 let _dailyLoadSeq = 0;
+let _pendingPackBoardScroll = false;
+
+const PLAY_PACK_HASH_PREFIX = '#play=';
+const PLAY_PACK_PROGRESS_KEY = 'puzzle_solver_levels_v1';
+const TIMER_HIDDEN_STORAGE_KEY = 'puzzle_solver_timer_hidden_v1';
+const PACK_LEVELS_BY_MODE = {
+    classic: ['easy', 'medium', 'hard', 'expert'],
+    killer: ['easy', 'medium', 'hard'],
+    nonogram: ['5x5', '10x10', '15x15', '20x20'],
+};
+const PACK_PAGE_PATH_BY_MODE = {
+    classic: '/play-sudoku',
+    killer: '/play-killer-sudoku',
+    nonogram: '/play-nonograms',
+};
+const MODE_DISPLAY_NAME = {
+    killer: 'Killer Sudoku',
+    classic: 'Sudoku',
+    nonogram: 'Nonogram',
+};
+const _playPackCache = {};
+const _playPackPromises = {};
+let _playTimerId = null;
+let _playTimerLastTick = 0;
+let _isTimerHidden = false;
+
+function sanitizeNonNegMs(v) {
+    const n = Number(v);
+    return (Number.isFinite(n) && n > 0 && n < 100 * 3600 * 1000) ? Math.floor(n) : 0;
+}
+
+function sanitizeNonNegInt(v) {
+    const n = Number(v);
+    return (Number.isInteger(n) && n > 0 && n < 100000) ? n : 0;
+}
+
+function formatPlayTime(ms) {
+    const totalSec = Math.max(0, Math.floor((Number(ms) || 0) / 1000));
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    const ss = String(s).padStart(2, '0');
+    if (h > 0) {
+        return `${h}:${String(m).padStart(2, '0')}:${ss}`;
+    }
+    return `${m}:${ss}`;
+}
+
+function formatResultSummary(elapsedMs, hintsUsed) {
+    const h = sanitizeNonNegInt(hintsUsed);
+    const hintText = h === 0 ? 'no hints' : (h === 1 ? '1 hint' : `${h} hints`);
+    const secs = Math.floor((Number(elapsedMs) || 0) / 1000);
+    if (secs > 0) {
+        return `in ${formatPlayTime(secs * 1000)} with ${hintText}`;
+    }
+    return `with ${hintText}`;
+}
+
+function readTimerHiddenPref() {
+    try {
+        return localStorage.getItem(TIMER_HIDDEN_STORAGE_KEY) === '1';
+    } catch (e) {
+        return false;
+    }
+}
+
+function writeTimerHiddenPref(hidden) {
+    try {
+        localStorage.setItem(TIMER_HIDDEN_STORAGE_KEY, hidden ? '1' : '0');
+    } catch (e) {
+        // Ignore blocked storage
+    }
+}
+
+function isCurrentGameInProgress() {
+    if (state.gameMode === 'nonogram') {
+        const ng = state.nonogram;
+        return Boolean(ng.isPlayMode && !ng.isSolved && ng.solutionGrid);
+    }
+    return Boolean(state.isPlayMode && !state.isSolvedView && state.solutionGrid && !isBoardSolvedByPlayer());
+}
+
+function flushPlayTimerTick() {
+    if (_playTimerId === null) return;
+    const now = Date.now();
+    const delta = now - _playTimerLastTick;
+    _playTimerLastTick = now;
+    if (document.visibilityState === 'visible' && delta > 0 && isCurrentGameInProgress()) {
+        const clamped = Math.min(2000, delta);
+        if (state.gameMode === 'nonogram') {
+            state.nonogram.playElapsedMs = (state.nonogram.playElapsedMs || 0) + clamped;
+        } else {
+            state.playElapsedMs = (state.playElapsedMs || 0) + clamped;
+        }
+    }
+}
+
+function updatePlayTimerTextOnly() {
+    const isNonogram = state.gameMode === 'nonogram';
+    const elapsed = isNonogram ? state.nonogram.playElapsedMs : state.playElapsedMs;
+    const textEl = isNonogram ? nonogramPlayTimerTextEl : sudokuPlayTimerTextEl;
+    if (textEl) {
+        textEl.textContent = formatPlayTime(elapsed);
+    }
+}
+
+function updatePlayTimerChips() {
+    const isNonogram = state.gameMode === 'nonogram';
+    const btnEl = isNonogram ? nonogramPlayTimerEl : sudokuPlayTimerEl;
+    const textEl = isNonogram ? nonogramPlayTimerTextEl : sudokuPlayTimerTextEl;
+    if (!btnEl) return;
+
+    let showChip = false;
+    let elapsed = 0;
+    if (isNonogram) {
+        const ng = state.nonogram;
+        showChip = Boolean((ng.isPlayMode && !ng.isSolved) || (ng.isSolved && ng.statusText === 'Solved by Player'));
+        elapsed = ng.playElapsedMs || 0;
+    } else {
+        const wonInPlay = state.isPlayMode && !state.isSolvedView && isBoardSolvedByPlayer();
+        showChip = Boolean(state.isPlayMode && !state.isSolvedView && (wonInPlay || state.solutionGrid));
+        elapsed = state.playElapsedMs || 0;
+    }
+
+    if (!showChip) {
+        btnEl.classList.add('hidden');
+        return;
+    }
+    btnEl.classList.remove('hidden');
+    btnEl.classList.toggle('is-time-hidden', _isTimerHidden);
+    btnEl.setAttribute('title', _isTimerHidden ? 'Show timer' : 'Hide timer');
+    btnEl.setAttribute('aria-label', _isTimerHidden ? 'Show timer' : 'Hide timer');
+    btnEl.setAttribute('aria-pressed', String(_isTimerHidden));
+    if (textEl) {
+        textEl.textContent = formatPlayTime(elapsed);
+        textEl.classList.toggle('hidden', _isTimerHidden);
+    }
+}
+
+function togglePlayTimerHidden() {
+    _isTimerHidden = !_isTimerHidden;
+    writeTimerHiddenPref(_isTimerHidden);
+    updatePlayTimerChips();
+}
+
+function stopPlayTimer() {
+    if (_playTimerId !== null) {
+        clearInterval(_playTimerId);
+        _playTimerId = null;
+    }
+    _playTimerLastTick = 0;
+}
+
+function syncPlayTimerState() {
+    const shouldRun = isCurrentGameInProgress() && document.visibilityState === 'visible';
+    if (shouldRun) {
+        if (_playTimerId === null) {
+            _playTimerLastTick = Date.now();
+            _playTimerId = setInterval(() => {
+                if (document.visibilityState !== 'visible' || !isCurrentGameInProgress()) {
+                    stopPlayTimer();
+                    return;
+                }
+                const now = Date.now();
+                const delta = Math.min(2000, Math.max(0, now - _playTimerLastTick));
+                _playTimerLastTick = now;
+                if (delta > 0) {
+                    if (state.gameMode === 'nonogram') {
+                        state.nonogram.playElapsedMs = (state.nonogram.playElapsedMs || 0) + delta;
+                    } else {
+                        state.playElapsedMs = (state.playElapsedMs || 0) + delta;
+                    }
+                }
+                updatePlayTimerTextOnly();
+            }, 1000);
+        }
+    } else {
+        stopPlayTimer();
+    }
+    updatePlayTimerChips();
+}
+
+function isValidPackLevel(mode, level) {
+    const allowed = PACK_LEVELS_BY_MODE[mode];
+    return Boolean(allowed && typeof level === 'string' && allowed.includes(level));
+}
+
+function isPackKey(raw, expectedMode = null) {
+    const k = normalizeDailyKey(raw, expectedMode);
+    return Boolean(k && k.pack);
+}
+
+function isDateDailyKey(raw, expectedMode = null) {
+    const k = normalizeDailyKey(raw, expectedMode);
+    return Boolean(k && k.date);
+}
+
+function formatPackLevelLabel(level, forNonogram = false) {
+    if (typeof level !== 'string' || !level) return '';
+    if (forNonogram) return level.replace('x', '\u00d7');
+    return level.charAt(0).toUpperCase() + level.slice(1);
+}
+
+function formatPackPillLabel(key) {
+    if (!key || !key.pack) return '';
+    return `${formatPackLevelLabel(key.pack, key.mode === 'nonogram')} #${key.n}`;
+}
+
+function getPackLevelHref(mode, level, n) {
+    const routeMeta = MODE_SEO_META[mode];
+    const routePath = routeMeta ? routeMeta.path : '/';
+    return `${routePath}#play=${level}-${n}`;
+}
+
+function getPackPagePath(mode) {
+    return PACK_PAGE_PATH_BY_MODE[mode] || '/play-sudoku';
+}
+
+function readPackProgressMap() {
+    try {
+        const raw = localStorage.getItem(PLAY_PACK_PROGRESS_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+        return parsed;
+    } catch (e) {
+        return {};
+    }
+}
+
+function recordPackCompletion(key, elapsedMs, hintsUsed) {
+    const pk = normalizeDailyKey(key);
+    if (!pk || !pk.pack) return { saved: false, isNewBest: false };
+    const t = (Number.isFinite(elapsedMs) && elapsedMs > 0) ? Math.floor(elapsedMs / 1000) : 0;
+    const h = sanitizeNonNegInt(hintsUsed);
+    const bucketKey = `${pk.mode}:${pk.pack}`;
+    const itemKey = String(pk.n);
+    try {
+        const map = readPackProgressMap();
+        const bucket = (map[bucketKey] && typeof map[bucketKey] === 'object' && !Array.isArray(map[bucketKey]))
+            ? { ...map[bucketKey] }
+            : {};
+        const prev = bucket[itemKey];
+        const prevValid = prev && typeof prev === 'object' && !Array.isArray(prev);
+        const prevT = (prevValid && Number.isFinite(Number(prev.t)) && Number(prev.t) > 0)
+            ? Math.floor(Number(prev.t))
+            : 0;
+
+        let shouldWrite = false;
+        let isNewBest = false;
+        if (!prevValid) {
+            shouldWrite = true;
+        } else if (t === 0) {
+            shouldWrite = false;
+        } else if (prevT === 0) {
+            shouldWrite = true;
+        } else if (t < prevT) {
+            shouldWrite = true;
+            isNewBest = true;
+        }
+
+        if (shouldWrite) {
+            bucket[itemKey] = { t, h };
+            map[bucketKey] = bucket;
+            localStorage.setItem(PLAY_PACK_PROGRESS_KEY, JSON.stringify(map));
+            return { saved: true, isNewBest };
+        }
+        return { saved: false, isNewBest: false };
+    } catch (e) {
+        return { saved: false, isNewBest: false };
+    }
+}
+
+function getCachedPackPuzzleMeta(key) {
+    if (!key || !key.pack) return { loaded: false, levelLen: 0, title: '' };
+    const data = _playPackCache[key.mode];
+    if (!data || !data.levels || !Array.isArray(data.levels[key.pack])) {
+        return { loaded: false, levelLen: 0, title: '' };
+    }
+    const list = data.levels[key.pack];
+    const entry = list[key.n - 1];
+    return {
+        loaded: true,
+        levelLen: list.length,
+        title: (entry && typeof entry.t === 'string') ? entry.t : '',
+    };
+}
+
+function fetchPlayPackData(mode) {
+    if (!PACK_LEVELS_BY_MODE[mode]) return Promise.reject(new Error('Invalid mode'));
+    if (_playPackCache[mode]) return Promise.resolve(_playPackCache[mode]);
+    if (_playPackPromises[mode]) return _playPackPromises[mode];
+    const promise = fetch(`/play-packs/${mode}.json`, { credentials: 'same-origin' })
+        .then(res => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.json();
+        })
+        .then(data => {
+            if (!data || typeof data !== 'object' || Array.isArray(data) || !data.levels || typeof data.levels !== 'object') {
+                throw new Error('Invalid pack data');
+            }
+            _playPackCache[mode] = data;
+            return data;
+        })
+        .catch(err => {
+            delete _playPackPromises[mode];
+            throw err;
+        });
+    _playPackPromises[mode] = promise;
+    return promise;
+}
+
+function refreshNonogramWinResultText() {
+    const ng = state.nonogram;
+    if (!ng.isSolved || ng.statusText !== 'Solved by Player') return;
+    const dk = normalizeDailyKey(ng.dailyKey, 'nonogram');
+    const info = buildWinResultDetails('nonogram', dk, ng.playElapsedMs, ng.playHintsUsed, ng.lastWinNewBest);
+    ng.resultMessage = info.detail;
+    renderNonogramResultPanel();
+}
+
+function ensurePackMetaLoadedForKey(key) {
+    if (!key || !key.pack) return;
+    if (_playPackCache[key.mode] || _playPackPromises[key.mode]) return;
+    fetchPlayPackData(key.mode)
+        .then(() => {
+            const curKey = state.gameMode === 'nonogram'
+                ? normalizeDailyKey(state.nonogram.dailyKey, 'nonogram')
+                : normalizeDailyKey(state.dailyKey, state.gameMode);
+            if (curKey && curKey.pack && curKey.mode === key.mode) {
+                if (key.mode === 'nonogram' && state.nonogram.isSolved && state.nonogram.statusText === 'Solved by Player') {
+                    refreshNonogramWinResultText();
+                }
+                updateControlsUI();
+            }
+        })
+        .catch(() => {});
+}
+
+function updateNextLevelLink(linkEl, labelEl, packKey) {
+    if (!linkEl || !packKey || !packKey.pack) return;
+    const meta = getCachedPackPuzzleMeta(packKey);
+    const levelPage = getPackPagePath(packKey.mode);
+    const isLast = meta.loaded && packKey.n >= meta.levelLen;
+    if (isLast) {
+        linkEl.setAttribute('href', levelPage);
+        if (labelEl) labelEl.textContent = 'All puzzles';
+    } else {
+        linkEl.setAttribute('href', getPackLevelHref(packKey.mode, packKey.pack, packKey.n + 1));
+        if (labelEl) labelEl.textContent = 'Next puzzle';
+        if (!meta.loaded) {
+            ensurePackMetaLoadedForKey(packKey);
+        }
+    }
+}
+
+function computeNonogramCluesFromLine(bits) {
+    const runs = [];
+    let cur = 0;
+    for (let i = 0; i < bits.length; i++) {
+        if (bits[i] === 1 || bits[i] === '1') {
+            cur++;
+        } else if (cur > 0) {
+            runs.push(cur);
+            cur = 0;
+        }
+    }
+    if (cur > 0) runs.push(cur);
+    return runs.length > 0 ? runs.join(' ') : '0';
+}
+
+function parseValidatedPresetSolution(rawSol, mode, decoded = null) {
+    if (mode === 'classic' || mode === 'killer') {
+        if (typeof rawSol !== 'string' || !/^[1-9]{81}$/.test(rawSol)) return null;
+        const solutionGrid = Array.from({ length: 9 }, (_, r) =>
+            Array.from({ length: 9 }, (_, c) => rawSol.charCodeAt(r * 9 + c) - 48)
+        );
+        if (decoded && Array.isArray(decoded.givenGrid) && decoded.givenGrid.length === 9) {
+            for (let r = 0; r < 9; r++) {
+                for (let c = 0; c < 9; c++) {
+                    const g = decoded.givenGrid[r][c];
+                    if (g > 0 && g !== solutionGrid[r][c]) {
+                        return null;
+                    }
+                }
+            }
+        }
+        return solutionGrid;
+    }
+    if (mode === 'nonogram') {
+        if (!Array.isArray(rawSol) || rawSol.length === 0) return null;
+        const rows = rawSol.length;
+        const cols = typeof rawSol[0] === 'string' ? rawSol[0].length : 0;
+        if (cols === 0) return null;
+        if (decoded && (rows !== decoded.rows || cols !== decoded.cols)) return null;
+        const solutionGrid = [];
+        for (let r = 0; r < rows; r++) {
+            const rowStr = rawSol[r];
+            if (typeof rowStr !== 'string' || rowStr.length !== cols || !/^[01]+$/.test(rowStr)) return null;
+            solutionGrid.push(Array.from({ length: cols }, (_, c) => (rowStr.charCodeAt(c) === 49 ? 1 : 0)));
+        }
+        if (decoded) {
+            for (let r = 0; r < rows; r++) {
+                if (computeNonogramCluesFromLine(solutionGrid[r]) !== normalizeClueStringForCompare(decoded.rowTexts[r])) {
+                    return null;
+                }
+            }
+            for (let c = 0; c < cols; c++) {
+                const colArr = Array.from({ length: rows }, (_, r) => solutionGrid[r][c]);
+                if (computeNonogramCluesFromLine(colArr) !== normalizeClueStringForCompare(decoded.colTexts[c])) {
+                    return null;
+                }
+            }
+        }
+        return solutionGrid;
+    }
+    return null;
+}
+
+function buildPackPayloadAndSolution(entry, mode) {
+    if (!entry || typeof entry !== 'object') return null;
+    if (mode === 'classic') {
+        if (typeof entry.g !== 'string') return null;
+        const payload = { v: 1, m: 'classic', g: entry.g };
+        const decoded = validateSharedPuzzlePayload(payload);
+        if (!decoded.valid) return null;
+        const solutionGrid = parseValidatedPresetSolution(entry.s, 'classic', decoded);
+        if (!solutionGrid) return null;
+        return { payload, decoded, solutionGrid };
+    }
+    if (mode === 'killer') {
+        if (!Array.isArray(entry.c)) return null;
+        const gStr = (typeof entry.g === 'string' && entry.g.length === 81) ? entry.g : '0'.repeat(81);
+        const payload = { v: 1, m: 'killer', g: gStr, c: entry.c };
+        const decoded = validateSharedPuzzlePayload(payload);
+        if (!decoded.valid) return null;
+        const solutionGrid = parseValidatedPresetSolution(entry.s, 'killer', decoded);
+        if (!solutionGrid) return null;
+        return { payload, decoded, solutionGrid };
+    }
+    if (mode === 'nonogram') {
+        const solutionGrid = parseValidatedPresetSolution(entry.p, 'nonogram');
+        if (!solutionGrid) return null;
+        const rows = solutionGrid.length;
+        const cols = solutionGrid[0].length;
+        const rClues = solutionGrid.map(rowArr => computeNonogramCluesFromLine(rowArr));
+        const cClues = [];
+        for (let c = 0; c < cols; c++) {
+            const colArr = Array.from({ length: rows }, (_, r) => solutionGrid[r][c]);
+            cClues.push(computeNonogramCluesFromLine(colArr));
+        }
+        const payload = { v: 1, m: 'nonogram', r: rClues, c: cClues };
+        const decoded = validateSharedPuzzlePayload(payload);
+        if (!decoded.valid) return null;
+        return { payload, decoded, solutionGrid };
+    }
+    return null;
+}
+
+function buildWinResultDetails(mode, dk, elapsedMs, hintsUsed, isNewBest = false) {
+    const resultPhrase = `Solved ${formatResultSummary(elapsedMs, hintsUsed)}`;
+    const parts = [`${resultPhrase}.`];
+    let pictureName = '';
+    if (dk && dk.pack && mode === 'nonogram') {
+        pictureName = getCachedPackPuzzleMeta(dk).title || '';
+        if (pictureName) {
+            parts.push(`You drew: ${pictureName}.`);
+        }
+    }
+    if (dk && dk.date) {
+        const todayStr = getTodayLocalDateStr();
+        const streakText = dk.date === todayStr
+            ? `${computeDailyStreak(todayStr)}-day streak. See you tomorrow.`
+            : 'Added to your calendar.';
+        parts.push(streakText);
+    }
+    if (dk && dk.pack && isNewBest) {
+        parts.push('New best time.');
+    }
+    return {
+        title: (dk && dk.date) ? 'Daily puzzle complete!' : 'Puzzle complete!',
+        detail: parts.join(' '),
+        pictureName,
+    };
+}
 
 function formatLocalDate(d) {
     const y = d.getFullYear();
@@ -788,12 +1291,16 @@ function formatDailyShortLabel(dateStr) {
 
 function normalizeDailyKey(raw, expectedMode = null) {
     if (!raw || typeof raw !== 'object') return null;
-    const date = raw.date;
     const mode = raw.mode;
-    if (!isValidCalendarDateStr(date)) return null;
     if (mode !== 'classic' && mode !== 'killer' && mode !== 'nonogram') return null;
     if (expectedMode && mode !== expectedMode) return null;
-    return { date, mode };
+    if (isValidCalendarDateStr(raw.date)) {
+        return { date: raw.date, mode };
+    }
+    if (isValidPackLevel(mode, raw.pack) && Number.isInteger(raw.n) && raw.n >= 1 && raw.n <= 200) {
+        return { pack: raw.pack, n: raw.n, mode };
+    }
+    return null;
 }
 
 function readDailyProgressMap() {
@@ -854,29 +1361,37 @@ function computeDailyStreak(todayStr) {
     return streak;
 }
 
-function showPlayWinNotice(dailyKey) {
+function showPlayWinNotice(dailyKey, winInfo = null) {
     const dk = normalizeDailyKey(dailyKey, state.gameMode);
-    if (dk) {
+    if (dk && dk.date) {
         recordDailyCompletion(dk.date, dk.mode);
-        const todayStr = getTodayLocalDateStr();
-        const detail = dk.date === todayStr
-            ? `${computeDailyStreak(todayStr)}-day streak. See you tomorrow.`
-            : 'Added to your calendar.';
-        showBanner('success', detail, {
-            title: 'Daily puzzle complete!',
-            detail,
-        });
-        return;
     }
-    showBanner('success', 'Every cell is correct. Well done.', {
-        title: 'Puzzle complete!',
-        detail: 'Every cell is correct. Well done.',
+    const elapsedMs = winInfo ? winInfo.elapsedMs : (state.gameMode === 'nonogram' ? state.nonogram.playElapsedMs : state.playElapsedMs);
+    const hintsUsed = winInfo ? winInfo.hintsUsed : (state.gameMode === 'nonogram' ? state.nonogram.playHintsUsed : state.playHintsUsed);
+    const isNewBest = Boolean(winInfo && winInfo.isNewBest);
+    const info = buildWinResultDetails(state.gameMode, dk, elapsedMs, hintsUsed, isNewBest);
+    showBanner('success', info.detail, {
+        title: info.title,
+        detail: info.detail,
     });
 }
 
 function finishSudokuPlayWin() {
-    solveMetaBadgeEl.textContent = 'Solved by Player';
-    showPlayWinNotice(state.dailyKey);
+    flushPlayTimerTick();
+    stopPlayTimer();
+    const dk = normalizeDailyKey(state.dailyKey, state.gameMode);
+    let isNewBest = false;
+    if (dk && dk.pack) {
+        const res = recordPackCompletion(dk, state.playElapsedMs, state.playHintsUsed);
+        isNewBest = res.isNewBest;
+    }
+    state.lastWinNewBest = isNewBest;
+    if (solveMetaBadgeEl) solveMetaBadgeEl.textContent = 'Solved by Player';
+    showPlayWinNotice(dk, {
+        elapsedMs: state.playElapsedMs,
+        hintsUsed: state.playHintsUsed,
+        isNewBest,
+    });
 }
 
 function stripHashFromUrl() {
@@ -943,6 +1458,38 @@ function isSameDailyPuzzleLoaded(dateStr, mode, decoded) {
     }
     const dk = normalizeDailyKey(state.dailyKey, mode);
     if (!dk || dk.date !== dateStr) return false;
+    for (let r = 0; r < 9; r++) {
+        for (let c = 0; c < 9; c++) {
+            if (state.givenGrid[r][c] !== decoded.givenGrid[r][c]) return false;
+        }
+    }
+    if (mode === 'killer') {
+        return isSameCagesList(state.cages, decoded.cages);
+    }
+    return true;
+}
+
+function isSamePackPuzzleLoaded(level, n, mode, decoded) {
+    if (state.gameMode !== mode || !decoded || !decoded.valid) return false;
+    if (mode === 'nonogram') {
+        const ng = state.nonogram;
+        const dk = normalizeDailyKey(ng.dailyKey, 'nonogram');
+        if (!dk || dk.pack !== level || dk.n !== n) return false;
+        if (ng.rows !== decoded.rows || ng.cols !== decoded.cols) return false;
+        for (let r = 0; r < decoded.rows; r++) {
+            if (normalizeClueStringForCompare(ng.rowTexts[r]) !== normalizeClueStringForCompare(decoded.rowTexts[r])) {
+                return false;
+            }
+        }
+        for (let c = 0; c < decoded.cols; c++) {
+            if (normalizeClueStringForCompare(ng.colTexts[c]) !== normalizeClueStringForCompare(decoded.colTexts[c])) {
+                return false;
+            }
+        }
+        return true;
+    }
+    const dk = normalizeDailyKey(state.dailyKey, mode);
+    if (!dk || dk.pack !== level || dk.n !== n) return false;
     for (let r = 0; r < 9; r++) {
         for (let c = 0; c < 9; c++) {
             if (state.givenGrid[r][c] !== decoded.givenGrid[r][c]) return false;
@@ -1162,11 +1709,23 @@ function buildShareUrlForCurrentPuzzle() {
         : normalizeDailyKey(state.dailyKey, mode);
     const routeMeta = MODE_SEO_META[mode];
     const routePath = routeMeta ? routeMeta.path : window.location.pathname;
-    if (activeDailyKey) {
+    if (activeDailyKey && activeDailyKey.pack) {
+        return {
+            ok: true,
+            mode,
+            isDaily: false,
+            isPack: true,
+            key: activeDailyKey,
+            url: `${window.location.origin}${routePath}#play=${activeDailyKey.pack}-${activeDailyKey.n}`,
+        };
+    }
+    if (activeDailyKey && activeDailyKey.date) {
         return {
             ok: true,
             mode,
             isDaily: true,
+            isPack: false,
+            key: activeDailyKey,
             url: `${window.location.origin}${routePath}#daily=${activeDailyKey.date}`,
         };
     }
@@ -1176,7 +1735,44 @@ function buildShareUrlForCurrentPuzzle() {
     if (hash.length > SHARE_HASH_MAX_LENGTH) {
         return { ok: false, error: 'This puzzle is too large to fit in a shareable link.' };
     }
-    return { ok: true, mode, isDaily: false, url: `${window.location.origin}${routePath}${hash}` };
+    return { ok: true, mode, isDaily: false, isPack: false, key: null, url: `${window.location.origin}${routePath}${hash}` };
+}
+
+function buildShareMessageForCurrentPuzzle(built) {
+    const mode = built.mode;
+    const modeName = MODE_DISPLAY_NAME[mode] || 'puzzle';
+    const isPlayerWin = mode === 'nonogram'
+        ? Boolean(state.nonogram.isSolved && state.nonogram.statusText === 'Solved by Player')
+        : Boolean(state.isPlayMode && !state.isSolvedView && isBoardSolvedByPlayer());
+
+    if (isPlayerWin) {
+        const elapsedMs = mode === 'nonogram' ? state.nonogram.playElapsedMs : state.playElapsedMs;
+        const hintsUsed = mode === 'nonogram' ? state.nonogram.playHintsUsed : state.playHintsUsed;
+        const summary = formatResultSummary(elapsedMs, hintsUsed);
+        if (built.isDaily && built.key && built.key.date) {
+            const dateLabel = formatDailyShortLabel(built.key.date);
+            return {
+                isPlayerWin: true,
+                text: `I solved the daily ${modeName}${dateLabel ? ` (${dateLabel})` : ''} ${summary}. Can you beat that?`,
+            };
+        }
+        if (built.isPack && built.key && built.key.pack) {
+            const packLabel = formatPackPillLabel(built.key);
+            return {
+                isPlayerWin: true,
+                text: `I solved ${modeName} ${packLabel} ${summary}. Can you beat that?`,
+            };
+        }
+        return {
+            isPlayerWin: true,
+            text: `I solved this ${modeName} ${summary}. Can you beat that?`,
+        };
+    }
+
+    const normalText = built.isDaily
+        ? (DAILY_SHARE_TEXT_BY_MODE[mode] || 'Can you solve this daily puzzle?')
+        : (SHARE_TEXT_BY_MODE[mode] || 'Can you solve this puzzle?');
+    return { isPlayerWin: false, text: normalText };
 }
 
 async function handleSharePuzzleClick() {
@@ -1186,18 +1782,16 @@ async function handleSharePuzzleClick() {
         showBanner('warning', built.error, { forceInline: true });
         return;
     }
+    const shareMsg = buildShareMessageForCurrentPuzzle(built);
     const isTouchDevice = Boolean(
         (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
         (navigator.maxTouchPoints && navigator.maxTouchPoints > 0)
     );
     if (isTouchDevice && typeof navigator.share === 'function') {
         try {
-            const shareText = built.isDaily
-                ? (DAILY_SHARE_TEXT_BY_MODE[built.mode] || 'Can you solve this daily puzzle?')
-                : (SHARE_TEXT_BY_MODE[built.mode] || 'Can you solve this puzzle?');
             await navigator.share({
                 title: 'PuzzleSolver',
-                text: shareText,
+                text: shareMsg.text,
                 url: built.url,
             });
             return;
@@ -1209,8 +1803,13 @@ async function handleSharePuzzleClick() {
     }
     if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
         try {
-            await navigator.clipboard.writeText(built.url);
-            showToast('success', 'Link copied', 'Anyone who opens it gets this puzzle.');
+            if (shareMsg.isPlayerWin) {
+                await navigator.clipboard.writeText(`${shareMsg.text} ${built.url}`);
+                showToast('success', 'Result copied');
+            } else {
+                await navigator.clipboard.writeText(built.url);
+                showToast('success', 'Link copied', 'Anyone who opens it gets this puzzle.');
+            }
             return;
         } catch (e) {
             // Fall through to manual copy notice
@@ -1238,6 +1837,7 @@ function loadValidatedPuzzleIntoState(decoded, options = {}) {
     const targetMode = decoded.mode;
     const modeChanged = state.gameMode !== targetMode;
     if (modeChanged) {
+        flushPlayTimerTick();
         saveDraftToStorage();
         state.gameMode = targetMode;
     }
@@ -1267,13 +1867,18 @@ function loadValidatedPuzzleIntoState(decoded, options = {}) {
         ng.isSolved = false;
         ng.hideSolution = false;
         ng.dailyKey = dailyKey;
+        ng.playElapsedMs = 0;
+        ng.playHintsUsed = 0;
+        ng.lastWinNewBest = false;
         ng.solveMs = null;
         ng.steps = null;
         ng.statusText = 'Input Ready';
         ng.statusKind = 'neutral';
-        ng.resultMessage = dailyKey
-            ? 'Daily puzzle loaded. Play it yourself, or click Solve Puzzle.'
-            : 'Shared puzzle loaded. Play it yourself, or click Solve Puzzle.';
+        ng.resultMessage = (dailyKey && dailyKey.pack)
+            ? 'Puzzle loaded. Play it yourself, or click Solve Puzzle.'
+            : (dailyKey
+                ? 'Daily puzzle loaded. Play it yourself, or click Solve Puzzle.'
+                : 'Shared puzzle loaded. Play it yourself, or click Solve Puzzle.');
         renderNonogramAll();
     } else {
         if (modeChanged) {
@@ -1307,6 +1912,9 @@ function loadValidatedPuzzleIntoState(decoded, options = {}) {
         state.playUndoStack = [];
         state.uncertainCells.clear();
         state.dailyKey = dailyKey;
+        state.playElapsedMs = 0;
+        state.playHintsUsed = 0;
+        state.lastWinNewBest = false;
         state.sudokuUndoStack = prevUndoStack;
         if (prevSnap) {
             state.sudokuUndoStack.push(prevSnap);
@@ -1380,13 +1988,17 @@ async function applyDailyPuzzleFromHash(hashStr) {
 
     if (reqSeq !== _dailyLoadSeq) return false;
 
-    const payload = buildDailyPayloadForMode(monthData[dateStr], targetMode);
+    const dayEntry = monthData[dateStr];
+    const payload = buildDailyPayloadForMode(dayEntry, targetMode);
     const decoded = validateSharedPuzzlePayload(payload);
     if (!decoded.valid) {
         stripHashFromUrl();
         showBanner('error', "Couldn't load the daily puzzle. Please try again.", { forceInline: true });
         return false;
     }
+
+    const rawSol = (dayEntry && dayEntry[targetMode]) ? dayEntry[targetMode].s : null;
+    const presetSolution = parseValidatedPresetSolution(rawSol, targetMode, decoded);
 
     if (isSameDailyPuzzleLoaded(dateStr, targetMode, decoded)) {
         const alreadyActiveOrDone = targetMode === 'nonogram'
@@ -1403,9 +2015,15 @@ async function applyDailyPuzzleFromHash(hashStr) {
         });
     }
 
-    const started = targetMode === 'nonogram'
-        ? await startNonogramPlayMode()
-        : await startPlayMode();
+    let started = false;
+    if (targetMode === 'nonogram') {
+        if (presetSolution) {
+            state.nonogram.solutionGrid = presetSolution;
+        }
+        started = await startNonogramPlayMode();
+    } else {
+        started = await startPlayMode(presetSolution ? { presetSolution } : {});
+    }
     if (!started) {
         showBanner('warning', 'Play it yourself, or let us solve it.', {
             title: 'Daily puzzle loaded',
@@ -1413,6 +2031,96 @@ async function applyDailyPuzzleFromHash(hashStr) {
             showActions: true,
             forceInline: true,
         });
+    }
+    return true;
+}
+
+async function applyPackPuzzleFromHash(hashStr, options = {}) {
+    const reqSeq = ++_dailyLoadSeq;
+    const scrollBoard = Boolean(options && options.scrollBoard);
+    const rawArg = hashStr.startsWith(PLAY_PACK_HASH_PREFIX)
+        ? hashStr.slice(PLAY_PACK_HASH_PREFIX.length)
+        : '';
+    const match = /^([a-z0-9]+)-([1-9]\d{0,2})$/.exec(rawArg);
+    const curPath = (window.location.pathname || '/').replace(/\/+$/, '').toLowerCase() || '/';
+    const routeMode = pathModeMap[curPath];
+    const targetMode = routeMode || state.gameMode;
+
+    if (!match) {
+        stripHashFromUrl();
+        showBanner('warning', 'There is no such puzzle.', { forceInline: true });
+        return false;
+    }
+
+    const level = match[1];
+    const n = Number(match[2]);
+    if (!isValidPackLevel(targetMode, level) || !Number.isInteger(n) || n < 1 || n > 200) {
+        stripHashFromUrl();
+        showBanner('warning', 'There is no such puzzle.', { forceInline: true });
+        return false;
+    }
+
+    let packData;
+    try {
+        packData = await fetchPlayPackData(targetMode);
+    } catch (e) {
+        if (reqSeq !== _dailyLoadSeq) return false;
+        stripHashFromUrl();
+        showBanner('error', "Couldn't load the puzzle. Please try again.", { forceInline: true });
+        return false;
+    }
+
+    if (reqSeq !== _dailyLoadSeq) return false;
+
+    const list = packData.levels && packData.levels[level];
+    if (!Array.isArray(list) || n < 1 || n > list.length) {
+        stripHashFromUrl();
+        showBanner('warning', 'There is no such puzzle.', { forceInline: true });
+        return false;
+    }
+
+    const built = buildPackPayloadAndSolution(list[n - 1], targetMode);
+    const decoded = built ? built.decoded : { valid: false };
+    if (!decoded.valid || !built.solutionGrid) {
+        stripHashFromUrl();
+        showBanner('warning', 'There is no such puzzle.', { forceInline: true });
+        return false;
+    }
+
+    if (isSamePackPuzzleLoaded(level, n, targetMode, decoded)) {
+        const alreadyActiveOrDone = targetMode === 'nonogram'
+            ? (state.nonogram.isPlayMode || state.nonogram.isSolved)
+            : (state.isPlayMode || state.isSolvedView);
+        stripHashFromUrl();
+        if (alreadyActiveOrDone) {
+            if (scrollBoard) {
+                scrollBoardIntoViewIfPhone();
+            }
+            return true;
+        }
+    } else {
+        loadValidatedPuzzleIntoState(decoded, {
+            dailyKey: { pack: level, n, mode: targetMode },
+            updateSeoPath: false,
+        });
+    }
+
+    let started = false;
+    if (targetMode === 'nonogram') {
+        state.nonogram.solutionGrid = built.solutionGrid;
+        started = await startNonogramPlayMode();
+    } else {
+        started = await startPlayMode({ presetSolution: built.solutionGrid });
+    }
+    if (!started) {
+        showBanner('warning', 'Play it yourself, or let us solve it.', {
+            title: 'Puzzle loaded',
+            detail: 'Play it yourself, or let us solve it.',
+            showActions: true,
+            forceInline: true,
+        });
+    } else if (scrollBoard && reqSeq === _dailyLoadSeq) {
+        scrollBoardIntoViewIfPhone();
     }
     return true;
 }
@@ -1493,6 +2201,33 @@ function scrollHintPanelIntoView(panelEl) {
     });
 }
 
+function isPhoneViewport() {
+    return getNonogramViewportMode() !== 'desktop'
+        || Boolean(window.matchMedia && window.matchMedia('(max-width: 767px)').matches);
+}
+
+function isPageReloadNavigation() {
+    try {
+        if (window.performance && typeof window.performance.getEntriesByType === 'function') {
+            const entries = window.performance.getEntriesByType('navigation');
+            if (entries && entries.length > 0 && entries[0].type) {
+                return entries[0].type === 'reload';
+            }
+        }
+        if (window.performance && window.performance.navigation) {
+            return window.performance.navigation.type === 1;
+        }
+    } catch (e) {
+        // Ignore unavailable navigation timing
+    }
+    return false;
+}
+
+function scrollBoardIntoViewIfPhone() {
+    if (!isPhoneViewport()) return;
+    requestAnimationFrame(() => scrollBoardIntoView());
+}
+
 function scrollBoardIntoView() {
     const targetEl = state.gameMode === 'nonogram' ? nonogramBoardScrollEl : boardFrameEl;
     if (!targetEl) return;
@@ -1514,6 +2249,33 @@ function scrollBoardIntoView() {
         top: deltaY,
         behavior: prefersReducedMotion() ? 'auto' : 'smooth',
     });
+}
+
+function isPhoneViewport() {
+    return getNonogramViewportMode() !== 'desktop'
+        || Boolean(window.matchMedia && window.matchMedia('(max-width: 767px)').matches);
+}
+
+function isPageReloadNavigation() {
+    try {
+        if (window.performance && typeof window.performance.getEntriesByType === 'function') {
+            const entries = window.performance.getEntriesByType('navigation');
+            if (entries && entries.length > 0 && entries[0].type) {
+                return entries[0].type === 'reload';
+            }
+        }
+        if (window.performance && window.performance.navigation) {
+            return window.performance.navigation.type === 1;
+        }
+    } catch (e) {
+        // Ignore unavailable navigation timing
+    }
+    return false;
+}
+
+function scrollBoardIntoViewIfPhone() {
+    if (!isPhoneViewport()) return;
+    requestAnimationFrame(() => scrollBoardIntoView());
 }
 
 function isCurrentModeEmptyForSample() {
@@ -1557,7 +2319,7 @@ function createSudokuSnapshot() {
         cages: cloneCages(state.cages),
         nextCageId: state.nextCageId,
         uncertainCells: Array.from(state.uncertainCells),
-        dailyKey: state.dailyKey ? { date: state.dailyKey.date, mode: state.dailyKey.mode } : null,
+        dailyKey: normalizeDailyKey(state.dailyKey, state.gameMode),
     };
 }
 
@@ -1633,6 +2395,7 @@ function undoSudoku() {
         if (solvedAll) {
             finishSudokuPlayWin();
         } else {
+            state.lastWinNewBest = false;
             solveMetaBadgeEl.textContent = '';
             if (!state.wrongCell) {
                 hideBanner();
@@ -1672,7 +2435,7 @@ function createNonogramSnapshot() {
         uncertainRows: Array.from(ng.uncertainRows),
         uncertainCols: Array.from(ng.uncertainCols),
         revealedCells: Array.from(ng.revealedCells),
-        dailyKey: ng.dailyKey ? { date: ng.dailyKey.date, mode: ng.dailyKey.mode } : null,
+        dailyKey: normalizeDailyKey(ng.dailyKey, 'nonogram'),
     };
 }
 
@@ -1787,6 +2550,9 @@ function serializeCurrentSudokuDraft() {
         nextCageId: state.nextCageId,
         uncertainCells: Array.from(state.uncertainCells),
         dailyKey: normalizeDailyKey(state.dailyKey, state.gameMode),
+        playElapsedMs: sanitizeNonNegMs(state.playElapsedMs),
+        playHintsUsed: sanitizeNonNegInt(state.playHintsUsed),
+        lastWinNewBest: Boolean(state.lastWinNewBest && state.isPlayMode && !state.isSolvedView),
         solutionGrid: state.solutionGrid,
         isSolvedView: Boolean(state.isSolvedView && state.solutionGrid),
         hideSolvedCells: Boolean(state.isSolvedView && state.hideSolvedCells),
@@ -1822,6 +2588,9 @@ function applySudokuDraftToState(sk) {
     state.sudokuUndoStack = [];
     state.uncertainCells = new Set();
     state.dailyKey = null;
+    state.playElapsedMs = 0;
+    state.playHintsUsed = 0;
+    state.lastWinNewBest = false;
     if (cageSumInputEl) cageSumInputEl.value = '';
     if (solveMetaBadgeEl) solveMetaBadgeEl.textContent = '';
 
@@ -1847,6 +2616,9 @@ function applySudokuDraftToState(sk) {
         state.notesGrid = deserializeNotesGrid(sk.notesGrid);
         state.isNoteMode = Boolean(sk.isNoteMode);
         state.wrongCell = findWrongCell();
+        state.playElapsedMs = sanitizeNonNegMs(sk.playElapsedMs);
+        state.playHintsUsed = sanitizeNonNegInt(sk.playHintsUsed);
+        state.lastWinNewBest = Boolean(sk.lastWinNewBest && isBoardSolvedByPlayer());
     }
     if (solveMetaBadgeEl) {
         if (state.isSolvedView) {
@@ -1880,6 +2652,9 @@ function saveDraftToStorage() {
                 solutionGrid: ng.solutionGrid,
                 isSolved: ng.isSolved,
                 dailyKey: normalizeDailyKey(ng.dailyKey, 'nonogram'),
+                playElapsedMs: sanitizeNonNegMs(ng.playElapsedMs),
+                playHintsUsed: sanitizeNonNegInt(ng.playHintsUsed),
+                lastWinNewBest: Boolean(ng.lastWinNewBest && ng.isSolved && ng.statusText === 'Solved by Player'),
                 hideSolution: ng.hideSolution,
                 solveMs: ng.solveMs,
                 steps: ng.steps,
@@ -1937,6 +2712,9 @@ function loadDraftFromStorage(initialModeOverride = null) {
             ng.solutionGrid = Array.isArray(savedNg.solutionGrid) ? savedNg.solutionGrid : null;
             ng.isSolved = Boolean(savedNg.isSolved && ng.solutionGrid);
             ng.dailyKey = normalizeDailyKey(savedNg.dailyKey, 'nonogram');
+            ng.playElapsedMs = sanitizeNonNegMs(savedNg.playElapsedMs);
+            ng.playHintsUsed = sanitizeNonNegInt(savedNg.playHintsUsed);
+            ng.lastWinNewBest = Boolean(savedNg.lastWinNewBest && ng.isSolved && savedNg.statusText === 'Solved by Player');
             ng.hideSolution = Boolean(savedNg.hideSolution);
             ng.solveMs = savedNg.solveMs ?? null;
             ng.steps = savedNg.steps ?? null;
@@ -1956,7 +2734,18 @@ function loadDraftFromStorage(initialModeOverride = null) {
                 ng.playerGrid = [];
                 ng.statusText = savedNg.statusText === 'Solved by Player' ? 'Solved by Player' : 'Solved';
                 ng.statusKind = 'success';
-                ng.resultMessage = `Restored solved ${ng.rows}\u00d7${ng.cols} puzzle.`;
+                if (ng.statusText === 'Solved by Player') {
+                    ng.resultMessage = buildWinResultDetails('nonogram', ng.dailyKey, ng.playElapsedMs, ng.playHintsUsed, ng.lastWinNewBest).detail;
+                } else {
+                    ng.playElapsedMs = 0;
+                    ng.playHintsUsed = 0;
+                    ng.lastWinNewBest = false;
+                    ng.resultMessage = `Restored solved ${ng.rows}\u00d7${ng.cols} puzzle.`;
+                }
+            } else {
+                ng.playElapsedMs = 0;
+                ng.playHintsUsed = 0;
+                ng.lastWinNewBest = false;
             }
         }
     } catch (e) {
@@ -2101,6 +2890,8 @@ function setGuideDemoStep(demoName, step) {
 
 function switchGameMode(newMode, preserveBoard = false) {
     if (state.isLoading || state.gameMode === newMode) return;
+    flushPlayTimerTick();
+    saveDraftToStorage();
     clearSudokuRevealAnimation();
     clearNonogramRevealAnimation();
     clearActiveHint();
@@ -2547,9 +3338,15 @@ function updateControlsUI() {
         if (nonogramToolsCardEl) {
             nonogramToolsCardEl.classList.toggle('is-solved-view', ng.isSolved);
         }
+        const ngDk = normalizeDailyKey(ng.dailyKey, 'nonogram');
+        const isNonogramDaily = Boolean(ngDk && ngDk.date);
+        const isNonogramPack = Boolean(ngDk && ngDk.pack);
+        const isNonogramPlayerWin = Boolean(ng.isSolved && ng.statusText === 'Solved by Player');
         if (nonogramDailyPillEl) {
-            const ngDk = normalizeDailyKey(ng.dailyKey, 'nonogram');
-            if (ngDk) {
+            if (ngDk && ngDk.pack) {
+                nonogramDailyPillEl.textContent = formatPackPillLabel(ngDk);
+                nonogramDailyPillEl.classList.remove('hidden');
+            } else if (ngDk && ngDk.date) {
                 nonogramDailyPillEl.textContent = `Daily \u00b7 ${formatDailyShortLabel(ngDk.date)}`;
                 nonogramDailyPillEl.classList.remove('hidden');
             } else {
@@ -2559,21 +3356,25 @@ function updateControlsUI() {
         }
         if (nonogramBoardHintEl) {
             nonogramBoardHintEl.textContent = ng.isSolved
-                ? 'Puzzle solved! Toggle Hide Solution or click Solve another puzzle to start again.'
+                ? (isNonogramPack
+                    ? 'Puzzle solved! Go to the next puzzle when you are ready.'
+                    : (isNonogramDaily
+                        ? 'Puzzle solved! Toggle Hide Solution to see the empty grid.'
+                        : 'Puzzle solved! Toggle Hide Solution or click Solve another puzzle to start again.'))
                 : (isPlay
                     ? 'Clues are locked.'
                     : 'Enter space-separated clues per row/column. Leave empty or enter 0 for blank lines.');
         }
         if (nonogramToolsTitleEl) {
             nonogramToolsTitleEl.textContent = ng.isSolved
-                ? (ng.statusText === 'Solved by Player' ? 'Puzzle complete' : 'Solved')
+                ? (isNonogramPlayerWin ? 'Puzzle complete' : 'Solved')
                 : (isPlay ? 'Play' : 'Play, Hint & Solve');
         }
         if (nonogramToolsSubtitleEl) {
             nonogramToolsSubtitleEl.classList.toggle('hidden', isPlay);
             if (ng.isSolved) {
-                nonogramToolsSubtitleEl.textContent = ng.statusText === 'Solved by Player'
-                    ? 'Solved by you'
+                nonogramToolsSubtitleEl.textContent = isNonogramPlayerWin
+                    ? buildWinResultDetails('nonogram', ngDk, ng.playElapsedMs, ng.playHintsUsed, ng.lastWinNewBest).detail
                     : (ng.solveMs !== null ? `Solved in ${ng.solveMs} ms` : 'Puzzle complete');
             } else if (!isPlay) {
                 nonogramToolsSubtitleEl.textContent = 'Upload a screenshot above or enter clues, then click Play Puzzle or Solve Puzzle.';
@@ -2637,6 +3438,9 @@ function updateControlsUI() {
             btnShareNonogramSolvedEl.classList.toggle('hidden', !ng.isSolved || !canShareNono);
             btnShareNonogramSolvedEl.disabled = locked || !canShareNono;
         }
+        if (btnShareNonogramSolvedLabelEl) {
+            btnShareNonogramSolvedLabelEl.textContent = isNonogramPlayerWin ? 'Share result' : 'Share';
+        }
 
         btnNonogramSolveEl.classList.toggle('hidden', ng.isSolved);
         btnNonogramSolveEl.disabled = locked;
@@ -2653,10 +3457,22 @@ function updateControlsUI() {
             btnTrySampleEl.disabled = locked || isFetchingSample;
         }
         btnNonogramResizeEl.disabled = locked || isPlay;
-        const isNonogramDaily = Boolean(normalizeDailyKey(ng.dailyKey, 'nonogram'));
-        btnNonogramNewEl.classList.toggle('hidden', !(ng.isSolved && !isNonogramDaily));
+        btnNonogramNewEl.classList.toggle('hidden', !(ng.isSolved && !isNonogramDaily && !isNonogramPack));
         if (btnMoreDailyNonogramEl) {
             btnMoreDailyNonogramEl.classList.toggle('hidden', !(ng.isSolved && isNonogramDaily));
+        }
+        if (btnNextLevelNonogramEl) {
+            btnNextLevelNonogramEl.classList.toggle('hidden', !(ng.isSolved && isNonogramPack));
+            if (isNonogramPack) {
+                updateNextLevelLink(btnNextLevelNonogramEl, btnNextLevelNonogramLabelEl, ngDk);
+            }
+        }
+        if (linkAllLevelsNonogramEl) {
+            const showAllLevels = isNonogramPack && (isPlay || ng.isSolved);
+            linkAllLevelsNonogramEl.classList.toggle('hidden', !showAllLevels);
+            if (showAllLevels) {
+                linkAllLevelsNonogramEl.setAttribute('href', getPackPagePath('nonogram'));
+            }
         }
         btnNonogramNewTopEl.classList.toggle('hidden', !ng.isSolved);
         btnNonogramToggleSolutionEl.classList.toggle('hidden', !ng.isSolved);
@@ -2728,19 +3544,24 @@ function updateControlsUI() {
             btnNonogramHintLabelEl.textContent = 'Get a hint';
             btnNonogramHintEl.setAttribute('data-mode', 'idle');
         }
+        syncPlayTimerState();
         return;
     }
 
     const wonInPlayMode = state.isPlayMode && !state.isSolvedView && isBoardSolvedByPlayer();
     const showSudokuResultLayout = state.isSolvedView || wonInPlayMode;
-    const isSudokuDaily = Boolean(normalizeDailyKey(state.dailyKey, state.gameMode));
+    const skDk = normalizeDailyKey(state.dailyKey, state.gameMode);
+    const isSudokuDaily = Boolean(skDk && skDk.date);
+    const isSudokuPack = Boolean(skDk && skDk.pack);
 
     if (sudokuToolsCardEl) {
         sudokuToolsCardEl.classList.toggle('is-solved-view', showSudokuResultLayout);
     }
     if (sudokuDailyPillEl) {
-        const skDk = normalizeDailyKey(state.dailyKey, state.gameMode);
-        if (skDk) {
+        if (skDk && skDk.pack) {
+            sudokuDailyPillEl.textContent = formatPackPillLabel(skDk);
+            sudokuDailyPillEl.classList.remove('hidden');
+        } else if (skDk && skDk.date) {
             sudokuDailyPillEl.textContent = `Daily \u00b7 ${formatDailyShortLabel(skDk.date)}`;
             sudokuDailyPillEl.classList.remove('hidden');
         } else {
@@ -3027,6 +3848,9 @@ function updateControlsUI() {
         btnShareSudokuSolvedEl.classList.toggle('hidden', !showSudokuResultLayout || !canShareSudoku);
         btnShareSudokuSolvedEl.disabled = locked || !canShareSudoku;
     }
+    if (btnShareSudokuSolvedLabelEl) {
+        btnShareSudokuSolvedLabelEl.textContent = wonInPlayMode ? 'Share result' : 'Share';
+    }
 
     btnToggleSolutionEl.classList.toggle('hidden', !state.isSolvedView);
     btnToggleSolutionEl.textContent = state.hideSolvedCells ? 'Show Solution' : 'Hide Solution';
@@ -3058,9 +3882,22 @@ function updateControlsUI() {
         btnTrySampleEl.classList.toggle('hidden', !showSample);
         btnTrySampleEl.disabled = locked || isFetchingSample;
     }
-    btnNewPuzzleEl.classList.toggle('hidden', !(showSudokuResultLayout && !isSudokuDaily));
+    btnNewPuzzleEl.classList.toggle('hidden', !(showSudokuResultLayout && !isSudokuDaily && !isSudokuPack));
     if (btnMoreDailySudokuEl) {
         btnMoreDailySudokuEl.classList.toggle('hidden', !(showSudokuResultLayout && isSudokuDaily));
+    }
+    if (btnNextLevelSudokuEl) {
+        btnNextLevelSudokuEl.classList.toggle('hidden', !(showSudokuResultLayout && isSudokuPack));
+        if (isSudokuPack) {
+            updateNextLevelLink(btnNextLevelSudokuEl, btnNextLevelSudokuLabelEl, skDk);
+        }
+    }
+    if (linkAllLevelsSudokuEl) {
+        const showAllLevels = isSudokuPack && (state.isPlayMode || showSudokuResultLayout);
+        linkAllLevelsSudokuEl.classList.toggle('hidden', !showAllLevels);
+        if (showAllLevels) {
+            linkAllLevelsSudokuEl.setAttribute('href', getPackPagePath(state.gameMode));
+        }
     }
     btnNewPuzzleTopEl.classList.toggle('hidden', !state.isSolvedView);
     btnClearBoardEl.classList.toggle('hidden', state.isSolvedView);
@@ -3090,7 +3927,7 @@ function updateControlsUI() {
     if (toolSubtitleEl) {
         if (wonInPlayMode) {
             toolSubtitleEl.classList.remove('hidden', 'sm:block');
-            toolSubtitleEl.textContent = 'Solved by you';
+            toolSubtitleEl.textContent = buildWinResultDetails(state.gameMode, skDk, state.playElapsedMs, state.playHintsUsed, state.lastWinNewBest).detail;
         } else if (state.isSolvedView) {
             toolSubtitleEl.classList.remove('hidden', 'sm:block');
             toolSubtitleEl.textContent = solveMetaBadgeEl && solveMetaBadgeEl.textContent
@@ -3125,6 +3962,7 @@ function updateControlsUI() {
                     ? 'Full solution displayed. Click "Solve another puzzle" to enter or upload another puzzle.'
                     : 'Click once to select a cell; click twice on a caged cell to select its cage and set sum.'));
     }
+    syncPlayTimerState();
 }
 
 // ======================== TƯƠNG TÁC BẢNG & TÔ VÙNG ========================
@@ -3628,6 +4466,7 @@ function setDigitOnSelectedCell(digit) {
                 pushPlayUndo();
                 state.playerGrid[r][c] = 0;
                 state.wrongCell = findWrongCell();
+                state.lastWinNewBest = false;
                 solveMetaBadgeEl.textContent = '';
                 hideBanner();
                 saveDraftToStorage();
@@ -3689,6 +4528,7 @@ function setDigitOnSelectedCell(digit) {
         state.playerGrid[r][c] = digit;
         if (state.solutionGrid && digit !== state.solutionGrid[r][c]) {
             state.wrongCell = { r, c };
+            state.lastWinNewBest = false;
             solveMetaBadgeEl.textContent = '';
             triggerBoardErrorFlash();
             showBanner('error', 'Change or erase it to continue.', {
@@ -3748,6 +4588,9 @@ function resetToNewPuzzle(pushHistory = false) {
     state.playUndoStack = [];
     state.uncertainCells.clear();
     state.dailyKey = null;
+    state.playElapsedMs = 0;
+    state.playHintsUsed = 0;
+    state.lastWinNewBest = false;
     cageSumInputEl.value = '';
     uploadInputEl.value = '';
     cameraInputEl.value = '';
@@ -3758,31 +4601,44 @@ function resetToNewPuzzle(pushHistory = false) {
     renderAll();
 }
 
-async function startPlayMode() {
+async function startPlayMode(options = {}) {
     if (state.isLoading || state.isDrawingMode || state.isSolvedView || state.isPlayMode) return false;
+    const presetSolution = (
+        options &&
+        typeof options === 'object' &&
+        !(options instanceof Event) &&
+        Array.isArray(options.presetSolution) &&
+        options.presetSolution.length === 9 &&
+        options.presetSolution.every(row => Array.isArray(row) && row.length === 9)
+    ) ? options.presetSolution.map(row => row.map(Number)) : null;
+
     hideBanner();
     hideUploadError();
     setLoading(true, 'Validating puzzle for Play mode...');
 
     try {
-        const payload = {
-            given_grid: state.givenGrid,
-            cages: state.gameMode === 'classic'
-                ? []
-                : state.cages.map(c => ({ id: c.id, sum: c.sum, cells: c.cells })),
-        };
-        const res = await fetch(apiUrl('/api/solve-manual'), {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-        });
-        const data = await parseJsonSafe(res);
-        if (!res.ok || !data.success || !data.solution_grid) {
-            showBanner('error', data.error || 'Puzzle must be valid and solvable before starting Play mode.');
-            return false;
+        let solutionGrid = presetSolution;
+        if (!solutionGrid) {
+            const payload = {
+                given_grid: state.givenGrid,
+                cages: state.gameMode === 'classic'
+                    ? []
+                    : state.cages.map(c => ({ id: c.id, sum: c.sum, cells: c.cells })),
+            };
+            const res = await fetch(apiUrl('/api/solve-manual'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload),
+            });
+            const data = await parseJsonSafe(res);
+            if (!res.ok || !data.success || !data.solution_grid) {
+                showBanner('error', data.error || 'Puzzle must be valid and solvable before starting Play mode.');
+                return false;
+            }
+            solutionGrid = data.solution_grid;
         }
 
-        state.solutionGrid = data.solution_grid;
+        state.solutionGrid = solutionGrid;
         state.isPlayMode = true;
         state.isSolvedView = false;
         state.hideSolvedCells = false;
@@ -3794,6 +4650,9 @@ async function startPlayMode() {
         state.playUndoStack = [];
         state.uncertainCells.clear();
         state.selectedCageId = null;
+        state.playElapsedMs = 0;
+        state.playHintsUsed = 0;
+        state.lastWinNewBest = false;
         solveMetaBadgeEl.textContent = '';
 
         let firstEmpty = null;
@@ -3821,8 +4680,14 @@ async function startPlayMode() {
     }
 }
 
-function resetPlayBoard() {
+function resetPlayBoard(options = {}) {
     if (!state.isPlayMode || state.isLoading) return;
+    const shouldResetTimer = Boolean(
+        options &&
+        typeof options === 'object' &&
+        !(options instanceof Event) &&
+        options.resetTimer
+    );
     clearActiveHint();
     const hasActivity = state.playerGrid.some(row => row.some(v => v > 0)) || state.notesGrid.some(row => row.some(s => s.size > 0));
     if (hasActivity) {
@@ -3831,6 +4696,11 @@ function resetPlayBoard() {
     state.playerGrid = createEmptyGrid();
     state.notesGrid = createEmptyNotesGrid();
     state.wrongCell = null;
+    state.lastWinNewBest = false;
+    if (shouldResetTimer) {
+        state.playElapsedMs = 0;
+        state.playHintsUsed = 0;
+    }
     solveMetaBadgeEl.textContent = '';
     saveDraftToStorage();
     renderAll();
@@ -3847,6 +4717,9 @@ function exitPlayModeToSetup() {
     state.isNoteMode = false;
     state.playUndoStack = [];
     state.solutionGrid = null;
+    state.playElapsedMs = 0;
+    state.playHintsUsed = 0;
+    state.lastWinNewBest = false;
     solveMetaBadgeEl.textContent = '';
     saveDraftToStorage();
     renderAll();
@@ -5924,9 +6797,11 @@ function handleClassicHintClick() {
         return;
     }
     state.activeHint = hint;
+    state.playHintsUsed = (state.playHintsUsed || 0) + 1;
     if ((hint.level || 1) >= (hint.maxLevel || 3) && hint.targetCell) {
-        state.selectedCell = { r: hint.targetCell.r, c: hint.targetCell.c };
+        state.selectedCell = { r: state.activeHint.targetCell.r, c: state.activeHint.targetCell.c };
     }
+    saveDraftToStorage();
     renderAll();
     requestAnimationFrame(() => scrollHintPanelIntoView(classicHintPanelEl));
 }
@@ -6077,21 +6952,21 @@ function getNonogramCellSizePx(rows, cols) {
         if (maxDim <= 5) return { cell: 38, rowHdr: 92, colHdr: 90, fontCls: 'text-sm' };
         if (maxDim <= 10) return { cell: 24, rowHdr: 92, colHdr: 90, fontCls: 'text-[11px]' };
         if (maxDim <= 15) return { cell: 21, rowHdr: 110, colHdr: 98, fontCls: 'text-[10px]' };
-        if (maxDim <= 25) return { cell: 18, rowHdr: 124, colHdr: 106, fontCls: 'text-[9px]' };
-        return { cell: 16, rowHdr: 132, colHdr: 112, fontCls: 'text-[9px]' };
+        if (maxDim <= 25) return { cell: 18, rowHdr: 140, colHdr: 106, fontCls: 'text-[9px]' };
+        return { cell: 16, rowHdr: 168, colHdr: 112, fontCls: 'text-[9px]' };
     }
     if (vpMode === 'mobile-landscape') {
         if (maxDim <= 5) return { cell: 34, rowHdr: 86, colHdr: 82, fontCls: 'text-xs' };
         if (maxDim <= 10) return { cell: 22, rowHdr: 92, colHdr: 84, fontCls: 'text-[10px]' };
         if (maxDim <= 15) return { cell: 20, rowHdr: 106, colHdr: 92, fontCls: 'text-[10px]' };
-        if (maxDim <= 25) return { cell: 17, rowHdr: 118, colHdr: 100, fontCls: 'text-[9px]' };
-        return { cell: 15, rowHdr: 126, colHdr: 106, fontCls: 'text-[9px]' };
+        if (maxDim <= 25) return { cell: 17, rowHdr: 140, colHdr: 100, fontCls: 'text-[9px]' };
+        return { cell: 15, rowHdr: 168, colHdr: 106, fontCls: 'text-[9px]' };
     }
     if (maxDim <= 5) return { cell: 46, rowHdr: 120, colHdr: 112, fontCls: 'text-sm' };
     if (maxDim <= 10) return { cell: 34, rowHdr: 132, colHdr: 118, fontCls: 'text-xs' };
     if (maxDim <= 15) return { cell: 26, rowHdr: 146, colHdr: 126, fontCls: 'text-[11px]' };
-    if (maxDim <= 25) return { cell: 20, rowHdr: 158, colHdr: 132, fontCls: 'text-[10px]' };
-    return { cell: 17, rowHdr: 164, colHdr: 136, fontCls: 'text-[9px]' };
+    if (maxDim <= 25) return { cell: 20, rowHdr: 168, colHdr: 132, fontCls: 'text-[10px]' };
+    return { cell: 17, rowHdr: 180, colHdr: 136, fontCls: 'text-[9px]' };
 }
 
 function autoSizeColTextarea(ta, maxH) {
@@ -6774,6 +7649,15 @@ function toggleNonogramAutoCross() {
 function _finishNonogramStrokeCheck() {
     const ng = state.nonogram;
     if (isNonogramSolvedByPlayer()) {
+        flushPlayTimerTick();
+        stopPlayTimer();
+        const dk = normalizeDailyKey(ng.dailyKey, 'nonogram');
+        let isNewBest = false;
+        if (dk && dk.pack) {
+            const res = recordPackCompletion(dk, ng.playElapsedMs, ng.playHintsUsed);
+            isNewBest = res.isNewBest;
+        }
+        ng.lastWinNewBest = isNewBest;
         ng.solutionGrid = ng.playerGrid.map(row => row.map(v => (v === 1 ? 1 : 0)));
         ng.isSolved = true;
         ng.isPlayMode = false;
@@ -6782,14 +7666,36 @@ function _finishNonogramStrokeCheck() {
         ng.hintState = null;
         ng.statusText = 'Solved by Player';
         ng.statusKind = 'success';
-        ng.resultMessage = `Congratulations! You completed the ${ng.rows}\u00d7${ng.cols} Nonogram puzzle!`;
+        const winInfo = buildWinResultDetails('nonogram', dk, ng.playElapsedMs, ng.playHintsUsed, isNewBest);
+        ng.resultMessage = winInfo.detail;
         saveDraftToStorage();
         buildNonogramBoardDOM();
         renderNonogramPlayGrid();
         validateNonogramState(false);
         renderNonogramResultPanel();
         updateControlsUI();
-        showPlayWinNotice(ng.dailyKey);
+        showPlayWinNotice(dk, {
+            elapsedMs: ng.playElapsedMs,
+            hintsUsed: ng.playHintsUsed,
+            isNewBest,
+        });
+        if (dk && dk.pack && !winInfo.pictureName && !_playPackCache.nonogram) {
+            fetchPlayPackData('nonogram')
+                .then(() => {
+                    const curDk = normalizeDailyKey(state.nonogram.dailyKey, 'nonogram');
+                    if (curDk && curDk.pack === dk.pack && curDk.n === dk.n && state.nonogram.isSolved && state.nonogram.statusText === 'Solved by Player') {
+                        const updated = buildWinResultDetails('nonogram', curDk, state.nonogram.playElapsedMs, state.nonogram.playHintsUsed, state.nonogram.lastWinNewBest);
+                        state.nonogram.resultMessage = updated.detail;
+                        renderNonogramResultPanel();
+                        updateControlsUI();
+                        showBanner('success', updated.detail, {
+                            title: updated.title,
+                            detail: updated.detail,
+                        });
+                    }
+                })
+                .catch(() => {});
+        }
         return true;
     }
     saveDraftToStorage();
@@ -7193,6 +8099,9 @@ function resizeNonogramGrid(newRows, newCols) {
     ng.isSolved = false;
     ng.hideSolution = false;
     ng.dailyKey = null;
+    ng.playElapsedMs = 0;
+    ng.playHintsUsed = 0;
+    ng.lastWinNewBest = false;
     ng.solveMs = null;
     ng.steps = null;
     hideBanner();
@@ -7224,6 +8133,9 @@ function resetNonogramBoard(pushHistory = false) {
     ng.isSolved = false;
     ng.hideSolution = false;
     ng.dailyKey = null;
+    ng.playElapsedMs = 0;
+    ng.playHintsUsed = 0;
+    ng.lastWinNewBest = false;
     ng.solveMs = null;
     ng.steps = null;
     ng.statusText = 'Input Ready';
@@ -7306,6 +8218,9 @@ async function startNonogramPlayMode() {
         ng.hintState = null;
         ng.selectedPlayCell = { r: 0, c: 0 };
         ng.lastPlayCell = null;
+        ng.playElapsedMs = 0;
+        ng.playHintsUsed = 0;
+        ng.lastWinNewBest = false;
         ng.statusText = 'Play Mode';
         ng.statusKind = 'neutral';
         ng.resultMessage = `Playing ${ng.rows}\u00d7${ng.cols} puzzle. Left-click/drag to fill, right-click for \u00d7, or click Hint.`;
@@ -7361,6 +8276,9 @@ function exitNonogramPlayToSetup() {
     ng.hintState = null;
     ng.lastPlayCell = null;
     ng.solutionGrid = null;
+    ng.playElapsedMs = 0;
+    ng.playHintsUsed = 0;
+    ng.lastWinNewBest = false;
     ng.solveMs = null;
     ng.steps = null;
     saveDraftToStorage();
@@ -8146,6 +9064,8 @@ async function handleNonogramHintClick() {
         level: 1,
         hint,
     };
+    ng.playHintsUsed = (ng.playHintsUsed || 0) + 1;
+    saveDraftToStorage();
     renderNonogramPlayGrid();
     validateNonogramState(false);
     updateControlsUI();
@@ -8326,6 +9246,9 @@ async function handleNonogramImageFile(file) {
         ng.lastPlayCell = null;
         ng.hideSolution = false;
         ng.dailyKey = null;
+        ng.playElapsedMs = 0;
+        ng.playHintsUsed = 0;
+        ng.lastWinNewBest = false;
 
         if (data.auto_solved && data.solution_grid) {
             ng.solutionGrid = data.solution_grid;
@@ -8477,6 +9400,9 @@ async function solveNonogramManual() {
         ng.solutionGrid = solutionGrid;
         ng.isSolved = true;
         ng.hideSolution = false;
+        ng.playElapsedMs = 0;
+        ng.playHintsUsed = 0;
+        ng.lastWinNewBest = false;
         ng.solveMs = solveMs ?? 0;
         ng.steps = steps ?? 0;
         ng.statusText = 'Solved';
@@ -8693,6 +9619,9 @@ async function handleImageFile(file) {
                 state.playUndoStack = [];
                 state.uncertainCells = new Set((data.uncertain_cells || []).map(([r, c]) => `${r},${c}`));
                 state.dailyKey = null;
+                state.playElapsedMs = 0;
+                state.playHintsUsed = 0;
+                state.lastWinNewBest = false;
                 saveDraftToStorage();
                 renderAll();
             }
@@ -8722,6 +9651,9 @@ async function handleImageFile(file) {
         state.playUndoStack = [];
         state.uncertainCells = new Set((data.uncertain_cells || []).map(([r, c]) => `${r},${c}`));
         state.dailyKey = null;
+        state.playElapsedMs = 0;
+        state.playHintsUsed = 0;
+        state.lastWinNewBest = false;
 
         if (data.extracted_only || !data.solution_grid) {
             state.solutionGrid = null;
@@ -8825,6 +9757,9 @@ async function solveManualPuzzle() {
         state.playUndoStack = [];
         state.isSolvedView = true;
         state.hideSolvedCells = false;
+        state.playElapsedMs = 0;
+        state.playHintsUsed = 0;
+        state.lastWinNewBest = false;
 
         const metaText = `Solved in ${data.solve_ms} ms`;
         solveMetaBadgeEl.textContent = metaText;
@@ -9052,7 +9987,19 @@ btnUndoPlaySideEl.addEventListener('click', undoSudoku);
 btnToggleNoteEl.addEventListener('click', (e) => { e.currentTarget.blur(); toggleNoteMode(); });
 btnToggleSolutionEl.addEventListener('click', toggleSudokuSolutionVisibility);
 if (btnPlayAgainSudokuEl) {
-    btnPlayAgainSudokuEl.addEventListener('click', resetPlayBoard);
+    btnPlayAgainSudokuEl.addEventListener('click', () => resetPlayBoard({ resetTimer: true }));
+}
+if (sudokuPlayTimerEl) {
+    sudokuPlayTimerEl.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        togglePlayTimerHidden();
+    });
+}
+if (nonogramPlayTimerEl) {
+    nonogramPlayTimerEl.addEventListener('click', (e) => {
+        e.currentTarget.blur();
+        togglePlayTimerHidden();
+    });
 }
 btnDownloadSudokuPngEl.addEventListener('click', downloadSudokuPNG);
 btnCopySudokuTextEl.addEventListener('click', copySudokuText);
@@ -9313,6 +10260,7 @@ const pathMode = pathModeMap[curPathname];
 const urlMode = (new URLSearchParams(window.location.search).get('mode') || '').toLowerCase();
 const initialModeOverride = pathMode
     || ((urlMode === 'killer' || urlMode === 'classic' || urlMode === 'nonogram') ? urlMode : null);
+_isTimerHidden = readTimerHiddenPref();
 loadDraftFromStorage(initialModeOverride);
 if (heroEl) heroEl.setAttribute('data-mode', state.gameMode);
 syncSeoMetaForMode(state.gameMode, false);
@@ -9329,14 +10277,60 @@ validateNonogramState(!(state.nonogram.isSolved || state.nonogram.isPlayMode));
 renderNonogramResultPanel();
 updateControlsUI();
 
-function handleCurrentHash() {
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+        flushPlayTimerTick();
+        stopPlayTimer();
+        if (isCurrentGameInProgress()) {
+            saveDraftToStorage();
+        }
+    } else {
+        syncPlayTimerState();
+    }
+});
+
+window.addEventListener('pagehide', () => {
+    flushPlayTimerTick();
+    stopPlayTimer();
+    if (isCurrentGameInProgress()) {
+        saveDraftToStorage();
+    }
+});
+
+function bindNextLevelLink(el) {
+    if (!el) return;
+    el.addEventListener('click', (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        const href = el.getAttribute('href') || '';
+        if (!href) return;
+        try {
+            const target = new URL(href, window.location.href);
+            const curPath = (window.location.pathname || '/').replace(/\/+$/, '').toLowerCase() || '/';
+            const targetPath = (target.pathname || '/').replace(/\/+$/, '').toLowerCase() || '/';
+            if (target.origin === window.location.origin && targetPath === curPath && target.hash.startsWith(PLAY_PACK_HASH_PREFIX)) {
+                _pendingPackBoardScroll = true;
+            }
+        } catch (err) {
+            // Ignore invalid href
+        }
+    });
+}
+bindNextLevelLink(btnNextLevelSudokuEl);
+bindNextLevelLink(btnNextLevelNonogramEl);
+
+function handleCurrentHash(isInitialLoad = false) {
     const h = window.location.hash || '';
+    const fromNextClick = _pendingPackBoardScroll;
+    _pendingPackBoardScroll = false;
     if (!h) return;
     if (h.startsWith(SHARE_HASH_PREFIX)) {
         applySharedPuzzleFromHash(h);
     } else if (h === DAILY_HASH_TODAY || h.startsWith(DAILY_HASH_PREFIX)) {
         applyDailyPuzzleFromHash(h);
+    } else if (h.startsWith(PLAY_PACK_HASH_PREFIX)) {
+        const shouldScroll = fromNextClick || (Boolean(isInitialLoad) && !isPageReloadNavigation());
+        applyPackPuzzleFromHash(h, { scrollBoard: shouldScroll });
     }
 }
-handleCurrentHash();
-window.addEventListener('hashchange', handleCurrentHash);
+handleCurrentHash(true);
+window.addEventListener('hashchange', () => handleCurrentHash(false));

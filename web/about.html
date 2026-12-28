@@ -31,10 +31,13 @@
     <style>
         body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
         .site-header-nav a { white-space: nowrap; display: inline-flex; align-items: center; min-height: 40px; }
+        @media (min-width: 480px) and (max-width: 639px) {
+            .site-header-nav { gap: 0.625rem; font-size: 0.8125rem; }
+        }
         @media (max-width: 479px) {
             .site-header-inner { gap: 0.5rem; padding-left: 0.75rem; padding-right: 0.75rem; }
             .site-header-nav { gap: 0.75rem; }
-            .site-header-nav a.site-nav-about, .site-header-nav a.site-nav-contact { display: none; }
+            .site-header-nav a.g-hide-sm, .site-header-nav a.site-nav-about, .site-header-nav a.site-nav-contact { display: none; }
         }
         @media (max-width: 359px) {
             .site-header-nav { gap: 0.5rem; font-size: 0.8125rem; }
@@ -51,11 +54,12 @@
                 <span class="text-lg font-bold text-slate-800 tracking-tight">Puzzle<span class="text-indigo-600">Solver</span></span>
             </a>
             <nav aria-label="Site navigation" class="site-header-nav flex items-center gap-4 text-sm font-medium text-slate-600">
-                <a href="/" class="hover:text-indigo-600 transition-colors">Solver</a>
+                <a href="/" class="g-hide-sm hover:text-indigo-600 transition-colors">Solver</a>
                 <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily</a>
+                <a href="/play-sudoku" class="hover:text-indigo-600 transition-colors">Play</a>
                 <a href="/guides" class="hover:text-indigo-600 transition-colors">Guides</a>
-                <a href="/about" class="site-nav-about text-indigo-600 font-semibold">About</a>
-                <a href="/contact" class="site-nav-contact hover:text-indigo-600 transition-colors">Contact</a>
+                <a href="/about" class="g-hide-sm site-nav-about text-indigo-600 font-semibold">About</a>
+                <a href="/contact" class="g-hide-sm site-nav-contact hover:text-indigo-600 transition-colors">Contact</a>
             </nav>
         </div>
     </header>
@@ -105,6 +109,9 @@
                 <li><a href="/sudoku-solver" class="font-bold text-indigo-700 hover:underline">Classic Sudoku Solver (9&times;9):</a> Supports phone screenshots, web puzzles, and crisp newspaper captures with instant logical/backtracking solve and Play Mode.</li>
                 <li><a href="/nonogram-solver" class="font-bold text-indigo-700 hover:underline">Nonogram / Picross Solver (4&times;4 up to 35&times;35+):</a> Automatically detects grid size and row/column clue sequences across light, dark, and stylized puzzle apps, flagging uncertain digits for one-click review.</li>
             </ul>
+            <p class="text-sm sm:text-base text-slate-600 leading-relaxed pt-1">
+                You can also practise with puzzles grouped by level (<a href="/play-sudoku" class="font-semibold text-indigo-700 hover:underline">Sudoku</a>, <a href="/play-killer-sudoku" class="font-semibold text-indigo-700 hover:underline">Killer Sudoku</a>, and <a href="/play-nonograms" class="font-semibold text-indigo-700 hover:underline">Nonograms</a>), or draw your own puzzle in the <a href="/nonogram-maker" class="font-semibold text-indigo-700 hover:underline">Nonogram maker</a>.
+            </p>
         </section>
     </main>
 
@@ -117,6 +124,8 @@
                 <a href="/sudoku-solver" class="hover:text-indigo-600 transition-colors">Sudoku Solver</a>
                 <a href="/nonogram-solver" class="hover:text-indigo-600 transition-colors">Nonogram Solver</a>
                 <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily Puzzles</a>
+                <a href="/play-sudoku" class="hover:text-indigo-600 transition-colors">Play by Level</a>
+                <a href="/nonogram-maker" class="hover:text-indigo-600 transition-colors">Nonogram Maker</a>
                 <a href="/printable-puzzles" class="hover:text-indigo-600 transition-colors">Printable Puzzles</a>
                 <a href="/guides" class="hover:text-indigo-600 transition-colors">Guides</a>
                 <a href="/killer-sudoku-combinations" class="hover:text-indigo-600 transition-colors">Killer Combinations</a>

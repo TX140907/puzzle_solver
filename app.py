@@ -866,6 +866,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                 "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
                 "font-src 'self' https://fonts.gstatic.com data:; "
                 "img-src 'self' data: blob:; "
+                "worker-src 'self' blob:; "
                 "connect-src 'self'; "
                 "manifest-src 'self'; "
                 "object-src 'none'; "
@@ -1029,6 +1030,10 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             "/killer-sudoku-combinations": ("killer-sudoku-combinations.html", "text/html; charset=utf-8", True),
             "/daily": ("daily.html", "text/html; charset=utf-8", True),
             "/guides": ("guides.html", "text/html; charset=utf-8", True),
+            "/play-sudoku": ("play-sudoku.html", "text/html; charset=utf-8", True),
+            "/play-killer-sudoku": ("play-killer-sudoku.html", "text/html; charset=utf-8", True),
+            "/play-nonograms": ("play-nonograms.html", "text/html; charset=utf-8", True),
+            "/nonogram-maker": ("nonogram-maker.html", "text/html; charset=utf-8", True),
             "/sudoku-techniques": ("sudoku-techniques.html", "text/html; charset=utf-8", True),
             "/killer-sudoku-rule-of-45": ("killer-sudoku-rule-of-45.html", "text/html; charset=utf-8", True),
             "/how-to-solve-nonograms": ("how-to-solve-nonograms.html", "text/html; charset=utf-8", True),
@@ -1063,9 +1068,16 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             "/cage-calculator.js": ("cage-calculator.js", "application/javascript; charset=utf-8", False),
             "/daily.js": ("daily.js", "application/javascript; charset=utf-8", False),
             "/printable.js": ("printable.js", "application/javascript; charset=utf-8", False),
+            "/play.js": ("play.js", "application/javascript; charset=utf-8", False),
+            "/nonogram-maker.js": ("nonogram-maker.js", "application/javascript; charset=utf-8", False),
             "/styles.css": ("styles.css", "text/css; charset=utf-8", False),
             "/guide.css": ("guide.css", "text/css; charset=utf-8", False),
+            "/play.css": ("play.css", "text/css; charset=utf-8", False),
+            "/nonogram-maker.css": ("nonogram-maker.css", "text/css; charset=utf-8", False),
             "/printable-packs/killer.json": ("printable-packs/killer.json", "application/json; charset=utf-8", False),
+            "/play-packs/classic.json": ("play-packs/classic.json", "application/json; charset=utf-8", False),
+            "/play-packs/killer.json": ("play-packs/killer.json", "application/json; charset=utf-8", False),
+            "/play-packs/nonogram.json": ("play-packs/nonogram.json", "application/json; charset=utf-8", False),
             **{
                 f"/daily-data/{ym}.json": (f"daily-data/{ym}.json", "application/json; charset=utf-8", False)
                 for ym in ["2026-12", *(f"2027-{m:02d}" for m in range(1, 13))]

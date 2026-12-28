@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Turn a picture or drawing into a Nonogram in your browser with live clues, a unique-solution check, share links, PNG export, and print sheets.">
+    <meta name="theme-color" content="#4f46e5">
+    <link rel="canonical" href="https://puzzlesolver.xyz/nonogram-maker">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="PuzzleSolver">
+    <meta property="og:title" content="Nonogram Maker: Turn a Picture into a Nonogram | PuzzleSolver">
+    <meta property="og:description" content="Turn a picture or drawing into a Nonogram in your browser with live clues, a unique-solution check, share links, PNG export, and print sheets.">
+    <meta property="og:url" content="https://puzzlesolver.xyz/nonogram-maker">
+    <meta property="og:image" content="https://puzzlesolver.xyz/og-image.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Nonogram Maker: Turn a Picture into a Nonogram | PuzzleSolver">
+    <meta name="twitter:description" content="Turn a picture or drawing into a Nonogram in your browser with live clues, a unique-solution check, share links, PNG export, and print sheets.">
+    <meta name="twitter:image" content="https://puzzlesolver.xyz/og-image.png">
+    <title>Nonogram Maker: Turn a Picture into a Nonogram | PuzzleSolver</title>
+    <script id="page-jsonld" type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebApplication",
+          "name": "Nonogram Maker",
+          "url": "https://puzzlesolver.xyz/nonogram-maker",
+          "description": "Turn a picture or drawing into a Nonogram in your browser with live clues, a unique-solution check, share links, PNG export, and print sheets.",
+          "applicationCategory": "GameApplication",
+          "operatingSystem": "Any",
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+          }
+        },
+        {
+          "@type": "BreadcrumbList",
+          "itemListElement": [
+            {
+              "@type": "ListItem",
+              "position": 1,
+              "name": "Home",
+              "item": "https://puzzlesolver.xyz/"
+            },
+            {
+              "@type": "ListItem",
+              "position": 2,
+              "name": "Guides",
+              "item": "https://puzzlesolver.xyz/guides"
+            },
+            {
+              "@type": "ListItem",
+              "position": 3,
+              "name": "Nonogram Maker",
+              "item": "https://puzzlesolver.xyz/nonogram-maker"
+            }
+          ]
+        }
+      ]
+    }
+    </script>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+    <link rel="icon" type="image/png" sizes="96x96" href="/icon-96.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="/styles.css?v=20261202">
+    <link rel="stylesheet" href="/guide.css?v=20261229">
+    <link rel="stylesheet" href="/nonogram-maker.css?v=20261229">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="/nonogram-maker.js?v=20261229" defer></script>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+    <header class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-50">
+        <div class="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
+            <a href="/" class="flex items-center gap-2 shrink-0 hover:opacity-90 transition-opacity">
+                <svg class="w-7 h-7 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"></path>
+                </svg>
+                <span class="text-lg font-bold text-slate-800 tracking-tight">Puzzle<span class="text-indigo-600">Solver</span></span>
+            </a>
+            <nav aria-label="Site navigation" class="flex items-center gap-4 text-sm font-medium text-slate-600">
+                <a href="/" class="g-hide-sm hover:text-indigo-600 transition-colors">Solver</a>
+                <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily</a>
+                <a href="/play-sudoku" class="hover:text-indigo-600 transition-colors">Play</a>
+                <a href="/guides" class="hover:text-indigo-600 transition-colors">Guides</a>
+                <a href="/about" class="g-hide-sm hover:text-indigo-600 transition-colors">About</a>
+                <a href="/contact" class="g-hide-sm hover:text-indigo-600 transition-colors">Contact</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="g-main nm-main flex-1">
+        <article class="g-article nm-article">
+            <nav class="g-crumbs" aria-label="Breadcrumb">
+                <ol>
+                    <li><a href="/">Home</a></li>
+                    <li><a href="/guides">Guides</a></li>
+                    <li aria-current="page">Nonogram maker</li>
+                </ol>
+            </nav>
+
+            <h1>Nonogram maker</h1>
+            <p class="g-lead">Upload a picture or draw by hand to make a Nonogram with live clues, a unique-solution check, a play link, a PNG export, and a printable sheet.</p>
+
+            <div id="nm-tool" class="nm-tool" role="region" aria-label="Nonogram maker tool">
+                <div class="nm-upload-area">
+                    <input id="nm-file-input" class="nm-file-input" type="file" accept="image/*">
+                    <label for="nm-file-input" class="nm-btn nm-upload-label">Choose a picture</label>
+                    <p class="nm-upload-hint">Drop or paste an image onto this box. Pictures stay in your browser.</p>
+                    <p id="nm-image-error" class="nm-error-msg" role="alert" hidden></p>
+                </div>
+
+                <div class="nm-editor-col">
+                    <div class="nm-editor-card">
+                        <div id="nm-canvas-scroll" class="nm-canvas-scroll">
+                            <canvas id="nm-canvas" class="nm-canvas" width="400" height="396" tabindex="0" role="application" aria-label="Nonogram drawing grid. Use arrow keys to move and Space to toggle cells."></canvas>
+                        </div>
+                        <p id="nm-grid-caption" class="nm-editor-caption"><span class="nm-hint-pointer">Click or drag to draw. Arrow keys move, Space toggles a cell.</span><span class="nm-hint-touch">Tap or drag to draw.</span></p>
+                        <p id="nm-live-a11y" class="sr-only" aria-live="polite"></p>
+                    </div>
+
+                    <div id="nm-status" class="nm-status" data-state="checking" role="status" aria-live="polite">
+                        <span id="nm-status-icon" class="nm-status-icon" aria-hidden="true"></span>
+                        <span id="nm-status-text" class="nm-status-text">Checking solutions&hellip;</span>
+                        <button id="nm-btn-fix" type="button" class="nm-btn nm-btn-fix nm-btn-sm" hidden>Fix it for me</button>
+                    </div>
+                </div>
+
+                <div class="nm-controls-rest">
+                    <div id="nm-picture-panel" class="nm-panel" hidden>
+                        <p class="nm-group-label">Picture adjustments</p>
+                        <div class="nm-field">
+                            <label for="nm-darkness" class="nm-label">
+                                <span>Darkness</span>
+                                <span id="nm-darkness-val" class="nm-label-val">128</span>
+                            </label>
+                            <input id="nm-darkness" class="nm-range" type="range" min="1" max="254" step="1" value="128">
+                        </div>
+                        <label class="nm-check">
+                            <input id="nm-invert" type="checkbox">
+                            <span>Invert</span>
+                        </label>
+                        <label class="nm-check">
+                            <input id="nm-crop" type="checkbox" checked>
+                            <span>Crop to subject</span>
+                        </label>
+                    </div>
+
+                    <div class="nm-panel">
+                        <p class="nm-group-label">Grid size</p>
+                        <div class="nm-presets" role="group" aria-label="Size presets">
+                            <button type="button" class="nm-btn-chip" data-size="10" aria-pressed="true">10&times;10</button>
+                            <button type="button" class="nm-btn-chip" data-size="15" aria-pressed="false">15&times;15</button>
+                            <button type="button" class="nm-btn-chip" data-size="20" aria-pressed="false">20&times;20</button>
+                            <button type="button" class="nm-btn-chip" data-size="25" aria-pressed="false">25&times;25</button>
+                            <button type="button" class="nm-btn-chip" data-size="30" aria-pressed="false">30&times;30</button>
+                        </div>
+                        <div class="nm-custom-size">
+                            <div class="nm-field">
+                                <label for="nm-width" class="nm-label">Width</label>
+                                <input id="nm-width" class="nm-input" type="number" min="5" max="35" value="10" inputmode="numeric">
+                            </div>
+                            <div class="nm-field">
+                                <label for="nm-height" class="nm-label">Height</label>
+                                <input id="nm-height" class="nm-input" type="number" min="5" max="35" value="10" inputmode="numeric">
+                            </div>
+                            <button id="nm-btn-resize" type="button" class="nm-btn-secondary">Set</button>
+                        </div>
+                    </div>
+
+                    <div class="nm-panel">
+                        <p class="nm-group-label">Tools</p>
+                        <div class="nm-btn-row" role="group" aria-label="Drawing tool">
+                            <button id="nm-tool-draw" type="button" class="nm-btn-chip" aria-pressed="true">Draw</button>
+                            <button id="nm-tool-erase" type="button" class="nm-btn-chip" aria-pressed="false">Erase</button>
+                        </div>
+                        <div class="nm-btn-row">
+                            <button id="nm-btn-undo" type="button" class="nm-btn-secondary" disabled>Undo</button>
+                            <button id="nm-btn-clear" type="button" class="nm-btn-secondary">Clear</button>
+                        </div>
+                    </div>
+
+                </div>
+
+                <div class="nm-share-col">
+                    <div class="nm-panel">
+                        <div class="nm-field">
+                            <label for="nm-title" class="nm-label">Puzzle title (optional)</label>
+                            <input id="nm-title" class="nm-input" type="text" maxlength="40" placeholder="e.g. Heart">
+                        </div>
+                    </div>
+
+                    <div class="nm-panel">
+                        <p class="nm-group-label">Play, share &amp; save</p>
+                        <div class="nm-actions-grid">
+                            <a id="nm-btn-play" class="nm-btn" href="/nonogram-solver">Play it</a>
+                            <button id="nm-btn-copy" type="button" class="nm-btn-secondary">Copy link</button>
+                        </div>
+                        <p id="nm-ambiguous-note" class="nm-note" hidden>Players may end up with a different picture.</p>
+                        <p id="nm-link-error" class="nm-error-msg" role="alert" hidden></p>
+                        <p id="nm-copy-feedback" class="nm-copy-feedback" role="status" hidden></p>
+                        <div id="nm-copy-fallback" class="nm-copy-fallback" hidden>
+                            <label for="nm-copy-input" class="nm-label">Copy this link</label>
+                            <input id="nm-copy-input" class="nm-input" type="text" readonly>
+                        </div>
+                        <div class="nm-png-row">
+                            <select id="nm-png-mode" class="nm-select" aria-label="PNG export type">
+                                <option value="puzzle">Puzzle</option>
+                                <option value="answer">Answer</option>
+                            </select>
+                            <button id="nm-btn-png" type="button" class="nm-btn-secondary">Save PNG</button>
+                        </div>
+                        <label class="nm-check">
+                            <input id="nm-print-answer" type="checkbox" checked>
+                            <span>Include the answer when printing</span>
+                        </label>
+                        <button id="nm-btn-print" type="button" class="nm-btn-secondary nm-btn-block">Print</button>
+                    </div>
+                </div>
+            </div>
+
+            <section aria-labelledby="nm-howto-heading">
+                <h2 id="nm-howto-heading">How to make a Nonogram</h2>
+                <ol class="g-steps">
+                    <li><strong>Pick a size or upload a picture.</strong> Use a preset such as 10&times;10 or 15&times;15, or choose any width and height from 5 to 35. Upload, drop, or paste an image to convert it automatically.</li>
+                    <li><strong>Adjust the image if needed.</strong> Move the Darkness slider to fill more or fewer squares, toggle Invert if the subject and background are swapped, and keep Crop to subject on to trim blank edges.</li>
+                    <li><strong>Refine the grid by hand.</strong> Click, drag, or use the arrow keys and Space to fill or clear cells. Row and column clues update live around the grid.</li>
+                    <li><strong>Check uniqueness and share.</strong> Confirm the status line says &ldquo;One solution. Ready to share.&rdquo; (or click &ldquo;Fix it for me&rdquo; if cells are outlined), then play it, copy the link, save a PNG, or print it.</li>
+                </ol>
+            </section>
+
+            <section aria-labelledby="nm-tips-heading">
+                <h2 id="nm-tips-heading">Tips for pictures that work well</h2>
+                <ul>
+                    <li><strong>Start with strong silhouettes.</strong> Simple icons, animals, letters, and bold shapes stay recognizable at 10&times;10 to 20&times;20.</li>
+                    <li><strong>Use high contrast.</strong> A dark subject on a plain light background (or the reverse) converts much more cleanly than busy photos or gradients.</li>
+                    <li><strong>Avoid thin one-pixel lines.</strong> At smaller grid sizes, very thin strokes often break apart; pick a larger size or nudge Darkness higher.</li>
+                    <li><strong>Tidy up corners by hand.</strong> Removing stray dots or filling a small gap often turns an ambiguous grid into a clean, uniquely solvable puzzle.</li>
+                </ul>
+            </section>
+
+            <div class="ad-slot" data-ad-slot hidden></div>
+
+            <section aria-labelledby="nm-faq-heading">
+                <h2 id="nm-faq-heading">Frequently asked questions</h2>
+                <div class="g-faq">
+                    <details>
+                        <summary>What does &ldquo;one solution&rdquo; mean?</summary>
+                        <p>It means only one filled-and-empty pattern matches all the row and column clues. If more than one pattern fits, the ambiguous cells are outlined so you can tweak them or try &ldquo;Fix it for me&rdquo; before sharing.</p>
+                    </details>
+                    <details>
+                        <summary>Are my pictures uploaded anywhere?</summary>
+                        <p>No. Pictures are decoded and converted locally in your browser and never leave your device. Only your current drawing, size, and title are saved in your browser&rsquo;s local storage so your work stays after a refresh.</p>
+                    </details>
+                    <details>
+                        <summary>What grid sizes can I make?</summary>
+                        <p>You can pick any width and height from 5 to 35 cells, including rectangular grids such as 15&times;20. Presets for 10&times;10, 15&times;15, 20&times;20, 25&times;25, and 30&times;30 are one click away.</p>
+                    </details>
+                    <details>
+                        <summary>Can I play my puzzle on my phone?</summary>
+                        <p>Yes. Click &ldquo;Play it&rdquo; or copy the share link to open your puzzle in the interactive solver on a phone, tablet, or computer. The grid also supports touch drawing without scrolling the page while you draw.</p>
+                    </details>
+                </div>
+            </section>
+
+            <nav class="g-related" aria-labelledby="nm-related-heading">
+                <h2 id="nm-related-heading">Related pages</h2>
+                <ul>
+                    <li><a href="/nonogram-solver">Nonogram solver</a></li>
+                    <li><a href="/how-to-solve-nonograms">How to solve Nonograms</a></li>
+                    <li><a href="/play-nonograms">Play Nonograms by level</a></li>
+                    <li><a href="/printable-puzzles">Printable puzzles</a></li>
+                </ul>
+            </nav>
+        </article>
+    </main>
+
+    <div id="nm-print-root" class="nm-print-root" aria-hidden="true"></div>
+
+    <footer class="bg-white border-t border-slate-200 mt-auto">
+        <div class="max-w-5xl mx-auto px-4 py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs sm:text-sm text-slate-500">
+            <div>&copy; 2026 <span class="font-semibold text-slate-700">PuzzleSolver</span></div>
+            <nav aria-label="Footer navigation" class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs">
+                <a href="/" class="hover:text-indigo-600 transition-colors">Home</a>
+                <a href="/killer-sudoku-solver" class="hover:text-indigo-600 transition-colors">Killer Sudoku Solver</a>
+                <a href="/sudoku-solver" class="hover:text-indigo-600 transition-colors">Sudoku Solver</a>
+                <a href="/nonogram-solver" class="hover:text-indigo-600 transition-colors">Nonogram Solver</a>
+                <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily Puzzles</a>
+                <a href="/play-sudoku" class="hover:text-indigo-600 transition-colors">Play by Level</a>
+                <a href="/nonogram-maker" class="text-indigo-600 font-semibold">Nonogram Maker</a>
+                <a href="/printable-puzzles" class="hover:text-indigo-600 transition-colors">Printable Puzzles</a>
+                <a href="/guides" class="hover:text-indigo-600 transition-colors">Guides</a>
+                <a href="/killer-sudoku-combinations" class="hover:text-indigo-600 transition-colors">Killer Combinations</a>
+                <a href="/about" class="hover:text-indigo-600 transition-colors">About</a>
+                <a href="/privacy" class="hover:text-indigo-600 transition-colors">Privacy</a>
+                <a href="/terms" class="hover:text-indigo-600 transition-colors">Terms</a>
+                <a href="/contact" class="hover:text-indigo-600 transition-colors">Contact</a>
+            </nav>
+        </div>
+    </footer>
+</body>
+</html>
