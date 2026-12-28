@@ -1,0 +1,214 @@
+{
+ "easy": {
+  "count": 24,
+  "sizes": [
+   "5x5",
+   "10x10"
+  ],
+  "size_counts": {
+   "5x5": 12,
+   "10x10": 12
+  },
+  "techniques": {
+   "Line overlap": 24
+  },
+  "d": [
+   16,
+   46.5,
+   81
+  ],
+  "rounds": [
+   1,
+   3.0,
+   5
+  ],
+  "open_lines_per_round": 7.2,
+  "lookaheads": [
+   0,
+   0.0,
+   0
+  ],
+  "lookaheads_random_ties": [
+   0,
+   0
+  ],
+  "longest_contradiction": 0,
+  "longest_contradiction_random_ties": 0,
+  "stuck_points_missed_by_40_cell_hint_probe": 0,
+  "cells_open_after_line_logic": [
+   0,
+   0.0,
+   0
+  ]
+ },
+ "medium": {
+  "count": 24,
+  "sizes": [
+   "10x10",
+   "15x15",
+   "20x20"
+  ],
+  "size_counts": {
+   "10x10": 8,
+   "15x15": 12,
+   "20x20": 4
+  },
+  "techniques": {
+   "Line overlap": 23,
+   "Full line logic": 1
+  },
+  "d": [
+   82,
+   142.5,
+   206
+  ],
+  "rounds": [
+   3,
+   5.0,
+   10
+  ],
+  "open_lines_per_round": 8.7,
+  "lookaheads": [
+   0,
+   0.0,
+   0
+  ],
+  "lookaheads_random_ties": [
+   0,
+   0
+  ],
+  "longest_contradiction": 0,
+  "longest_contradiction_random_ties": 0,
+  "stuck_points_missed_by_40_cell_hint_probe": 0,
+  "cells_open_after_line_logic": [
+   0,
+   0.0,
+   0
+  ]
+ },
+ "hard": {
+  "count": 24,
+  "sizes": [
+   "15x15",
+   "20x20"
+  ],
+  "size_counts": {
+   "15x15": 8,
+   "20x20": 16
+  },
+  "techniques": {
+   "Line overlap": 23,
+   "Full line logic": 1
+  },
+  "d": [
+   229,
+   298.5,
+   827
+  ],
+  "rounds": [
+   5,
+   9.0,
+   31
+  ],
+  "open_lines_per_round": 8.2,
+  "lookaheads": [
+   0,
+   0.0,
+   0
+  ],
+  "lookaheads_random_ties": [
+   0,
+   0
+  ],
+  "longest_contradiction": 0,
+  "longest_contradiction_random_ties": 0,
+  "stuck_points_missed_by_40_cell_hint_probe": 0,
+  "cells_open_after_line_logic": [
+   0,
+   0.0,
+   0
+  ]
+ },
+ "expert": {
+  "count": 24,
+  "sizes": [
+   "20x20",
+   "25x25"
+  ],
+  "size_counts": {
+   "20x20": 22,
+   "25x25": 2
+  },
+  "techniques": {
+   "Lookahead": 24
+  },
+  "d": [
+   276,
+   547.0,
+   1165
+  ],
+  "rounds": [
+   11,
+   19.5,
+   40
+  ],
+  "open_lines_per_round": 5.2,
+  "lookaheads": [
+   2,
+   3.0,
+   6
+  ],
+  "lookaheads_random_ties": [
+   1,
+   6
+  ],
+  "longest_contradiction": 14,
+  "longest_contradiction_random_ties": 14,
+  "stuck_points_missed_by_40_cell_hint_probe": 7,
+  "cells_open_after_line_logic": [
+   13,
+   57.0,
+   361
+  ]
+ },
+ "insane": {
+  "count": 24,
+  "sizes": [
+   "25x25"
+  ],
+  "size_counts": {
+   "25x25": 24
+  },
+  "techniques": {
+   "Lookahead": 24
+  },
+  "d": [
+   1285,
+   2251.5,
+   5142
+  ],
+  "rounds": [
+   30,
+   58.5,
+   126
+  ],
+  "open_lines_per_round": 3.0,
+  "lookaheads": [
+   14,
+   17.0,
+   35
+  ],
+  "lookaheads_random_ties": [
+   8,
+   35
+  ],
+  "longest_contradiction": 14,
+  "longest_contradiction_random_ties": 14,
+  "stuck_points_missed_by_40_cell_hint_probe": 68,
+  "cells_open_after_line_logic": [
+   77,
+   360.5,
+   625
+  ]
+ }
+}

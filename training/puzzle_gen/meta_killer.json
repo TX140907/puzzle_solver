@@ -1,0 +1,111 @@
+{
+ "easy": {
+  "count": 40,
+  "givens": [
+   10,
+   14
+  ],
+  "cages": [
+   30,
+   36
+  ],
+  "cageSize": [
+   1,
+   4
+  ],
+  "techniques": {
+   "Cage Combinations": 40
+  },
+  "d": [
+   86,
+   114.5,
+   141
+  ]
+ },
+ "medium": {
+  "count": 40,
+  "givens": [
+   0,
+   0
+  ],
+  "cages": [
+   29,
+   33
+  ],
+  "cageSize": [
+   1,
+   4
+  ],
+  "techniques": {
+   "Rule of 45 (2 cells)": 21,
+   "Rule of 45": 12,
+   "Rule of 45 (3 cells)": 7
+  },
+  "d": [
+   181,
+   266.0,
+   308
+  ]
+ },
+ "hard": {
+  "count": 40,
+  "givens": [
+   0,
+   0
+  ],
+  "cages": [
+   25,
+   30
+  ],
+  "cageSize": [
+   1,
+   5
+  ],
+  "techniques": {
+   "Mandatory Digit in Cage": 8,
+   "Locked Candidates": 7,
+   "Rule of 45 (2 rows)": 5,
+   "Rule of 45 (2 columns)": 5,
+   "Rule of 45 (3 columns)": 4,
+   "Hidden Pair": 3,
+   "Rule of 45 (3 rows)": 3,
+   "Rule of 45 (3 columns, 2 cells)": 2,
+   "Rule of 45 (3 rows, 2 cells)": 1,
+   "Rule of 45 (2 columns, 2 cells)": 1,
+   "Rule of 45 (2 rows, 2 cells)": 1
+  },
+  "d": [
+   272,
+   402.5,
+   482
+  ]
+ },
+ "expert": {
+  "count": 40,
+  "givens": [
+   0,
+   0
+  ],
+  "cages": [
+   24,
+   28
+  ],
+  "cageSize": [
+   1,
+   5
+  ],
+  "techniques": {
+   "Virtual Cage": 13,
+   "Virtual Cage Mandatory Digit": 9,
+   "Hidden Triple": 8,
+   "XY-Wing": 5,
+   "Skyscraper": 4,
+   "Naked Triple": 1
+  },
+  "d": [
+   484,
+   535.0,
+   711
+  ]
+ }
+}

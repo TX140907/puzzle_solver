@@ -1,0 +1,134 @@
+{
+ "easy": {
+  "count": 60,
+  "givens": [
+   37,
+   38
+  ],
+  "techniques": {
+   "Hidden Single": 60
+  },
+  "effort": [
+   7,
+   11.0,
+   22
+  ],
+  "open_moves_median": 11.0,
+  "longest_chain": 0,
+  "tier": [
+   1
+  ]
+ },
+ "medium": {
+  "count": 60,
+  "givens": [
+   29,
+   31
+  ],
+  "techniques": {
+   "Hidden Single": 60
+  },
+  "effort": [
+   13,
+   24.0,
+   38
+  ],
+  "open_moves_median": 7.2,
+  "longest_chain": 0,
+  "tier": [
+   1
+  ]
+ },
+ "hard": {
+  "count": 60,
+  "givens": [
+   23,
+   28
+  ],
+  "techniques": {
+   "Locked Candidates": 34,
+   "Naked Pair": 18,
+   "Hidden Pair": 8
+  },
+  "effort": [
+   62,
+   91.5,
+   180
+  ],
+  "open_moves_median": 4.1,
+  "longest_chain": 0,
+  "tier": [
+   2
+  ]
+ },
+ "expert": {
+  "count": 60,
+  "givens": [
+   24,
+   28
+  ],
+  "techniques": {
+   "XY-Wing": 23,
+   "Skyscraper": 14,
+   "X-Wing": 7,
+   "Naked Triple": 6,
+   "Hidden Triple": 5,
+   "Swordfish": 5
+  },
+  "effort": [
+   93,
+   151.5,
+   289
+  ],
+  "open_moves_median": 3.9,
+  "longest_chain": 0,
+  "tier": [
+   3
+  ]
+ },
+ "master": {
+  "count": 60,
+  "givens": [
+   25,
+   28
+  ],
+  "techniques": {
+   "W-Wing": 18,
+   "XYZ-Wing": 14,
+   "X-Chain": 14,
+   "Chain (AIC)": 8,
+   "XY-Chain": 6
+  },
+  "effort": [
+   167,
+   261.5,
+   502
+  ],
+  "open_moves_median": 4.0,
+  "longest_chain": 4,
+  "tier": [
+   4
+  ]
+ },
+ "extreme": {
+  "count": 60,
+  "givens": [
+   24,
+   28
+  ],
+  "techniques": {
+   "Contradiction Chain": 41,
+   "Long Chain (AIC)": 19
+  },
+  "effort": [
+   644,
+   1181.5,
+   1594
+  ],
+  "open_moves_median": 3.4,
+  "longest_chain": 12,
+  "tier": [
+   5
+  ]
+ }
+}

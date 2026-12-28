@@ -775,14 +775,22 @@ const PLAY_PACK_HASH_PREFIX = '#play=';
 const PLAY_PACK_PROGRESS_KEY = 'puzzle_solver_levels_v1';
 const TIMER_HIDDEN_STORAGE_KEY = 'puzzle_solver_timer_hidden_v1';
 const PACK_LEVELS_BY_MODE = {
-    classic: ['easy', 'medium', 'hard', 'expert'],
-    killer: ['easy', 'medium', 'hard'],
-    nonogram: ['5x5', '10x10', '15x15', '20x20'],
+    classic: ['easy', 'medium', 'hard', 'expert', 'master', 'extreme'],
+    killer: ['easy', 'medium', 'hard', 'expert'],
+    nonogram: ['easy', 'medium', 'hard', 'expert', 'insane'],
 };
+// Nonograms used to be grouped by size. Old links and drafts are mapped through the pack file's "alias" table.
+const LEGACY_NONOGRAM_LEVELS = ['5x5', '10x10', '15x15', '20x20'];
+const PLAY_PACK_DATA_VERSION = '20261230';
 const PACK_PAGE_PATH_BY_MODE = {
     classic: '/play-sudoku',
     killer: '/play-killer-sudoku',
     nonogram: '/play-nonograms',
+};
+const PACK_LEVEL_PAGE_SUFFIX_BY_MODE = {
+    classic: '-sudoku',
+    killer: '-killer-sudoku',
+    nonogram: '-nonograms',
 };
 const MODE_DISPLAY_NAME = {
     killer: 'Killer Sudoku',
@@ -956,6 +964,19 @@ function isValidPackLevel(mode, level) {
     return Boolean(allowed && typeof level === 'string' && allowed.includes(level));
 }
 
+function isLegacyPackLevel(mode, level) {
+    return mode === 'nonogram' && LEGACY_NONOGRAM_LEVELS.includes(level);
+}
+
+// Old size key -> { pack, n } of the same puzzle in the new levels, or null when the pack has no such entry
+function resolveLegacyPackLevel(packData, level, n) {
+    const list = packData && packData.alias && packData.alias[level];
+    const target = Array.isArray(list) ? list[n - 1] : null;
+    const match = typeof target === 'string' ? /^([a-z]+)-([1-9]\d{0,2})$/.exec(target) : null;
+    if (!match || !isValidPackLevel('nonogram', match[1])) return null;
+    return { pack: match[1], n: Number(match[2]) };
+}
+
 function isPackKey(raw, expectedMode = null) {
     const k = normalizeDailyKey(raw, expectedMode);
     return Boolean(k && k.pack);
@@ -966,15 +987,15 @@ function isDateDailyKey(raw, expectedMode = null) {
     return Boolean(k && k.date);
 }
 
-function formatPackLevelLabel(level, forNonogram = false) {
+function formatPackLevelLabel(level) {
     if (typeof level !== 'string' || !level) return '';
-    if (forNonogram) return level.replace('x', '\u00d7');
+    if (/^\d+x\d+$/.test(level)) return level.replace('x', '\u00d7');
     return level.charAt(0).toUpperCase() + level.slice(1);
 }
 
 function formatPackPillLabel(key) {
     if (!key || !key.pack) return '';
-    return `${formatPackLevelLabel(key.pack, key.mode === 'nonogram')} #${key.n}`;
+    return `${formatPackLevelLabel(key.pack)} #${key.n}`;
 }
 
 function getPackLevelHref(mode, level, n) {
@@ -983,8 +1004,13 @@ function getPackLevelHref(mode, level, n) {
     return `${routePath}#play=${level}-${n}`;
 }
 
-function getPackPagePath(mode) {
+function getPackPagePath(mode, level = '') {
+    if (isValidPackLevel(mode, level)) return `/${level}${PACK_LEVEL_PAGE_SUFFIX_BY_MODE[mode]}`;
     return PACK_PAGE_PATH_BY_MODE[mode] || '/play-sudoku';
+}
+
+function formatAllLevelLabel(mode, level) {
+    return isValidPackLevel(mode, level) ? `All ${formatPackLevelLabel(level)} puzzles` : 'All puzzles';
 }
 
 function readPackProgressMap() {
@@ -997,6 +1023,40 @@ function readPackProgressMap() {
     } catch (e) {
         return {};
     }
+}
+
+// Killer hard has new puzzles at these numbers since 2026-12-29: old ticks and times there belong to other puzzles.
+// Runs once per browser, here or in play.js, whichever page is opened first.
+const REPLACED_KILLER_HARD = [1, 2, 3, 5, 6, 8, 9, 12, 15, 17, 19, 20, 26, 28];
+const LEVELS_FIX_STORAGE_KEY = 'puzzle_solver_levels_fix_20261229';
+
+function clearReplacedKillerHardProgress() {
+    try {
+        if (localStorage.getItem(LEVELS_FIX_STORAGE_KEY) === '1') return;
+        const map = readPackProgressMap();
+        const bucket = map['killer:hard'];
+        if (bucket && typeof bucket === 'object' && !Array.isArray(bucket)) {
+            const stale = REPLACED_KILLER_HARD.filter(n => Object.prototype.hasOwnProperty.call(bucket, String(n)));
+            if (stale.length > 0) {
+                for (const n of stale) delete bucket[String(n)];
+                localStorage.setItem(PLAY_PACK_PROGRESS_KEY, JSON.stringify(map));
+            }
+        }
+        localStorage.setItem(LEVELS_FIX_STORAGE_KEY, '1');
+    } catch (e) {
+        // Ignore blocked storage
+    }
+}
+
+// A saved game keeps its level and number only while the pack still has the same puzzle there
+function dropPackKeyIfPuzzleChanged(key) {
+    const data = _playPackCache[key.mode];
+    const list = data && data.levels ? data.levels[key.pack] : null;
+    const built = Array.isArray(list) ? buildPackPayloadAndSolution(list[key.n - 1], key.mode) : null;
+    if (built && isSamePackPuzzleLoaded(key.pack, key.n, key.mode, built.decoded)) return;
+    if (key.mode === 'nonogram') state.nonogram.dailyKey = null;
+    else state.dailyKey = null;
+    saveDraftToStorage();
 }
 
 function recordPackCompletion(key, elapsedMs, hintsUsed) {
@@ -1043,10 +1103,10 @@ function recordPackCompletion(key, elapsedMs, hintsUsed) {
 }
 
 function getCachedPackPuzzleMeta(key) {
-    if (!key || !key.pack) return { loaded: false, levelLen: 0, title: '' };
+    if (!key || !key.pack) return { loaded: false, levelLen: 0, title: '', hardestStep: '' };
     const data = _playPackCache[key.mode];
     if (!data || !data.levels || !Array.isArray(data.levels[key.pack])) {
-        return { loaded: false, levelLen: 0, title: '' };
+        return { loaded: false, levelLen: 0, title: '', hardestStep: '' };
     }
     const list = data.levels[key.pack];
     const entry = list[key.n - 1];
@@ -1054,6 +1114,7 @@ function getCachedPackPuzzleMeta(key) {
         loaded: true,
         levelLen: list.length,
         title: (entry && typeof entry.t === 'string') ? entry.t : '',
+        hardestStep: (entry && typeof entry.k === 'string' && entry.k.length <= 40) ? entry.k : '',
     };
 }
 
@@ -1061,7 +1122,7 @@ function fetchPlayPackData(mode) {
     if (!PACK_LEVELS_BY_MODE[mode]) return Promise.reject(new Error('Invalid mode'));
     if (_playPackCache[mode]) return Promise.resolve(_playPackCache[mode]);
     if (_playPackPromises[mode]) return _playPackPromises[mode];
-    const promise = fetch(`/play-packs/${mode}.json`, { credentials: 'same-origin' })
+    const promise = fetch(`/play-packs/${mode}.json?v=${PLAY_PACK_DATA_VERSION}`, { credentials: 'same-origin' })
         .then(res => {
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             return res.json();
@@ -1099,6 +1160,7 @@ function ensurePackMetaLoadedForKey(key) {
                 ? normalizeDailyKey(state.nonogram.dailyKey, 'nonogram')
                 : normalizeDailyKey(state.dailyKey, state.gameMode);
             if (curKey && curKey.pack && curKey.mode === key.mode) {
+                dropPackKeyIfPuzzleChanged(curKey);
                 if (key.mode === 'nonogram' && state.nonogram.isSolved && state.nonogram.statusText === 'Solved by Player') {
                     refreshNonogramWinResultText();
                 }
@@ -1111,11 +1173,17 @@ function ensurePackMetaLoadedForKey(key) {
 function updateNextLevelLink(linkEl, labelEl, packKey) {
     if (!linkEl || !packKey || !packKey.pack) return;
     const meta = getCachedPackPuzzleMeta(packKey);
-    const levelPage = getPackPagePath(packKey.mode);
     const isLast = meta.loaded && packKey.n >= meta.levelLen;
     if (isLast) {
-        linkEl.setAttribute('href', levelPage);
-        if (labelEl) labelEl.textContent = 'All puzzles';
+        const levels = PACK_LEVELS_BY_MODE[packKey.mode] || [];
+        const nextLevel = levels[levels.indexOf(packKey.pack) + 1];
+        if (nextLevel) {
+            linkEl.setAttribute('href', getPackLevelHref(packKey.mode, nextLevel, 1));
+            if (labelEl) labelEl.textContent = `Next level: ${formatPackLevelLabel(nextLevel)}`;
+        } else {
+            linkEl.setAttribute('href', getPackPagePath(packKey.mode, packKey.pack));
+            if (labelEl) labelEl.textContent = 'All puzzles';
+        }
     } else {
         linkEl.setAttribute('href', getPackLevelHref(packKey.mode, packKey.pack, packKey.n + 1));
         if (labelEl) labelEl.textContent = 'Next puzzle';
@@ -1232,6 +1300,7 @@ function buildWinResultDetails(mode, dk, elapsedMs, hintsUsed, isNewBest = false
     const resultPhrase = `Solved ${formatResultSummary(elapsedMs, hintsUsed)}`;
     const parts = [`${resultPhrase}.`];
     let pictureName = '';
+    const hardestStep = (dk && dk.pack) ? getCachedPackPuzzleMeta(dk).hardestStep : '';
     if (dk && dk.pack && mode === 'nonogram') {
         pictureName = getCachedPackPuzzleMeta(dk).title || '';
         if (pictureName) {
@@ -1247,6 +1316,9 @@ function buildWinResultDetails(mode, dk, elapsedMs, hintsUsed, isNewBest = false
     }
     if (dk && dk.pack && isNewBest) {
         parts.push('New best time.');
+    }
+    if (hardestStep) {
+        parts.push(`Hardest step: ${hardestStep}.`);
     }
     return {
         title: (dk && dk.date) ? 'Daily puzzle complete!' : 'Puzzle complete!',
@@ -1299,6 +1371,12 @@ function normalizeDailyKey(raw, expectedMode = null) {
     }
     if (isValidPackLevel(mode, raw.pack) && Number.isInteger(raw.n) && raw.n >= 1 && raw.n <= 200) {
         return { pack: raw.pack, n: raw.n, mode };
+    }
+    if (isLegacyPackLevel(mode, raw.pack) && Number.isInteger(raw.n) && raw.n >= 1 && raw.n <= 200) {
+        // Kept as it is until the pack file is loaded, then replaced by its new level and number
+        if (!_playPackCache[mode]) return { pack: raw.pack, n: raw.n, mode };
+        const target = resolveLegacyPackLevel(_playPackCache[mode], raw.pack, raw.n);
+        return target ? { pack: target.pack, n: target.n, mode } : null;
     }
     return null;
 }
@@ -2052,9 +2130,10 @@ async function applyPackPuzzleFromHash(hashStr, options = {}) {
         return false;
     }
 
-    const level = match[1];
-    const n = Number(match[2]);
-    if (!isValidPackLevel(targetMode, level) || !Number.isInteger(n) || n < 1 || n > 200) {
+    let level = match[1];
+    let n = Number(match[2]);
+    const isLegacy = isLegacyPackLevel(targetMode, level);
+    if (!(isLegacy || isValidPackLevel(targetMode, level)) || !Number.isInteger(n) || n < 1 || n > 200) {
         stripHashFromUrl();
         showBanner('warning', 'There is no such puzzle.', { forceInline: true });
         return false;
@@ -2071,6 +2150,15 @@ async function applyPackPuzzleFromHash(hashStr, options = {}) {
     }
 
     if (reqSeq !== _dailyLoadSeq) return false;
+
+    if (isLegacy) {
+        const target = resolveLegacyPackLevel(packData, level, n);
+        if (target) {
+            level = target.pack;
+            n = target.n;
+            window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${PLAY_PACK_HASH_PREFIX}${level}-${n}`);
+        }
+    }
 
     const list = packData.levels && packData.levels[level];
     if (!Array.isArray(list) || n < 1 || n > list.length) {
@@ -2179,26 +2267,124 @@ function renderHintLegend(legendEl, items) {
     legendEl.classList.remove('hidden');
 }
 
-function scrollHintPanelIntoView(panelEl) {
-    if (!panelEl) return;
-    const topLimit = getStickyHeaderBottom() + 10;
-    const viewportH = window.innerHeight || document.documentElement.clientHeight;
-    const bottomLimit = viewportH - 10;
-    const rect = panelEl.getBoundingClientRect();
-    if (rect.top >= topLimit && rect.bottom <= bottomLimit) return;
-    let deltaY = 0;
-    if (rect.top < topLimit) {
-        deltaY = rect.top - topLimit;
-    } else if (rect.bottom > bottomLimit) {
-        const overflowBottom = rect.bottom - bottomLimit;
-        const maxScrollUp = Math.max(0, rect.top - topLimit);
-        deltaY = Math.min(overflowBottom, maxScrollUp);
+// ---- Keep the cells of a hint in view ----
+function isHintSheetOpen(panelEl) {
+    return Boolean(panelEl && panelEl.classList.contains('is-active') && window.getComputedStyle(panelEl).position === 'fixed');
+}
+
+// On phones the open hint is a sheet at the bottom (see .hint-panel in index.html): leave room for it below the page,
+// and keep the Nonogram scroller short enough to be fully visible above it.
+function syncHintSheetLayout() {
+    const panelEl = state.gameMode === 'nonogram' ? nonogramHintPanelEl : classicHintPanelEl;
+    const isOpen = isHintSheetOpen(panelEl);
+    document.body.classList.toggle('has-hint-sheet', isOpen);
+    document.body.style.setProperty('--hint-sheet-space', isOpen ? `${Math.ceil(panelEl.getBoundingClientRect().height) + 16}px` : '0px');
+    if (!nonogramBoardScrollEl) return;
+    if (isOpen && state.gameMode === 'nonogram') {
+        const room = panelEl.getBoundingClientRect().top - getStickyHeaderBottom() - 16;
+        nonogramBoardScrollEl.style.maxHeight = `${Math.max(150, Math.floor(room))}px`;
+    } else {
+        nonogramBoardScrollEl.style.maxHeight = '';
     }
-    if (Math.abs(deltaY) < 1) return;
-    window.scrollBy({
-        top: deltaY,
-        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-    });
+}
+
+// Scroll offset for one axis that shows as many of the given [start, end] ranges as possible, moving as little as possible
+function _bestHintScrollOffset(ranges, viewSize, current, maxOffset) {
+    const clamp = (v) => Math.max(0, Math.min(maxOffset, v));
+    const visibleAt = (offset) => ranges.filter(([a, b]) => a >= offset - 0.5 && b <= offset + viewSize + 0.5).length;
+    const pad = 6;
+    let best = clamp(current);
+    let bestCount = visibleAt(best);
+    for (const [a, b] of ranges) {
+        for (const candidate of [clamp(a - pad), clamp(b + pad - viewSize)]) {
+            const count = visibleAt(candidate);
+            if (count > bestCount || (count === bestCount && Math.abs(candidate - current) < Math.abs(best - current))) {
+                best = candidate;
+                bestCount = count;
+            }
+        }
+    }
+    return best;
+}
+
+function scrollHintIntoView(panelEl) {
+    if (!panelEl) return;
+    const isNonogram = state.gameMode === 'nonogram';
+    const behavior = prefersReducedMotion() ? 'auto' : 'smooth';
+    const cellRects = [];
+    let boardRect = null;
+    hideToast(); // the message about the previous hint would cover the top rows
+
+    if (isNonogram) {
+        const hint = state.nonogram.hintState ? state.nonogram.hintState.hint : null;
+        const cells = (hint && Array.isArray(hint.cells) ? hint.cells : [])
+            .map(({ r, c }) => nonogramPlayCells[r] && nonogramPlayCells[r][c])
+            .filter(Boolean);
+        boardRect = nonogramBoardScrollEl.getBoundingClientRect();
+        if (cells.length > 0) {
+            const gridRect = cells[0].parentElement.getBoundingClientRect();
+            const stripW = gridRect.left + nonogramBoardScrollEl.scrollLeft - nonogramBoardGridEl.getBoundingClientRect().left - nonogramBoardScrollEl.scrollLeft;
+            const stripH = gridRect.top + nonogramBoardScrollEl.scrollTop - nonogramBoardGridEl.getBoundingClientRect().top - nonogramBoardScrollEl.scrollTop;
+            const local = cells.map(el => {
+                const rect = el.getBoundingClientRect();
+                return { x: rect.left - gridRect.left, y: rect.top - gridRect.top, w: rect.width, h: rect.height };
+            });
+            const maxX = nonogramBoardScrollEl.scrollWidth - nonogramBoardScrollEl.clientWidth;
+            const maxY = nonogramBoardScrollEl.scrollHeight - nonogramBoardScrollEl.clientHeight;
+            const left = _bestHintScrollOffset(local.map(p => [p.x, p.x + p.w]), nonogramBoardScrollEl.clientWidth - stripW, nonogramBoardScrollEl.scrollLeft, maxX);
+            const top = _bestHintScrollOffset(local.map(p => [p.y, p.y + p.h]), nonogramBoardScrollEl.clientHeight - stripH, nonogramBoardScrollEl.scrollTop, maxY);
+            const moveY = top - nonogramBoardScrollEl.scrollTop;
+            for (const p of local) {
+                const y = gridRect.top + p.y - moveY;
+                if (y >= boardRect.top + stripH - 1 && y + p.h <= boardRect.bottom + 1) cellRects.push({ top: y, bottom: y + p.h });
+            }
+            nonogramBoardScrollEl.scrollTo({ left, top, behavior });
+        }
+    } else {
+        const hint = state.activeHint;
+        if (hint) {
+            const keys = new Set([
+                ...(hint.causeSet || []), ...(hint.affectedSet || []), ...(hint.focusSet || []), ...(hint.errorCellSet || []),
+            ]);
+            if (hint.targetCell) keys.add(`${hint.targetCell.r},${hint.targetCell.c}`);
+            for (const key of keys) {
+                const [r, c] = key.split(',').map(Number);
+                cellRects.push(cellElements[r][c].getBoundingClientRect());
+            }
+        }
+        boardRect = boardFrameEl.getBoundingClientRect();
+    }
+
+    const isSheet = isHintSheetOpen(panelEl);
+    const panelRect = panelEl.getBoundingClientRect();
+    const topLimit = getStickyHeaderBottom() + 8;
+    const bottomLimit = isSheet ? panelRect.top - 8 : (window.innerHeight || document.documentElement.clientHeight) - 10;
+    const room = bottomLimit - topLimit;
+    const union = (rects) => rects.length === 0 ? null : {
+        top: Math.min(...rects.map(p => p.top)),
+        bottom: Math.max(...rects.map(p => p.bottom)),
+    };
+    // Widest group that fits: board + panel, then board, then cells + panel, then the cells alone
+    const cellsRect = union(cellRects);
+    const groups = isSheet
+        ? [boardRect, cellsRect]
+        : [union([boardRect, panelRect]), cellsRect && union([cellsRect, panelRect]), cellsRect || panelRect];
+    if (isSheet && cellsRect && boardRect.bottom - boardRect.top > room) {
+        // The board does not fit above the sheet: show as much of it as possible, with the hint's cells in view
+        const coversRoom = boardRect.top <= topLimit && boardRect.bottom >= bottomLimit;
+        const moves = [...(coversRoom ? [0] : []), boardRect.top - topLimit, boardRect.bottom - bottomLimit]
+            .filter(d => cellsRect.top - d >= topLimit && cellsRect.bottom - d <= bottomLimit)
+            .sort((a, b) => Math.abs(a) - Math.abs(b));
+        if (moves.length > 0) {
+            if (Math.abs(moves[0]) >= 1) window.scrollBy({ top: moves[0], behavior });
+            return;
+        }
+    }
+    const group = groups.find(g => g && g.bottom - g.top <= room) || cellsRect || panelRect;
+    let deltaY = 0;
+    if (group.top < topLimit || group.bottom - group.top > room) deltaY = group.top - topLimit;
+    else if (group.bottom > bottomLimit) deltaY = group.bottom - bottomLimit;
+    if (Math.abs(deltaY) >= 1) window.scrollBy({ top: deltaY, behavior });
 }
 
 function isPhoneViewport() {
@@ -2471,6 +2657,7 @@ function pushNonogramPlayUndo() {
 
 function undoNonogram() {
     const ng = state.nonogram;
+    _dropNonogramDrag();
     if (state.isLoading) return;
     if (ng.isPlayMode && !ng.isSolved) {
         if (ng.playUndoStack.length === 0) return;
@@ -2973,6 +3160,13 @@ function renderAll() {
 
 function renderBoardCells() {
     const drawingSet = new Set(state.drawingCells.map(([r, c]) => `${r},${c}`));
+    const cageHeadKeys = new Set();
+    if (state.gameMode === 'killer') {
+        for (const cage of state.cages) {
+            const head = getCageHead(cage.cells);
+            if (head) cageHeadKeys.add(`${head[0]},${head[1]}`);
+        }
+    }
     const selectedCage = state.selectedCageId !== null ? findCageById(state.selectedCageId) : null;
     const selectedCageSet = new Set(selectedCage ? selectedCage.cells.map(([r, c]) => `${r},${c}`) : []);
     const selR = state.selectedCell ? state.selectedCell.r : -1;
@@ -3093,7 +3287,7 @@ function renderBoardCells() {
                 const hasNotesVisible = state.isPlayMode && ((cellNotes && cellNotes.size > 0) || hasVisibleHintNotes);
                 if (notesEl && hasNotesVisible) {
                     notesEl.className = state.gameMode === 'killer'
-                        ? 'notes-grid absolute inset-0 grid grid-cols-3 grid-rows-3 p-[2px] pt-[15px] sm:pt-[17px] pointer-events-none select-none z-10'
+                        ? `notes-grid killer-notes${cageHeadKeys.has(key) ? ' has-cage-sum' : ''} absolute inset-0 grid grid-cols-3 grid-rows-3 pointer-events-none select-none z-10`
                         : 'notes-grid absolute inset-0 grid grid-cols-3 grid-rows-3 p-0.5 pointer-events-none select-none z-10';
                     for (let d = 1; d <= 9; d++) {
                         const nSpan = notesEl.children[d - 1];
@@ -3161,6 +3355,7 @@ function renderCagesSVG() {
     }
 
     const svgNS = 'http://www.w3.org/2000/svg';
+    const isSmallBoard = boardFrameEl.clientWidth > 0 && boardFrameEl.clientWidth < 400; // phones: larger cage sums
     cageSvgEl.innerHTML = '';
 
     // Mask để số mini ở góc trên-trái chen giữa nét đứt, tự động ngắt đoạn đường nét đứt ngay chỗ con số
@@ -3254,7 +3449,7 @@ function renderCagesSVG() {
             const [hr, hc] = head;
             const hasSum = cage.sum !== null && cage.sum !== undefined && cage.sum > 0;
             const labelStr = hasSum ? String(cage.sum) : '?';
-            const cutWidth = labelStr.length >= 2 ? 34 : 22;
+            const cutWidth = isSmallBoard ? (labelStr.length >= 2 ? 39 : 24) : (labelStr.length >= 2 ? 34 : 22);
             const isUnreasonableSum = !cage.isDrawing && isCageSumUnreasonable(cage);
 
             // Khoét trống đường nét đứt ở góc trên-trái ô head
@@ -3282,9 +3477,9 @@ function renderCagesSVG() {
 
             const textEl = document.createElementNS(svgNS, 'text');
             textEl.setAttribute('x', String(hc * S + 6));
-            textEl.setAttribute('y', String(hr * S + 21));
+            textEl.setAttribute('y', String(hr * S + (isSmallBoard ? 23 : 21)));
             textEl.setAttribute('font-family', 'Inter, sans-serif');
-            textEl.setAttribute('font-size', '21');
+            textEl.setAttribute('font-size', isSmallBoard ? '25' : '21');
             textEl.setAttribute('font-weight', isUnreasonableSum ? '800' : '700');
             const labelColor = isUnreasonableSum
                 ? '#78350f'
@@ -3471,7 +3666,8 @@ function updateControlsUI() {
             const showAllLevels = isNonogramPack && (isPlay || ng.isSolved);
             linkAllLevelsNonogramEl.classList.toggle('hidden', !showAllLevels);
             if (showAllLevels) {
-                linkAllLevelsNonogramEl.setAttribute('href', getPackPagePath('nonogram'));
+                linkAllLevelsNonogramEl.setAttribute('href', getPackPagePath('nonogram', ngDk.pack));
+                linkAllLevelsNonogramEl.textContent = formatAllLevelLabel('nonogram', ngDk.pack);
             }
         }
         btnNonogramNewTopEl.classList.toggle('hidden', !ng.isSolved);
@@ -3544,6 +3740,7 @@ function updateControlsUI() {
             btnNonogramHintLabelEl.textContent = 'Get a hint';
             btnNonogramHintEl.setAttribute('data-mode', 'idle');
         }
+        syncHintSheetLayout();
         syncPlayTimerState();
         return;
     }
@@ -3828,6 +4025,7 @@ function updateControlsUI() {
         btnClassicHintLabelEl.textContent = 'Get a hint';
         btnClassicHintEl.setAttribute('data-mode', 'idle');
     }
+    syncHintSheetLayout();
 
     const hidePlayBtn = state.isPlayMode || state.isSolvedView;
     const canShareSudoku = canShareCurrentPuzzle();
@@ -3896,7 +4094,8 @@ function updateControlsUI() {
         const showAllLevels = isSudokuPack && (state.isPlayMode || showSudokuResultLayout);
         linkAllLevelsSudokuEl.classList.toggle('hidden', !showAllLevels);
         if (showAllLevels) {
-            linkAllLevelsSudokuEl.setAttribute('href', getPackPagePath(state.gameMode));
+            linkAllLevelsSudokuEl.setAttribute('href', getPackPagePath(state.gameMode, skDk.pack));
+            linkAllLevelsSudokuEl.textContent = formatAllLevelLabel(state.gameMode, skDk.pack);
         }
     }
     btnNewPuzzleTopEl.classList.toggle('hidden', !state.isSolvedView);
@@ -5699,6 +5898,529 @@ function _findSkyscraperHint(board, emptyCells, cand) {
     return null;
 }
 
+function _findXYZWingHint(emptyCells, cand) {
+    const bivalues = [];
+    for (const { r, c } of emptyCells) {
+        if (cand[r][c].size === 2) bivalues.push({ r, c });
+    }
+    if (bivalues.length < 2) return null;
+    for (const pivot of emptyCells) {
+        const pc = cand[pivot.r][pivot.c];
+        if (pc.size !== 3) continue;
+        const wings = bivalues.filter(w =>
+            _cellsSeeEachOther(pivot.r, pivot.c, w.r, w.c) && Array.from(cand[w.r][w.c]).every(d => pc.has(d))
+        );
+        for (const [w1, w2] of _getCombinations(wings, 2)) {
+            const p1 = Array.from(cand[w1.r][w1.c]).sort((a, b) => a - b);
+            const p2 = Array.from(cand[w2.r][w2.c]).sort((a, b) => a - b);
+            const shared = p1.filter(d => p2.includes(d));
+            if (shared.length !== 1) continue;
+            const Z = shared[0];
+            const eliminations = [];
+            for (const { r, c } of emptyCells) {
+                if (cand[r][c].has(Z)
+                    && _cellsSeeEachOther(r, c, pivot.r, pivot.c)
+                    && _cellsSeeEachOther(r, c, w1.r, w1.c)
+                    && _cellsSeeEachOther(r, c, w2.r, w2.c)) {
+                    eliminations.push({ r, c, digit: Z });
+                }
+            }
+            if (eliminations.length === 0) continue;
+            const pivotDigits = Array.from(pc).sort((a, b) => a - b);
+            const pivotName = `(${pivot.r + 1},${pivot.c + 1})`;
+            const w1Name = `(${w1.r + 1},${w1.c + 1})`;
+            const w2Name = `(${w2.r + 1},${w2.c + 1})`;
+            const o1 = p1.find(d => d !== Z);
+            const o2 = p2.find(d => d !== Z);
+            const focus = [pivot, w1, w2].map(({ r, c }) => ({ r, c }));
+            return _buildEliminationHint(
+                'XYZ-Wing',
+                `XYZ-Wing: one of ${pivotName}, ${w1Name} and ${w2Name} must be ${Z}, so ${Z} can be removed from ${_formatCellList(eliminations)}, which ${eliminations.length === 1 ? 'sees' : 'see'} all three.`,
+                [
+                    { r: pivot.r, c: pivot.c, digits: pivotDigits },
+                    { r: w1.r, c: w1.c, digits: p1 },
+                    { r: w2.r, c: w2.c, digits: p2 },
+                ],
+                eliminations,
+                [],
+                null,
+                {
+                    focusCells: focus,
+                    level1Msg: `Inspect the 3 highlighted cells: ${pivotName} has three notes, and the other two cells each hold two of them.`,
+                    level2Msg: `XYZ-Wing: if ${pivotName} is ${o1}, then ${w1Name} is ${Z}. If ${pivotName} is ${o2}, then ${w2Name} is ${Z}. Otherwise ${pivotName} itself is ${Z}. In every case one of the three cells is ${Z}.`,
+                }
+            );
+        }
+    }
+    return null;
+}
+
+// ---- Alternating inference chains (AIC) ----
+// Node = (row * 9 + col) * 9 + (digit - 1). Strong link: at least one end is true. Weak link: at most one end is true.
+function _chainNode(node) {
+    const cell = Math.floor(node / 9);
+    return { r: Math.floor(cell / 9), c: cell % 9, digit: (node % 9) + 1 };
+}
+
+function _chainCellName(node) {
+    const { r, c } = _chainNode(node);
+    return `(${r + 1},${c + 1})`;
+}
+
+function _buildChainGraph(board, emptyCells, cand) {
+    const live = [];
+    const strong = new Array(729).fill(null);
+    const weak = new Array(729).fill(null);
+    const addStrong = (a, b, unitName) => {
+        if (!strong[a]) strong[a] = [];
+        if (!strong[a].some(link => link.to === b)) strong[a].push({ to: b, unitName });
+    };
+    const spotsByDigit = Array.from({ length: 10 }, () => []);
+    for (const { r, c } of emptyCells) {
+        const digits = Array.from(cand[r][c]).sort((a, b) => a - b);
+        const nodes = digits.map(d => (r * 9 + c) * 9 + d - 1);
+        for (let i = 0; i < nodes.length; i++) {
+            live.push(nodes[i]);
+            weak[nodes[i]] = nodes.filter(n => n !== nodes[i]);
+            spotsByDigit[digits[i]].push({ r, c, node: nodes[i] });
+        }
+        if (nodes.length === 2) {
+            addStrong(nodes[0], nodes[1], '');
+            addStrong(nodes[1], nodes[0], '');
+        }
+    }
+    for (let d = 1; d <= 9; d++) {
+        const spots = spotsByDigit[d];
+        for (let i = 0; i < spots.length; i++) {
+            for (let j = i + 1; j < spots.length; j++) {
+                if (_cellsSeeEachOther(spots[i].r, spots[i].c, spots[j].r, spots[j].c)) {
+                    weak[spots[i].node].push(spots[j].node);
+                    weak[spots[j].node].push(spots[i].node);
+                }
+            }
+        }
+    }
+    for (const unit of _SUDOKU_UNITS) {
+        for (let d = 1; d <= 9; d++) {
+            const nodes = [];
+            for (const [r, c] of unit.cells) {
+                if (board[r][c] === 0 && cand[r][c].has(d)) nodes.push((r * 9 + c) * 9 + d - 1);
+            }
+            if (nodes.length === 2) {
+                addStrong(nodes[0], nodes[1], unit.name);
+                addStrong(nodes[1], nodes[0], unit.name);
+            }
+        }
+    }
+    return { live, strong, weak };
+}
+
+function _classifyChain(path, cand) {
+    const nodes = path.map(step => _chainNode(step.node));
+    if (nodes.every(n => n.digit === nodes[0].digit)) return { title: 'X-Chain', rank: 0 };
+    const isBivalueLink = (i) => nodes[i].r === nodes[i + 1].r && nodes[i].c === nodes[i + 1].c;
+    let allBivalue = true;
+    for (let i = 0; i < nodes.length; i += 2) {
+        if (!isBivalueLink(i)) allBivalue = false;
+    }
+    if (allBivalue) return { title: 'XY-Chain', rank: 1 };
+    if (nodes.length === 6 && isBivalueLink(0) && !isBivalueLink(2) && isBivalueLink(4)
+        && nodes[0].digit === nodes[5].digit && nodes[1].digit === nodes[4].digit) {
+        return { title: 'W-Wing', rank: 1 };
+    }
+    return { title: 'Chain (AIC)', rank: 2 };
+}
+
+function _formatEliminationGroups(eliminations) {
+    const byDigit = new Map();
+    for (const e of eliminations) {
+        if (!byDigit.has(e.digit)) byDigit.set(e.digit, []);
+        byDigit.get(e.digit).push(e);
+    }
+    return Array.from(byDigit.keys()).sort((a, b) => a - b)
+        .map(d => `${d} from ${_formatCellList(byDigit.get(d))}`)
+        .join(', and ');
+}
+
+function _buildChainHint(path, targets, cand) {
+    // path[0] is assumed false, path[1] is then true, path[2] false, ... and the last node is true
+    const { title } = _classifyChain(path, cand);
+    const first = _chainNode(path[0].node);
+    const last = _chainNode(path[path.length - 1].node);
+    const firstName = _chainCellName(path[0].node);
+    const lastName = _chainCellName(path[path.length - 1].node);
+    const strongCount = path.length / 2;
+    const isLong = strongCount > 5;
+    const isLoop = path[0].node === path[path.length - 1].node;
+
+    const trueClause = (i) => {
+        const { digit } = _chainNode(path[i].node);
+        const { unitName } = path[i];
+        const name = unitName ? _chainCellName(path[i].node) : 'it';
+        if (!unitName) return isLong ? `${name} is ${digit}` : `${name} is ${digit} (its only other note)`;
+        return isLong
+            ? `${name} is ${digit} (${unitName})`
+            : `${name} is ${digit} (the only other place for ${digit} in ${unitName})`;
+    };
+    const sentences = [`If ${firstName} is not ${first.digit}, then ${trueClause(1)}.`];
+    for (let i = 2; i < path.length; i += 2) {
+        sentences.push(`So ${_chainCellName(path[i].node)} is not ${_chainNode(path[i].node).digit}, and ${trueClause(i + 1)}.`);
+    }
+    const either = isLoop
+        ? `So ${firstName} is ${first.digit} in every case.`
+        : (first.digit === last.digit
+            ? `So one of the two ends, ${firstName} or ${lastName}, is ${first.digit}.`
+            : `So ${firstName} is ${first.digit}, or ${lastName} is ${last.digit}.`);
+    const legend = isLong
+        ? ' A row, column or box in brackets has only one other place for the digit. No brackets: the cell has only two notes.'
+        : '';
+
+    const eliminations = targets.map(node => {
+        const { r, c, digit } = _chainNode(node);
+        return { r, c, digit };
+    });
+    const removeText = _formatEliminationGroups(eliminations);
+    let message;
+    if (isLoop) {
+        message = `${title}: ${firstName} must be ${first.digit}, because assuming the opposite leads back to it. Remove ${removeText}.`;
+    } else if (first.r === last.r && first.c === last.c) {
+        message = `${title}: ${firstName} is ${first.digit} or ${last.digit}, whichever end of the chain is true. Remove ${removeText}.`;
+    } else if (first.digit === last.digit) {
+        const reason = eliminations.length === 1 ? 'which sees both ends' : 'which all see both ends';
+        message = `${title}: one of the two ends, ${firstName} or ${lastName}, is ${first.digit}. Remove ${removeText}, ${reason}.`;
+    } else {
+        const reason = eliminations.length === 1 ? 'because that note would make both ends false' : 'because each of these notes would make both ends false';
+        message = `${title}: ${firstName} is ${first.digit}, or ${lastName} is ${last.digit}. Remove ${removeText}, ${reason}.`;
+    }
+
+    const cellMap = new Map();
+    for (const step of path) {
+        const { r, c, digit } = _chainNode(step.node);
+        const key = `${r},${c}`;
+        if (!cellMap.has(key)) cellMap.set(key, { r, c, digits: [] });
+        const entry = cellMap.get(key);
+        if (!entry.digits.includes(digit)) entry.digits.push(digit);
+    }
+    const causeCells = Array.from(cellMap.values());
+    const formula = path.map((step, i) => {
+        const { r, c, digit } = _chainNode(step.node);
+        return `R${r + 1}C${c + 1}${i % 2 === 0 ? '\u2260' : '='}${digit}`;
+    }).join(' \u2192 ');
+
+    return _buildEliminationHint(title, message, causeCells, eliminations, [], null, {
+        focusCells: causeCells.map(({ r, c }) => ({ r, c })),
+        formula,
+        chainLength: strongCount,
+        level1Msg: `Look at the ${causeCells.length} highlighted cells. Their notes are linked, so one digit decides the next.`,
+        level2Msg: `${title}: ${sentences.join(' ')} ${either}${legend}`,
+    });
+}
+
+function _findAICHint(board, emptyCells, cand, maxStrong = 12) {
+    const { live, strong, weak } = _buildChainGraph(board, emptyCells, cand);
+    const seenOn = new Int32Array(729);
+    const seenOff = new Int32Array(729);
+    const fromOff = new Int32Array(729);
+    const fromOn = new Int32Array(729);
+    const linkUnit = new Array(729).fill('');
+    const nearStart = new Uint8Array(729);
+    const seesNode = (a, b) => {
+        const ca = Math.floor(a / 9);
+        const cb = Math.floor(b / 9);
+        if (ca === cb) return a !== b;
+        return a % 9 === b % 9 && _cellsSeeEachOther(Math.floor(ca / 9), ca % 9, Math.floor(cb / 9), cb % 9);
+    };
+    // True nodes of one chain must be able to stand together, otherwise its text would contradict itself
+    const fitsPath = (node, offNode, start) => {
+        let off = offNode;
+        while (off !== start) {
+            const on = fromOn[off];
+            if (off === node || on === node || seesNode(on, node)) return false;
+            off = fromOff[on];
+        }
+        return true;
+    };
+    const pathTo = (node, offNode, unitName, start) => {
+        const steps = [{ node, unitName }];
+        let off = offNode;
+        while (off !== start) {
+            steps.push({ node: off, unitName: '' });
+            const on = fromOn[off];
+            steps.push({ node: on, unitName: linkUnit[on] });
+            off = fromOff[on];
+        }
+        steps.push({ node: start, unitName: '' });
+        return steps.reverse();
+    };
+
+    let best = null;
+    const consider = (path, targets, len) => {
+        const { rank } = _classifyChain(path, cand);
+        if (!best || len < best.len || (len === best.len && (rank < best.rank || (rank === best.rank && targets.length > best.targets.length)))) {
+            best = { path, targets, len, rank };
+        }
+    };
+
+    let stamp = 0;
+    for (const start of live) {
+        if (!strong[start]) continue;
+        stamp++;
+        for (const n of weak[start]) nearStart[n] = 1;
+        seenOff[start] = stamp;
+        let offFrontier = [start];
+        for (let len = 1; len <= (best ? best.len : maxStrong) && offFrontier.length > 0; len++) {
+            const onFrontier = [];
+            for (const off of offFrontier) {
+                for (const { to, unitName } of strong[off]) {
+                    if (to === start) {
+                        if (len > 1) {
+                            const cellMates = weak[start].filter(n => Math.floor(n / 9) === Math.floor(start / 9));
+                            if (cellMates.length > 0) consider(pathTo(to, off, unitName, start), cellMates, len);
+                        }
+                        continue;
+                    }
+                    if (seenOn[to] === stamp || !fitsPath(to, off, start)) continue;
+                    seenOn[to] = stamp;
+                    fromOff[to] = off;
+                    linkUnit[to] = unitName;
+                    onFrontier.push(to);
+                    if (weak[to].some(n => nearStart[n] === 1)) {
+                        consider(pathTo(to, off, unitName, start), weak[to].filter(n => nearStart[n] === 1), len);
+                    }
+                }
+            }
+            const nextOff = [];
+            for (const on of onFrontier) {
+                for (const off of weak[on]) {
+                    if (seenOff[off] === stamp || !strong[off]) continue;
+                    seenOff[off] = stamp;
+                    fromOn[off] = on;
+                    nextOff.push(off);
+                }
+            }
+            offFrontier = nextOff;
+        }
+        for (const n of weak[start]) nearStart[n] = 0;
+    }
+    return best ? _buildChainHint(best.path, best.targets.slice().sort((a, b) => a - b), cand) : null;
+}
+
+// ---- Contradiction chain: assume one note, follow singles only, stop at an impossibility ----
+const _SUDOKU_PEER_INDEX = Array.from({ length: 81 }, (_, a) =>
+    Array.from({ length: 81 }, (__, b) => b).filter(b => _cellsSeeEachOther(Math.floor(a / 9), a % 9, Math.floor(b / 9), b % 9))
+);
+// For each cell: its row, column and box as [unit index, position inside the unit]
+const _SUDOKU_HOUSE_INDEX = Array.from({ length: 81 }, (_, cell) => {
+    const houses = [];
+    _SUDOKU_UNITS.forEach((unit, h) => {
+        const pos = unit.cells.findIndex(([r, c]) => r * 9 + c === cell);
+        if (pos >= 0) houses.push([h, pos]);
+    });
+    return houses;
+});
+
+function _bitCount(x) {
+    let n = 0;
+    for (let m = x; m; m &= m - 1) n++;
+    return n;
+}
+
+function _lowBitIndex(mask) {
+    return 31 - Math.clz32(mask & -mask);
+}
+
+function _runContradictionProbe(base, startNode, maxPlacements) {
+    // The work arrays are shared by all probes of one hint and reset here
+    const { cellMask, houseMask, houseDone, mask, spots, done, filled, queued, removedBy } = base;
+    mask.set(cellMask);
+    spots.set(houseMask);
+    done.set(houseDone);
+    filled.fill(0);
+    queued.fill(0);
+    // Each placement keeps the set of placements it needs (itself included) as three 27-bit words
+    const placements = [];
+    const pending = [{ node: startNode, unitName: '', need: [0, 0, 0], size: 0 }];
+    queued[startNode] = 1;
+    let best = null;
+
+    const withSize = (need) => ({ need, size: _bitCount(need[0]) + _bitCount(need[1]) + _bitCount(need[2]) });
+    const addNeed = (need, node) => {
+        const other = placements[removedBy[node]].need;
+        need[0] |= other[0];
+        need[1] |= other[1];
+        need[2] |= other[2];
+    };
+    const needOfCell = (cell, keepBit) => {
+        const need = [0, 0, 0];
+        for (let m = cellMask[cell] & ~keepBit; m; m &= m - 1) addNeed(need, cell * 9 + _lowBitIndex(m));
+        return withSize(need);
+    };
+    const needOfHouse = (house, d, keepBit) => {
+        const need = [0, 0, 0];
+        for (let m = houseMask[house * 9 + d] & ~keepBit; m; m &= m - 1) {
+            const spot = _SUDOKU_UNITS[house].cells[_lowBitIndex(m)];
+            addNeed(need, (spot[0] * 9 + spot[1]) * 9 + d);
+        }
+        return withSize(need);
+    };
+
+    while (pending.length > 0) {
+        let pick = 0;
+        for (let i = 1; i < pending.length; i++) {
+            if (pending[i].size < pending[pick].size) pick = i;
+        }
+        const next = pending.splice(pick, 1)[0];
+        if (next.size + 1 >= (best ? best.size : maxPlacements)) break;
+        const cell = Math.floor(next.node / 9);
+        const d = next.node % 9;
+        if (filled[cell] || !(mask[cell] & (1 << d))) continue;
+
+        const idx = placements.length;
+        next.need[Math.floor(idx / 27)] |= 1 << (idx % 27);
+        placements.push(next);
+        filled[cell] = 1;
+        for (const [h] of _SUDOKU_HOUSE_INDEX[cell]) done[h * 9 + d] = 1;
+
+        const touchedCells = [];
+        const touchedHouses = [];
+        const remove = (c2, d2) => {
+            mask[c2] &= ~(1 << d2);
+            removedBy[c2 * 9 + d2] = idx;
+            for (const [h, pos] of _SUDOKU_HOUSE_INDEX[c2]) {
+                spots[h * 9 + d2] &= ~(1 << pos);
+                if (!done[h * 9 + d2]) touchedHouses.push(h * 9 + d2);
+            }
+        };
+        for (let m = mask[cell] & ~(1 << d); m; m &= m - 1) remove(cell, _lowBitIndex(m));
+        for (const p of _SUDOKU_PEER_INDEX[cell]) {
+            if (!filled[p] && (mask[p] & (1 << d))) {
+                remove(p, d);
+                touchedCells.push(p);
+            }
+        }
+
+        for (const p of touchedCells) {
+            if (mask[p] === 0) {
+                const fail = needOfCell(p, 0);
+                if (fail.size < (best ? best.size : maxPlacements)) best = { ...fail, failCell: p };
+            } else if ((mask[p] & (mask[p] - 1)) === 0) {
+                const node = p * 9 + _lowBitIndex(mask[p]);
+                if (!queued[node]) {
+                    queued[node] = 1;
+                    pending.push({ node, unitName: '', ...needOfCell(p, mask[p]) });
+                }
+            }
+        }
+        for (const key of touchedHouses) {
+            const m = spots[key];
+            if (m & (m - 1)) continue;
+            const house = Math.floor(key / 9);
+            const d2 = key % 9;
+            if (m === 0) {
+                const fail = needOfHouse(house, d2, 0);
+                if (fail.size < (best ? best.size : maxPlacements)) best = { ...fail, failHouse: house, failDigit: d2 + 1 };
+            } else {
+                const [r, c] = _SUDOKU_UNITS[house].cells[_lowBitIndex(m)];
+                const node = (r * 9 + c) * 9 + d2;
+                if (!filled[r * 9 + c] && !queued[node]) {
+                    queued[node] = 1;
+                    pending.push({ node, unitName: _SUDOKU_UNITS[house].name, ...needOfHouse(house, d2, m) });
+                }
+            }
+        }
+    }
+    if (!best) return null;
+    return {
+        failCell: best.failCell,
+        failHouse: best.failHouse,
+        failDigit: best.failDigit,
+        count: best.size,
+        steps: placements.filter((_, i) => best.need[Math.floor(i / 27)] & (1 << (i % 27))),
+    };
+}
+
+function _findContradictionHint(board, emptyCells, cand) {
+    const cellMask = new Int32Array(81);
+    const houseMask = new Int32Array(27 * 9);
+    const houseDone = new Uint8Array(27 * 9);
+    for (const { r, c } of emptyCells) {
+        for (const d of cand[r][c]) cellMask[r * 9 + c] |= 1 << (d - 1);
+    }
+    for (let cell = 0; cell < 81; cell++) {
+        const digit = board[Math.floor(cell / 9)][cell % 9];
+        for (const [h, pos] of _SUDOKU_HOUSE_INDEX[cell]) {
+            if (digit > 0) houseDone[h * 9 + digit - 1] = 1;
+            for (let m = cellMask[cell]; m; m &= m - 1) houseMask[h * 9 + _lowBitIndex(m)] |= 1 << pos;
+        }
+    }
+
+    const base = {
+        cellMask,
+        houseMask,
+        houseDone,
+        mask: new Int32Array(81),
+        spots: new Int32Array(27 * 9),
+        done: new Uint8Array(27 * 9),
+        filled: new Uint8Array(81),
+        queued: new Uint8Array(729),
+        removedBy: new Int16Array(729),
+    };
+    let best = null;
+    for (const cap of [6, 12, 82]) { // Short chains first, so most boards need only the cheap pass
+        for (const { r, c } of emptyCells) {
+            for (const d of Array.from(cand[r][c]).sort((a, b) => a - b)) {
+                const res = _runContradictionProbe(base, (r * 9 + c) * 9 + d - 1, best ? best.count : cap);
+                if (res) best = { ...res, r, c, digit: d };
+            }
+        }
+        if (best) break;
+    }
+    if (!best) return null;
+
+    const name = `(${best.r + 1},${best.c + 1})`;
+    const forced = best.steps.slice(1);
+    const describe = (step, withReason) => {
+        const { digit } = _chainNode(step.node);
+        const text = `${_chainCellName(step.node)} is ${digit}`;
+        if (!withReason) return text;
+        return step.unitName ? `${text} (only place in ${step.unitName})` : `${text} (only note left)`;
+    };
+    let forcedText;
+    if (forced.length <= 8) {
+        forcedText = forced.map(s => describe(s, true)).join(', then ');
+    } else if (forced.length <= 16) {
+        forcedText = forced.map(s => describe(s, false)).join(', ');
+    } else {
+        forcedText = `${forced.slice(0, 9).map(s => describe(s, false)).join(', ')}, then ${forced.length - 14} more singles, then ${forced.slice(-5).map(s => describe(s, false)).join(', ')}`;
+    }
+    const failText = best.failCell === undefined
+        ? `digit ${best.failDigit} has no place left in ${_SUDOKU_UNITS[best.failHouse].name}`
+        : `(${Math.floor(best.failCell / 9) + 1},${best.failCell % 9 + 1}) has no note left`;
+    const causeCells = best.steps.map(step => {
+        const n = _chainNode(step.node);
+        return { r: n.r, c: n.c, digits: [n.digit] };
+    });
+    if (best.failCell !== undefined) {
+        causeCells.push({ r: Math.floor(best.failCell / 9), c: best.failCell % 9, digits: [] });
+    }
+    const forcedSentence = forced.length > 0 ? ` Singles then force, in this order: ${forcedText}.` : '';
+    const stepWord = forced.length === 1 ? 'forced single' : 'forced singles';
+    return _buildEliminationHint(
+        'Contradiction Chain',
+        `Contradiction Chain: with ${best.digit} in ${name}, ${failText} after ${forced.length} ${stepWord}. So ${name} is not ${best.digit}. Remove ${best.digit} from it.`,
+        causeCells,
+        [{ r: best.r, c: best.c, digit: best.digit }],
+        [],
+        null,
+        {
+            focusCells: [{ r: best.r, c: best.c }],
+            chainLength: forced.length,
+            level1Msg: `Test the notes of cell ${name}. One of them runs into a dead end after ${forced.length} ${stepWord}.`,
+            level2Msg: `Contradiction Chain: suppose ${name} is ${best.digit}.${forcedSentence} Now ${failText}, so ${name} cannot be ${best.digit}.`,
+        }
+    );
+}
+
 function _findWingsAndChainsHint(board, emptyCells, cand) {
     return _findSkyscraperHint(board, emptyCells, cand) || _findXYWingHint(emptyCells, cand);
 }
@@ -5769,7 +6491,10 @@ function computeClassicSudokuHint() {
         || _findFishHint(board, cand, [2])
         || _findSkyscraperHint(board, emptyCells, cand)
         || _findXYWingHint(emptyCells, cand)
-        || _findFishHint(board, cand, [3]);
+        || _findFishHint(board, cand, [3])
+        || _findXYZWingHint(emptyCells, cand)
+        || _findAICHint(board, emptyCells, cand, 12)
+        || _findContradictionHint(board, emptyCells, cand);
     if (hint) return hint;
 
     // Phase D: Fallback direct reveal on minimum-candidate empty cell
@@ -5982,7 +6707,7 @@ function _findRule45Deductions(board, cand, cellCageMap) {
                             title: 'Rule of 45 (Single Innie)',
                             level1Title: 'Killer Hint \u00b7 Where to Look',
                             level1Msg: `Apply the Rule of 45 in ${region.name} (total ${regionSum}) — look at the cages wholly inside it.`,
-                            level2Msg: `Rule of 45 (Single Innie): ${region.name} sums to ${regionSum}, and its enclosed cages${filledInnie.length > 0 ? ' and filled cells' : ''} leave just 1 single-cell innie.`,
+                            level2Msg: `Rule of 45 (Single Innie): ${region.name} ${region.k > 1 ? 'sum' : 'sums'} to ${regionSum}, and its enclosed cages${filledInnie.length > 0 ? ' and filled cells' : ''} leave just 1 single-cell innie.`,
                             level2Formula: `${regionSum} - ${sumExpr} = ?`,
                             formula: `${regionSum} - ${sumExpr} = ${digit}`,
                             message: `In ${region.name} (total ${regionSum}), the enclosed cages${filledInnie.length > 0 ? ' and filled cells' : ''} sum to ${insideCageSum + filledInnieSum}, leaving (${target.r + 1}, ${target.c + 1}) = ${digit}. Click Apply Hint to fill it.`,
@@ -6670,11 +7395,14 @@ function computeKillerSudokuHint() {
     const multiSplitHint = findCageSplittingHint(false);
     if (multiSplitHint) return multiSplitHint;
 
-    // C.7 Advanced Sudoku (X-Wing, Skyscraper, XY-Wing, Swordfish)
+    // C.7 Advanced Sudoku (X-Wing, Skyscraper, XY-Wing, Swordfish, XYZ-Wing, chains)
     const advHint = _findFishHint(board, cand, [2])
         || _findSkyscraperHint(board, emptyCells, cand)
         || _findXYWingHint(emptyCells, cand)
-        || _findFishHint(board, cand, [3]);
+        || _findFishHint(board, cand, [3])
+        || _findXYZWingHint(emptyCells, cand)
+        || _findAICHint(board, emptyCells, cand, 12)
+        || _findContradictionHint(board, emptyCells, cand);
     if (advHint) return advHint;
 
     // C.8 Fallback: prefer empty cell in smallest incomplete cage, then fewest candidates
@@ -6785,7 +7513,7 @@ function handleClassicHintClick() {
                 state.selectedCell = { r: state.activeHint.targetCell.r, c: state.activeHint.targetCell.c };
             }
             renderAll();
-            requestAnimationFrame(() => scrollHintPanelIntoView(classicHintPanelEl));
+            requestAnimationFrame(() => scrollHintIntoView(classicHintPanelEl));
             return;
         }
         applyClassicSudokuHint(state.activeHint);
@@ -6803,7 +7531,7 @@ function handleClassicHintClick() {
     }
     saveDraftToStorage();
     renderAll();
-    requestAnimationFrame(() => scrollHintPanelIntoView(classicHintPanelEl));
+    requestAnimationFrame(() => scrollHintIntoView(classicHintPanelEl));
 }
 
 function toggleSudokuSolutionVisibility() {
@@ -6949,7 +7677,7 @@ function getNonogramCellSizePx(rows, cols) {
     const maxDim = Math.max(rows, cols);
     const vpMode = getNonogramViewportMode();
     if (vpMode === 'mobile-portrait') {
-        if (maxDim <= 5) return { cell: 38, rowHdr: 92, colHdr: 90, fontCls: 'text-sm' };
+        if (maxDim <= 5) return { cell: window.innerWidth < 360 ? 33 : 38, rowHdr: 92, colHdr: 90, fontCls: 'text-sm' };
         if (maxDim <= 10) return { cell: 24, rowHdr: 92, colHdr: 90, fontCls: 'text-[11px]' };
         if (maxDim <= 15) return { cell: 21, rowHdr: 110, colHdr: 98, fontCls: 'text-[10px]' };
         if (maxDim <= 25) return { cell: 18, rowHdr: 140, colHdr: 106, fontCls: 'text-[9px]' };
@@ -6967,6 +7695,40 @@ function getNonogramCellSizePx(rows, cols) {
     if (maxDim <= 15) return { cell: 26, rowHdr: 146, colHdr: 126, fontCls: 'text-[11px]' };
     if (maxDim <= 25) return { cell: 20, rowHdr: 168, colHdr: 132, fontCls: 'text-[10px]' };
     return { cell: 17, rowHdr: 180, colHdr: 136, fontCls: 'text-[9px]' };
+}
+
+// Clue strips: wide enough for the longest clue, and on phones no wider, because they stay in view while the grid scrolls
+function getNonogramHeaderSizesPx(rowTexts, colTexts, metrics, maxDim, isEditing) {
+    const { rowHdr, colHdr, fontCls } = metrics;
+    const fontMatch = /\[(\d+)px\]/.exec(fontCls);
+    const font = fontMatch ? Number(fontMatch[1]) : (fontCls === 'text-sm' ? 14 : 12);
+    const cluesOf = (text) => {
+        const { clues } = parseNonogramLineText(text);
+        return clues.length > 0 ? clues : [0];
+    };
+    let rowNeed = 0;
+    let rowTight = 0;
+    for (const text of rowTexts) {
+        const clues = cluesOf(text);
+        const digits = clues.reduce((sum, v) => sum + String(v).length, 0);
+        rowNeed = Math.max(rowNeed, digits * font * 0.65 + clues.length * 2 + (clues.length - 1) * font * 0.57 + 16);
+        rowTight = Math.max(rowTight, digits * font * 0.65 + clues.length * 2 + (clues.length - 1) * 1.5 + 9);
+    }
+    let colNeed = 0;
+    const lineHeight = maxDim >= 15 ? font * 1.12 + 1 : font * 1.25 + 2;
+    for (const text of colTexts) colNeed = Math.max(colNeed, cluesOf(text).length * lineHeight);
+    rowNeed = Math.ceil(rowNeed);
+    colNeed = Math.ceil(colNeed) + 8;
+    const hasClues = rowTexts.some(t => String(t).trim());
+    if (getNonogramViewportMode() === 'desktop') {
+        return { rowHdr: Math.max(hasClues && maxDim > 15 ? 110 : rowHdr, rowNeed), colHdr: Math.max(colHdr, colNeed), isTight: false };
+    }
+    const roomForRows = 0.4 * (nonogramBoardScrollEl.clientWidth || window.innerWidth - 64) - 4;
+    const isTight = rowNeed > roomForRows;
+    // While the clues are being edited there must be room for longer ones
+    const minRow = isEditing ? Math.min(rowHdr, Math.floor(roomForRows)) : 48;
+    const minCol = isEditing ? colHdr : 48;
+    return { rowHdr: Math.max(minRow, isTight ? Math.ceil(rowTight) : rowNeed), colHdr: Math.max(minCol, colNeed), isTight };
 }
 
 function autoSizeColTextarea(ta, maxH) {
@@ -7741,6 +8503,7 @@ function _applyDragToCell(r, c) {
             if (!_nonoDrag.didPushUndo) {
                 pushNonogramPlayUndo();
                 _nonoDrag.didPushUndo = true;
+                _nonoDrag.undoSnap = ng.playUndoStack[ng.playUndoStack.length - 1];
             }
             ng.playerGrid[rr][cc] = _nonoDrag.paintVal;
             ng.lastPlayCell = { r: rr, c: cc };
@@ -7762,7 +8525,185 @@ function _applyDragToCell(r, c) {
     }
 }
 
+function _createNonogramDrag(r, c, e) {
+    const ng = state.nonogram;
+    const baseVal = (e.button === 2) ? 0 : (ng.playTool === 'cross' ? 0 : 1);
+    const curVal = (ng.playerGrid[r] && ng.playerGrid[r][c] !== undefined) ? ng.playerGrid[r][c] : -1;
+    return {
+        paintVal: (curVal === baseVal) ? -1 : baseVal,
+        startX: e.clientX,
+        startY: e.clientY,
+        startR: r,
+        startC: c,
+        lastR: r,
+        lastC: c,
+        axisLock: null,
+        didPushUndo: false,
+        undoSnap: null,
+        touchedRows: new Set(),
+        touchedCols: new Set(),
+        hintStateBefore: ng.hintState ? { ...ng.hintState, hint: { ...ng.hintState.hint } } : null,
+        isWaiting: e.pointerType === 'touch', // nothing painted yet: a second finger may turn this into a pan
+        waitTimer: null,
+    };
+}
+
+function _startWaitingNonogramDrag() {
+    if (!_nonoDrag || !_nonoDrag.isWaiting) return;
+    clearTimeout(_nonoDrag.waitTimer);
+    _nonoDrag.isWaiting = false;
+    _applyDragToCell(_nonoDrag.startR, _nonoDrag.startC);
+}
+
+// Takes back what a stroke has painted, as long as it is still the last change on the board
+function _takeBackNonogramDrag(drag) {
+    if (!drag) return;
+    clearTimeout(drag.waitTimer);
+    const ng = state.nonogram;
+    if (!drag.didPushUndo || !ng.isPlayMode || ng.isSolved) return;
+    if (ng.playUndoStack.length === 0 || ng.playUndoStack[ng.playUndoStack.length - 1] !== drag.undoSnap) return;
+    const snap = ng.playUndoStack.pop();
+    ng.playerGrid = snap.playerGrid;
+    ng.lastPlayCell = snap.lastPlayCell;
+    ng.hintState = drag.hintStateBefore;
+    saveDraftToStorage();
+    renderNonogramPlayGrid();
+    validateNonogramState(false);
+    updateControlsUI();
+}
+
+// Ends every held stroke without painting any more (undo, reset, new board)
+function _dropNonogramDrag() {
+    if (_nonoDrag) clearTimeout(_nonoDrag.waitTimer);
+    _nonoDrag = null;
+    for (const touch of _nonoTouches.values()) {
+        if (touch.drag) clearTimeout(touch.drag.waitTimer);
+        touch.drag = null;
+    }
+}
+
+// ---- Touches on the play grid: one finger paints, two fingers pan ----
+// Two fingers that do not move are two taps (fast typing with both thumbs). They become a pan only after some distance.
+const NONOGRAM_PAN_START_PX = 8;
+const _nonoTouches = new Map(); // pointerId -> { x, y, startX, startY, drag }
+let _isNonogramPan = false; // stays on until the last finger is lifted
+
+function _nonogramTouchCenter() {
+    let x = 0;
+    let y = 0;
+    for (const p of _nonoTouches.values()) {
+        x += p.x;
+        y += p.y;
+    }
+    return { x: x / _nonoTouches.size, y: y / _nonoTouches.size };
+}
+
+function _panNonogramBoard(dx, dy) {
+    const beforeTop = nonogramBoardScrollEl.scrollTop;
+    nonogramBoardScrollEl.scrollLeft -= dx;
+    nonogramBoardScrollEl.scrollTop -= dy;
+    const rest = -dy - (nonogramBoardScrollEl.scrollTop - beforeTop);
+    if (Math.abs(rest) >= 1) window.scrollBy(0, rest);
+}
+
+function _restartNonogramTouchDistance() {
+    for (const touch of _nonoTouches.values()) {
+        touch.startX = touch.x;
+        touch.startY = touch.y;
+    }
+}
+
+function _hasNonogramPanStarted() {
+    let dx = 0;
+    let dy = 0;
+    for (const touch of _nonoTouches.values()) {
+        const mx = touch.x - touch.startX;
+        const my = touch.y - touch.startY;
+        if (Math.hypot(mx, my) >= NONOGRAM_PAN_START_PX * 2) return true; // also a pinch, where the centre stays
+        dx += mx;
+        dy += my;
+    }
+    return Math.hypot(dx, dy) / _nonoTouches.size >= NONOGRAM_PAN_START_PX;
+}
+
+nonogramBoardScrollEl.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch' || !state.nonogram.isPlayMode || state.nonogram.isSolved) return;
+    if (!(e.target.closest && e.target.closest('.nono-play-grid'))) return;
+    if (e.isPrimary) {
+        _dropNonogramDrag();
+        _nonoTouches.clear();
+        _isNonogramPan = false;
+    }
+    const touch = { x: e.clientX, y: e.clientY, startX: e.clientX, startY: e.clientY, drag: null };
+    _nonoTouches.set(e.pointerId, touch);
+    if (_nonoTouches.size < 2) return; // the cell's own handler starts the stroke
+    e.preventDefault();
+    e.stopPropagation();
+    if (_isNonogramPan) return;
+    if (_nonoDrag) clearTimeout(_nonoDrag.waitTimer);
+    _nonoDrag = null;
+    const cellEl = e.target.closest('[data-nono-r][data-nono-c]');
+    if (cellEl) touch.drag = _createNonogramDrag(Number(cellEl.dataset.nonoR), Number(cellEl.dataset.nonoC), e);
+    _restartNonogramTouchDistance();
+}, true);
+
+window.addEventListener('pointermove', (e) => {
+    const touch = _nonoTouches.get(e.pointerId);
+    if (!touch) return;
+    const before = _nonogramTouchCenter();
+    touch.x = e.clientX;
+    touch.y = e.clientY;
+    if (_nonoTouches.size < 2) return;
+    if (_isNonogramPan) {
+        const after = _nonogramTouchCenter();
+        _panNonogramBoard(after.x - before.x, after.y - before.y);
+    } else if (_hasNonogramPanStarted()) {
+        _isNonogramPan = true;
+        for (const other of _nonoTouches.values()) {
+            _takeBackNonogramDrag(other.drag);
+            other.drag = null;
+        }
+    }
+});
+
+function _handleNonogramPointerEnd(e) {
+    const isCancel = e.type === 'pointercancel';
+    const touch = _nonoTouches.get(e.pointerId);
+    if (!touch) {
+        if (e.pointerType === 'touch') return;
+        if (!isCancel) {
+            _endNonogramDrag();
+            return;
+        }
+        const drag = _nonoDrag;
+        _nonoDrag = null;
+        _takeBackNonogramDrag(drag);
+        return;
+    }
+    _nonoTouches.delete(e.pointerId);
+    if (_isNonogramPan) {
+        if (_nonoTouches.size === 0) _isNonogramPan = false;
+        return;
+    }
+    if (_nonoDrag === touch.drag) _nonoDrag = null;
+    if (isCancel) {
+        _takeBackNonogramDrag(touch.drag);
+    } else if (touch.drag) {
+        _nonoDrag = touch.drag;
+        _endNonogramDrag();
+    }
+    if (_nonoTouches.size === 1) {
+        // The other finger goes on as a normal one-finger stroke
+        const [rest] = _nonoTouches.values();
+        _restartNonogramTouchDistance();
+        _nonoDrag = rest.drag;
+        if (_nonoDrag && _nonoDrag.isWaiting) _nonoDrag.waitTimer = setTimeout(_startWaitingNonogramDrag, 90);
+    }
+}
+
 function _endNonogramDrag() {
+    if (!_nonoDrag) return;
+    _startWaitingNonogramDrag();
     if (!_nonoDrag) return;
     const drag = _nonoDrag;
     _nonoDrag = null;
@@ -7792,17 +8733,23 @@ window.addEventListener('pointermove', (e) => {
         const dx = Math.abs(e.clientX - _nonoDrag.startX);
         const dy = Math.abs(e.clientY - _nonoDrag.startY);
         _nonoDrag.axisLock = dx >= dy ? 'row' : 'col';
+        _startWaitingNonogramDrag();
+        if (!_nonoDrag) return;
     }
+    if (_nonoDrag.isWaiting) return;
     _applyDragToCell(r, c);
 });
 
-window.addEventListener('pointerup', _endNonogramDrag);
-window.addEventListener('pointercancel', _endNonogramDrag);
+window.addEventListener('pointerup', _handleNonogramPointerEnd);
+window.addEventListener('pointercancel', _handleNonogramPointerEnd);
 window.addEventListener('blur', _endNonogramDrag);
 
 function buildNonogramBoardDOM() {
     const ng = state.nonogram;
-    const { cell, rowHdr, colHdr, fontCls } = getNonogramCellSizePx(ng.rows, ng.cols);
+    _dropNonogramDrag();
+    const metrics = getNonogramCellSizePx(ng.rows, ng.cols);
+    const { cell, fontCls } = metrics;
+    const { rowHdr, colHdr, isTight } = getNonogramHeaderSizesPx(ng.rowTexts, ng.colTexts, metrics, Math.max(ng.rows, ng.cols), !ng.isPlayMode && !ng.isSolved);
     const isPlay = Boolean(ng.isPlayMode && !ng.isSolved);
 
     nonogramBoardTitleEl.textContent = `Nonogram Board (${ng.rows}\u00d7${ng.cols})`;
@@ -7823,17 +8770,25 @@ function buildNonogramBoardDOM() {
     nonogramColClueEls = Array.from({ length: ng.cols }, () => []);
     nonogramPlayCells = Array.from({ length: ng.rows }, () => Array(ng.cols).fill(null));
 
+    // Two bands: [corner | column clues] sticks to the top, and in the second band the row clues stick to the left
     const outerGrid = document.createElement('div');
-    outerGrid.style.display = 'grid';
-    outerGrid.style.gridTemplateColumns = `${rowHdr}px ${ng.cols * cell + 4}px`;
-    outerGrid.style.gridTemplateRows = `${colHdr}px ${ng.rows * cell + 4}px`;
-    outerGrid.style.gap = '4px';
+    outerGrid.classList.toggle('nono-tight-clues', isTight);
+    const topBand = document.createElement('div');
+    topBand.className = 'nono-top-band';
+    topBand.style.height = `${colHdr + 4}px`;
+    const bodyBand = document.createElement('div');
+    bodyBand.className = 'nono-body-band';
 
     // 1) Top-left corner info box
     const corner = document.createElement('div');
     corner.className = 'flex items-end justify-end p-2 text-xs font-bold text-slate-400 bg-slate-100/70 rounded-lg border border-slate-200';
     corner.textContent = `${ng.rows}\u00d7${ng.cols}`;
-    outerGrid.appendChild(corner);
+    corner.style.width = `${rowHdr}px`;
+    corner.style.height = `${colHdr}px`;
+    const cornerWrap = document.createElement('div');
+    cornerWrap.className = 'nono-corner-strip';
+    cornerWrap.appendChild(corner);
+    topBand.appendChild(cornerWrap);
 
     // 2) Column clue headers row (aligned at bottom)
     const colHdrRow = document.createElement('div');
@@ -7841,6 +8796,7 @@ function buildNonogramBoardDOM() {
     colHdrRow.style.gridTemplateColumns = `repeat(${ng.cols}, ${cell}px)`;
     colHdrRow.style.paddingLeft = '2px';
     colHdrRow.style.paddingRight = '2px';
+    colHdrRow.style.height = `${colHdr}px`;
     const maxDim = Math.max(ng.rows, ng.cols);
 
     for (let c = 0; c < ng.cols; c++) {
@@ -7919,11 +8875,14 @@ function buildNonogramBoardDOM() {
             nonogramColInputs.push(ta);
         }
     }
-    outerGrid.appendChild(colHdrRow);
+    topBand.appendChild(colHdrRow);
+    outerGrid.appendChild(topBand);
 
     // 3) Row clue headers column (horizontal, right-aligned)
     const rowHdrCol = document.createElement('div');
+    rowHdrCol.className = 'nono-row-strip';
     rowHdrCol.style.display = 'grid';
+    rowHdrCol.style.gridTemplateColumns = `${rowHdr}px`;
     rowHdrCol.style.gridTemplateRows = `repeat(${ng.rows}, ${cell}px)`;
     rowHdrCol.style.paddingTop = '2px';
     rowHdrCol.style.paddingBottom = '2px';
@@ -7990,11 +8949,11 @@ function buildNonogramBoardDOM() {
             nonogramRowInputs.push(inp);
         }
     }
-    outerGrid.appendChild(rowHdrCol);
+    bodyBand.appendChild(rowHdrCol);
 
     // 4) Play grid (R x C) with bold 5x5 divider lines
     const playGrid = document.createElement('div');
-    playGrid.className = 'border-2 border-slate-800 bg-white';
+    playGrid.className = 'nono-play-grid border-2 border-slate-800 bg-white';
     playGrid.style.display = 'grid';
     playGrid.style.gridTemplateColumns = `repeat(${ng.cols}, ${cell}px)`;
     playGrid.style.gridTemplateRows = `repeat(${ng.rows}, ${cell}px)`;
@@ -8022,23 +8981,14 @@ function buildNonogramBoardDOM() {
                 if (ng.isPlayMode && !ng.isSolved) {
                     if (e.button !== 0 && e.button !== 2) return;
                     e.preventDefault();
-                    const baseVal = (e.button === 2) ? 0 : (ng.playTool === 'cross' ? 0 : 1);
-                    const curVal = (ng.playerGrid[r] && ng.playerGrid[r][c] !== undefined) ? ng.playerGrid[r][c] : -1;
-                    const paintVal = (curVal === baseVal) ? -1 : baseVal;
-                    _nonoDrag = {
-                        paintVal,
-                        startX: e.clientX,
-                        startY: e.clientY,
-                        startR: r,
-                        startC: c,
-                        lastR: r,
-                        lastC: c,
-                        axisLock: null,
-                        didPushUndo: false,
-                        touchedRows: new Set(),
-                        touchedCols: new Set(),
-                    };
-                    _applyDragToCell(r, c);
+                    _nonoDrag = _createNonogramDrag(r, c, e);
+                    const touch = _nonoTouches.get(e.pointerId);
+                    if (touch) touch.drag = _nonoDrag;
+                    if (_nonoDrag.isWaiting) {
+                        _nonoDrag.waitTimer = setTimeout(_startWaitingNonogramDrag, 90);
+                    } else {
+                        _applyDragToCell(r, c);
+                    }
                 } else {
                     ng.selectedPlayCell = { r, c };
                     renderNonogramPlayGrid();
@@ -8048,7 +8998,8 @@ function buildNonogramBoardDOM() {
             nonogramPlayCells[r][c] = div;
         }
     }
-    outerGrid.appendChild(playGrid);
+    bodyBand.appendChild(playGrid);
+    outerGrid.appendChild(bodyBand);
     nonogramBoardGridEl.appendChild(outerGrid);
 
     if (!isPlay) {
@@ -8245,6 +9196,7 @@ async function startNonogramPlayMode() {
 
 function resetNonogramPlayBoard() {
     const ng = state.nonogram;
+    _dropNonogramDrag();
     if (!ng.isPlayMode || ng.isSolved || state.isLoading) return;
     const hasMarks = Array.isArray(ng.playerGrid) && ng.playerGrid.some(row => row.some(v => v !== -1));
     if (hasMarks) {
@@ -8545,6 +9497,146 @@ function _probeNonogramAssumption(grid, rows, cols, rowClues, colClues, r, c, as
         }
     }
     return { contradiction: false, unlockedCount };
+}
+
+// ---- Fast lookahead scan for grids up to 30x30: one line = two bit masks (filled, empty) ----
+const NONOGRAM_FAST_MAX_SIDE = 30;
+const _nonoPrefix = new Int32Array(NONOGRAM_FAST_MAX_SIDE + 2);
+const _nonoSuffix = new Int32Array(NONOGRAM_FAST_MAX_SIDE + 2);
+const _nonoStarts = new Int32Array(NONOGRAM_FAST_MAX_SIDE + 2);
+const _nonoLineOut = { fill: 0, empty: 0 };
+
+// Same result as solveNonogramLineDP: false when no arrangement fits, otherwise the newly forced cells in _nonoLineOut
+function _solveNonogramLineBits(n, clues, filled, empty) {
+    const full = (1 << n) - 1;
+    const notFilled = ~filled & full;
+    const notEmpty = ~empty & full;
+    const k = clues.length;
+    const fits = (len) => {
+        let x = notEmpty;
+        for (let have = 1; have < len;) {
+            const shift = Math.min(have, len - have);
+            x &= x >> shift;
+            have += shift;
+        }
+        return x;
+    };
+    // Spread over neighbouring cells that are not filled
+    const spreadUp = (x) => {
+        for (let shift = 1, open = notFilled; shift < 32; shift *= 2) {
+            x |= (x & open) << shift;
+            open &= open >> shift;
+        }
+        return x;
+    };
+    const spreadDown = (x) => {
+        for (let shift = 1, open = notFilled; shift < 32; shift *= 2) {
+            x |= (x >> shift) & open;
+            open &= open >> shift;
+        }
+        return x;
+    };
+
+    // _nonoPrefix[j] bit i: the first j blocks fit in cells 0..i-1. _nonoSuffix[j] bit i: blocks j.. fit in cells i..n-1.
+    _nonoPrefix[0] = spreadUp(1);
+    for (let j = 0; j < k; j++) {
+        _nonoStarts[j] = fits(clues[j]) & (j === 0 ? _nonoPrefix[0] : (_nonoPrefix[j] & notFilled) << 1);
+        _nonoPrefix[j + 1] = spreadUp(_nonoStarts[j] << clues[j]);
+    }
+    if (!(_nonoPrefix[k] & (1 << n))) return false;
+    _nonoSuffix[k] = spreadDown(1 << n);
+    let canFill = 0;
+    for (let j = k - 1; j >= 0; j--) {
+        const len = clues[j];
+        const after = j === k - 1 ? _nonoSuffix[k] : (_nonoSuffix[j + 1] >> 1) & notFilled;
+        const starts = fits(len) & (after >> len);
+        _nonoSuffix[j] = spreadDown(starts);
+        let cover = starts & _nonoStarts[j];
+        for (let have = 1; have < len;) {
+            const shift = Math.min(have, len - have);
+            cover |= cover << shift;
+            have += shift;
+        }
+        canFill |= cover;
+    }
+    let canEmpty = 0;
+    for (let j = 0; j <= k; j++) canEmpty |= _nonoPrefix[j] & (_nonoSuffix[j] >> 1);
+    canEmpty &= notFilled;
+    _nonoLineOut.fill = canFill & ~canEmpty & notFilled;
+    _nonoLineOut.empty = canEmpty & ~canFill & notEmpty;
+    return true;
+}
+
+// Shortest contradiction over all blank cells; follows lines in the same order as _probeNonogramAssumption
+function _findShortestNonogramLookahead(grid, rows, cols, rowClues, colClues, cells) {
+    const base = new Int32Array(2 * (rows + cols));
+    const lines = rows + cols;
+    const mark = (masks, r, c, val) => {
+        const shift = val === 1 ? 0 : lines;
+        masks[shift + r] |= 1 << c;
+        masks[shift + rows + c] |= 1 << r;
+    };
+    for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+            if (grid[r][c] !== -1) mark(base, r, c, grid[r][c]);
+        }
+    }
+    const masks = new Int32Array(base.length);
+    const inQueue = new Uint8Array(lines);
+
+    const probe = (r, c, assumedVal, maxSteps) => {
+        masks.set(base);
+        inQueue.fill(0);
+        mark(masks, r, c, assumedVal);
+        const queue = [r, rows + c];
+        inQueue[r] = 1;
+        inQueue[rows + c] = 1;
+        for (let steps = 1; steps <= maxSteps && steps <= queue.length; steps++) {
+            const line = queue[steps - 1];
+            inQueue[line] = 0;
+            const isRow = line < rows;
+            const possible = _solveNonogramLineBits(
+                isRow ? cols : rows, isRow ? rowClues[line] : colClues[line - rows], masks[line], masks[lines + line]
+            );
+            if (!possible) return { steps, line };
+            const { fill, empty } = _nonoLineOut;
+            for (let m = fill | empty; m; m &= m - 1) {
+                const pos = 31 - Math.clz32(m & -m);
+                const val = fill & (1 << pos) ? 1 : 0;
+                if (isRow) mark(masks, line, pos, val);
+                else mark(masks, pos, line - rows, val);
+                const crossing = isRow ? rows + pos : pos;
+                if (!inQueue[crossing]) {
+                    inQueue[crossing] = 1;
+                    queue.push(crossing);
+                }
+            }
+        }
+        return null;
+    };
+
+    let best = null;
+    for (const maxSteps of [14, 60]) {
+        for (const cell of cells) {
+            for (const assumedVal of [1, 0]) {
+                const res = probe(cell.r, cell.c, assumedVal, best ? best.steps : maxSteps);
+                if (!res) continue;
+                if (!best || res.steps < best.steps || cell.isEdge < best.isEdge || (cell.isEdge === best.isEdge && cell.d < best.d)) {
+                    const isRow = res.line < rows;
+                    best = {
+                        ...cell,
+                        assumedVal,
+                        val: 1 - assumedVal,
+                        contraAxis: isRow ? 'row' : 'col',
+                        contraIndex: isRow ? res.line : res.line - rows,
+                        steps: res.steps,
+                    };
+                }
+            }
+        }
+        if (best) break;
+    }
+    return best;
 }
 
 function refreshNonogramHintCopy(h, isPartialUpdate = false) {
@@ -8876,9 +9968,13 @@ function computeBestNonogramHint() {
         const startTime = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
         const nowMs = () => ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now());
         const MAX_PROBE_CELLS = Math.min(40, probeOrder.length);
-        let bestLookahead = null;
+        const canScanAll = ng.rows <= NONOGRAM_FAST_MAX_SIDE && ng.cols <= NONOGRAM_FAST_MAX_SIDE;
+        let bestLookahead = canScanAll
+            ? _findShortestNonogramLookahead(ng.playerGrid, ng.rows, ng.cols, check.parsedRows, check.parsedCols, probeOrder)
+            : null;
 
-        for (let i = 0; i < MAX_PROBE_CELLS; i++) {
+        // Larger grids: only the likeliest cells, within a short time
+        for (let i = 0; i < MAX_PROBE_CELLS && !canScanAll; i++) {
             if (nowMs() - startTime > 15) break;
             const cell = probeOrder[i];
             const p1 = _probeNonogramAssumption(ng.playerGrid, ng.rows, ng.cols, check.parsedRows, check.parsedCols, cell.r, cell.c, 1, 14);
@@ -8918,7 +10014,7 @@ function computeBestNonogramHint() {
                 title: `${isEdgeLogic ? 'Lookahead (Edge Logic)' : 'Lookahead (Contradiction)'} \u00b7 ${coordStr(bestLookahead.r, bestLookahead.c)}`,
                 level1Msg: `Single-line logic is stuck \u2014 test ${coordStr(bestLookahead.r, bestLookahead.c)} and watch how ${contraName} reacts.`,
                 level2Msg: `Assuming ${coordStr(bestLookahead.r, bestLookahead.c)} = ${assumedSym} forces ${contraName} into a contradiction (${bestLookahead.steps} step${bestLookahead.steps === 1 ? '' : 's'}), so ${coordStr(bestLookahead.r, bestLookahead.c)} must be ${deducedSym}.`,
-                level2Detail: `1-step contradiction in ${contraName} \u2192 ${coordStr(bestLookahead.r, bestLookahead.c)} = ${deducedSym}`,
+                level2Detail: `${bestLookahead.steps}-step contradiction in ${contraName} \u2192 ${coordStr(bestLookahead.r, bestLookahead.c)} = ${deducedSym}`,
                 level3Msg: '',
                 level3Detail: '',
             };
@@ -9045,7 +10141,7 @@ async function handleNonogramHintClick() {
             renderNonogramPlayGrid();
             validateNonogramState(false);
             updateControlsUI();
-            requestAnimationFrame(() => scrollHintPanelIntoView(nonogramHintPanelEl));
+            requestAnimationFrame(() => scrollHintIntoView(nonogramHintPanelEl));
             return;
         }
         applyNonogramHint(ng.hintState.hint);
@@ -9069,7 +10165,7 @@ async function handleNonogramHintClick() {
     renderNonogramPlayGrid();
     validateNonogramState(false);
     updateControlsUI();
-    requestAnimationFrame(() => scrollHintPanelIntoView(nonogramHintPanelEl));
+    requestAnimationFrame(() => scrollHintIntoView(nonogramHintPanelEl));
 }
 
 function toggleNonogramSolutionVisibility() {
@@ -10241,6 +11337,7 @@ window.addEventListener('resize', () => {
                 validateNonogramState(!(state.nonogram.isSolved || state.nonogram.isPlayMode));
             }
         }
+        syncHintSheetLayout();
     }, 150);
 });
 window.addEventListener('scroll', () => {
@@ -10261,6 +11358,7 @@ const urlMode = (new URLSearchParams(window.location.search).get('mode') || '').
 const initialModeOverride = pathMode
     || ((urlMode === 'killer' || urlMode === 'classic' || urlMode === 'nonogram') ? urlMode : null);
 _isTimerHidden = readTimerHiddenPref();
+clearReplacedKillerHardProgress();
 loadDraftFromStorage(initialModeOverride);
 if (heroEl) heroEl.setAttribute('data-mode', state.gameMode);
 syncSeoMetaForMode(state.gameMode, false);
@@ -10308,7 +11406,11 @@ function bindNextLevelLink(el) {
             const curPath = (window.location.pathname || '/').replace(/\/+$/, '').toLowerCase() || '/';
             const targetPath = (target.pathname || '/').replace(/\/+$/, '').toLowerCase() || '/';
             if (target.origin === window.location.origin && targetPath === curPath && target.hash.startsWith(PLAY_PACK_HASH_PREFIX)) {
+                // Same page: replace the entry, so that one Back returns to where the player came from
+                e.preventDefault();
+                window.history.replaceState(null, '', target.href);
                 _pendingPackBoardScroll = true;
+                handleCurrentHash(false);
             }
         } catch (err) {
             // Ignore invalid href
