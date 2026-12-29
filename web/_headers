@@ -1,3 +1,5 @@
+# Scripts, styles and puzzle data are kept for 1 minute, then checked by ETag (304). While a deploy spreads, the CDN
+# can store the previous file under the new ?v= address; a long max-age would keep that mistake for a day.
 /*
   X-Frame-Options: SAMEORIGIN
   X-Content-Type-Options: nosniff
@@ -5,52 +7,52 @@
   Permissions-Policy: geolocation=(), microphone=(), camera=(self)
 
 /app.js
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=60, must-revalidate
 
 /cage-calculator.js
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=60, must-revalidate
 
 /daily.js
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=60, must-revalidate
 
 /daily-data/*
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=60, must-revalidate
 
 /printable-packs/*
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=60, must-revalidate
 
 /play-packs/*
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=60, must-revalidate
 
 /styles.css
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=60, must-revalidate
 
 /guide.css
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=60, must-revalidate
 
 /printable.js
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=60, must-revalidate
 
 /play.js
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=60, must-revalidate
 
 /gen-classic.js
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=60, must-revalidate
 
 /gen-killer.js
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=60, must-revalidate
 
 /gen-nonogram.js
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=60, must-revalidate
 
 /play.css
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=60, must-revalidate
 
 /nonogram-maker.js
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=60, must-revalidate
 
 /nonogram-maker.css
-  Cache-Control: public, max-age=86400
+  Cache-Control: public, max-age=60, must-revalidate
 
 /manifest.webmanifest
   Content-Type: application/manifest+json
