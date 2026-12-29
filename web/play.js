@@ -711,8 +711,8 @@
             var genSolved = genEntry(genStats, level.key).n;
             var bar = find(".pl-bar", rung);
             if (bar) bar.value = solved;
-            var countText = "Collection: " + solved + " of " + level.total + " solved";
-            if (genSolved) countText = genSolved + " new solved, " + countText;
+            var countText = "Numbered puzzles solved: " + solved + " of " + level.total;
+            if (genSolved) countText = genSolved + (genSolved === 1 ? " new puzzle solved. " : " new puzzles solved. ") + countText;
             setText(find(".pl-count", rung), countText);
         });
     }

@@ -1463,8 +1463,8 @@
 
         /* Wide Nonogram boards on desktop: stack guide/share and keep tool buttons single-line */
         @media (min-width: 1024px) {
-            #nonogram-workspace.is-wide-board #btn-nonogram-guide,
-            #nonogram-workspace.is-wide-board #btn-share-nonogram {
+            body:not(.is-playing) #nonogram-workspace.is-wide-board #btn-nonogram-guide,
+            body:not(.is-playing) #nonogram-workspace.is-wide-board #btn-share-nonogram {
                 grid-column: 1 / -1;
             }
             #nonogram-workspace.is-wide-board #nonogram-tools-card button {
@@ -2357,9 +2357,182 @@
                 color: #64748b;
             }
         }
+
+        /* Start state: hide empty board and tools until user uploads, picks a level, or enters by hand */
+        body.is-start #sudoku-workspace,
+        body.is-start #nonogram-workspace {
+            display: none;
+        }
+        .manual-entry-row {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            gap: 0.375rem;
+            font-size: 0.875rem;
+            color: #475569;
+        }
+        body.is-start .manual-entry-row {
+            display: flex;
+        }
+        .manual-entry-btn {
+            background: transparent;
+            border: 0;
+            padding: 0 0.25rem;
+            min-height: 44px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: #4f46e5;
+            cursor: pointer;
+            text-decoration: none;
+            border-radius: 0.5rem;
+            transition: color 0.15s ease;
+        }
+        .manual-entry-btn:hover {
+            color: #4338ca;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+        .manual-entry-btn:focus-visible {
+            outline: 2px solid #4f46e5;
+            outline-offset: 2px;
+        }
+
+        /* Calmer play mode footer: keep How to Play and More visible; reveal the rest when More is open */
+        .more-chevron {
+            transition: transform 0.15s ease;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .more-chevron {
+                transition: none;
+            }
+        }
+        #actions-footer.is-more-open #btn-play-more .more-chevron,
+        #nonogram-actions-footer.is-more-open #btn-nonogram-play-more .more-chevron {
+            transform: rotate(180deg);
+        }
+        body.is-playing #play-quick-actions,
+        body.is-playing #nonogram-play-quick-actions {
+            display: none;
+        }
+        body.is-playing #sudoku-workspace #actions-footer #btn-sudoku-guide:not(.hidden),
+        body.is-playing #nonogram-workspace #nonogram-actions-footer #btn-nonogram-guide:not(.hidden) {
+            order: 1;
+            grid-column: span 1 / span 1;
+        }
+        body.is-playing #sudoku-workspace #actions-footer #btn-play-more:not(.hidden),
+        body.is-playing #nonogram-workspace #nonogram-actions-footer #btn-nonogram-play-more:not(.hidden) {
+            order: 2;
+            grid-column: span 1 / span 1;
+        }
+        body.is-playing #actions-footer:not(.is-more-open) > :not(#btn-sudoku-guide):not(#btn-play-more),
+        body.is-playing #nonogram-actions-footer:not(.is-more-open) > :not(#btn-nonogram-guide):not(#btn-nonogram-play-more) {
+            display: none;
+        }
+        body.is-playing #actions-footer.is-more-open #btn-share-sudoku:not(.hidden),
+        body.is-playing #nonogram-workspace #nonogram-actions-footer.is-more-open #btn-share-nonogram:not(.hidden) {
+            order: 3;
+            grid-column: span 1 / span 1;
+        }
+        body.is-playing #actions-footer.is-more-open #sudoku-export-actions:not(.hidden),
+        body.is-playing #nonogram-actions-footer.is-more-open #nonogram-export-actions:not(.hidden) {
+            display: contents;
+        }
+        body.is-playing #actions-footer.is-more-open #btn-print-sudoku:not(.hidden),
+        body.is-playing #nonogram-actions-footer.is-more-open #btn-print-nonogram:not(.hidden) {
+            order: 4;
+            grid-column: span 1 / span 1;
+        }
+        body.is-playing #actions-footer.is-more-open #btn-download-sudoku-png:not(.hidden),
+        body.is-playing #nonogram-actions-footer.is-more-open #btn-nonogram-download-png:not(.hidden) {
+            order: 5;
+            grid-column: span 1 / span 1;
+        }
+        body.is-playing #actions-footer.is-more-open #btn-copy-sudoku-text:not(.hidden),
+        body.is-playing #nonogram-actions-footer.is-more-open #btn-nonogram-copy-text:not(.hidden) {
+            order: 6;
+            grid-column: span 1 / span 1;
+        }
+        body.is-playing #actions-footer.is-more-open #btn-share-sudoku:not(.hidden),
+        body.is-playing #actions-footer.is-more-open #btn-print-sudoku:not(.hidden),
+        body.is-playing #actions-footer.is-more-open #btn-download-sudoku-png:not(.hidden),
+        body.is-playing #actions-footer.is-more-open #btn-copy-sudoku-text:not(.hidden),
+        body.is-playing #nonogram-actions-footer.is-more-open #btn-share-nonogram:not(.hidden),
+        body.is-playing #nonogram-actions-footer.is-more-open #btn-print-nonogram:not(.hidden),
+        body.is-playing #nonogram-actions-footer.is-more-open #btn-nonogram-download-png:not(.hidden),
+        body.is-playing #nonogram-actions-footer.is-more-open #btn-nonogram-copy-text:not(.hidden) {
+            min-height: 40px;
+            padding: 0.5rem 0.75rem;
+            font-size: 0.8125rem;
+            line-height: 1.2;
+            box-shadow: none;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.375rem;
+            white-space: nowrap;
+        }
+        body.is-playing #actions-footer.is-more-open #btn-share-sudoku:not(.hidden) svg,
+        body.is-playing #nonogram-actions-footer.is-more-open #btn-share-nonogram:not(.hidden) svg {
+            width: 15px;
+            height: 15px;
+        }
+        body.is-playing #actions-footer.is-more-open #btn-toggle-mistakes:not(.hidden) {
+            order: 7;
+            grid-column: span 2 / span 2;
+        }
+        body.is-playing #actions-footer.is-more-open #btn-new-generated-sudoku:not(.hidden),
+        body.is-playing #nonogram-actions-footer.is-more-open #btn-new-generated-nonogram:not(.hidden) {
+            order: 8;
+            grid-column: span 2 / span 2;
+            box-shadow: none;
+            min-height: 40px;
+        }
+        body.is-playing #actions-footer.is-more-open #link-all-levels-sudoku:not(.hidden),
+        body.is-playing #nonogram-actions-footer.is-more-open #link-all-levels-nonogram:not(.hidden) {
+            order: 9;
+            grid-column: span 2 / span 2;
+        }
+        body.is-playing #actions-footer.is-more-open #btn-own-puzzle-sudoku:not(.hidden),
+        body.is-playing #nonogram-actions-footer.is-more-open #btn-own-puzzle-nonogram:not(.hidden) {
+            order: 10;
+            grid-column: span 2 / span 2;
+        }
+        body.is-playing #actions-footer.is-more-open #btn-solve-manual:not(.hidden),
+        body.is-playing #nonogram-actions-footer.is-more-open #btn-nonogram-solve:not(.hidden) {
+            order: 11;
+            grid-column: span 2 / span 2;
+            margin-top: 0;
+            min-height: 40px;
+            width: 100%;
+            padding: 0.25rem 0.5rem;
+            background: transparent;
+            border: 0;
+            box-shadow: none;
+            color: #475569;
+            font-size: 0.8125rem;
+            font-weight: 600;
+            line-height: 1.25;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        body.is-playing #actions-footer.is-more-open #btn-solve-manual:not(.hidden):hover,
+        body.is-playing #nonogram-actions-footer.is-more-open #btn-nonogram-solve:not(.hidden):hover {
+            color: #4f46e5;
+            text-decoration: underline;
+            text-underline-offset: 2px;
+        }
+        body.is-playing #actions-footer.is-more-open #btn-solve-manual svg,
+        body.is-playing #nonogram-actions-footer.is-more-open #btn-nonogram-solve svg {
+            display: none;
+        }
     </style>
 </head>
-<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+<body class="is-start text-slate-800 antialiased min-h-screen flex flex-col">
 
     <!-- HEADER -->
     <header id="app-header" class="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-50">
@@ -2388,11 +2561,11 @@
             </div>
 
             <nav aria-label="Primary links" class="primary-nav">
+                <a href="/" class="nav-secondary text-indigo-600 font-semibold hover:text-indigo-600 transition-colors">Solver</a>
                 <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily</a>
                 <a href="/play-sudoku" class="hover:text-indigo-600 transition-colors">Play</a>
                 <a href="/guides" class="hover:text-indigo-600 transition-colors">Guides</a>
                 <a href="/nonogram-maker" class="nav-secondary hover:text-indigo-600 transition-colors">Maker</a>
-                <a href="/about" class="nav-secondary hover:text-indigo-600 transition-colors">About</a>
             </nav>
         </div>
     </header>
@@ -2584,6 +2757,11 @@
                 <a class="np-level" href="/killer-sudoku-solver#new=expert">Expert</a>
             </div>
         </nav>
+
+        <div id="manual-entry-row" class="manual-entry-row">
+            <span>No picture?</span>
+            <button id="btn-manual-entry" type="button" class="manual-entry-btn">Enter it by hand</button>
+        </div>
 
         <!-- MAIN WORKSPACE: Sudoku Board & Tools -->
         <div id="sudoku-workspace" class="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-3 sm:gap-5 lg:gap-6 items-start">
@@ -2826,6 +3004,13 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path>
                         </svg>
                         <span>How to Play</span>
+                    </button>
+                    <button id="btn-play-more" type="button" aria-expanded="false" aria-controls="actions-footer"
+                            class="hidden col-span-1 bg-white hover:bg-indigo-50 border border-slate-300 hover:border-indigo-400 text-slate-700 hover:text-indigo-700 font-semibold py-2.5 sm:py-3.5 px-3 rounded-xl transition-colors shadow-sm text-sm sm:text-base flex items-center justify-center gap-1.5">
+                        <span>More</span>
+                        <svg class="more-chevron w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path>
+                        </svg>
                     </button>
                     <button id="btn-share-sudoku" type="button"
                             class="hidden share-btn col-span-1 bg-white hover:bg-indigo-50 border border-slate-300 hover:border-indigo-400 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 hover:text-indigo-700 font-semibold py-2.5 sm:py-3.5 px-3 rounded-xl transition-colors shadow-sm text-sm sm:text-base flex items-center justify-center gap-1.5">
@@ -3075,7 +3260,7 @@
                 </div>
 
                 <!-- Action Buttons -->
-                <div class="grid grid-cols-2 gap-2.5">
+                <div id="nonogram-actions-footer" class="grid grid-cols-2 gap-2.5">
                     <!-- Play Mode Quick Actions (Undo | Reset) -->
                     <div id="nonogram-play-quick-actions" class="hidden col-span-2 grid grid-cols-2 gap-2.5">
                         <button id="btn-nonogram-undo-side" type="button" disabled title="Undo last mark (Ctrl+Z)"
@@ -3109,6 +3294,13 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"></path>
                         </svg>
                         <span>How to Play</span>
+                    </button>
+                    <button id="btn-nonogram-play-more" type="button" aria-expanded="false" aria-controls="nonogram-actions-footer"
+                            class="hidden col-span-1 bg-white hover:bg-indigo-50 border border-slate-300 hover:border-indigo-400 text-slate-700 hover:text-indigo-700 font-semibold py-2.5 sm:py-3.5 px-3 rounded-xl transition-colors shadow-sm text-sm sm:text-base flex items-center justify-center gap-1.5">
+                        <span>More</span>
+                        <svg class="more-chevron w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path>
+                        </svg>
                     </button>
                     <button id="btn-share-nonogram" type="button"
                             class="hidden share-btn col-span-1 bg-white hover:bg-indigo-50 border border-slate-300 hover:border-indigo-400 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 hover:text-indigo-700 font-semibold py-2.5 sm:py-3.5 px-3 rounded-xl transition-colors shadow-sm text-sm sm:text-base flex items-center justify-center gap-1.5">
@@ -3202,7 +3394,7 @@
                     </div>
 
                     <!-- Row vs Col Total Black Cells Indicator -->
-                    <div class="bg-white rounded-lg border border-slate-200 p-3 flex items-center justify-between gap-2">
+                    <div id="nonogram-sum-row" class="hidden bg-white rounded-lg border border-slate-200 p-3 flex items-center justify-between gap-2">
                         <div>
                             <div class="text-[11px] font-medium text-slate-400">Filled squares: by rows / by columns</div>
                             <div id="nonogram-sum-text" class="text-sm font-bold text-slate-800 mt-0.5">0 / 0</div>
@@ -3787,7 +3979,7 @@
                     </a>
                     <a href="/play-sudoku" class="block bg-white rounded-2xl border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 shadow-sm p-4 sm:p-5 transition-colors space-y-1.5">
                         <h3 class="text-base font-bold text-slate-900">Play by level</h3>
-                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">Sudoku in six levels from easy to extreme, Killer Sudoku in four and picture Nonograms in five: 640 puzzles in total. Your progress is saved in this browser.</p>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">Sudoku in six levels from easy to extreme, Killer Sudoku in four and picture Nonograms in five. A new puzzle every time, plus numbered puzzles to collect. Your progress is saved in this browser.</p>
                     </a>
                     <a href="/nonogram-maker" class="block bg-white rounded-2xl border border-slate-200 hover:border-indigo-400 hover:bg-indigo-50/40 shadow-sm p-4 sm:p-5 transition-colors space-y-1.5">
                         <h3 class="text-base font-bold text-slate-900">Nonogram maker</h3>
@@ -3881,7 +4073,7 @@
         </div>
     </dialog>
 
-    <script src="/app.js?v=20261231d" defer></script>
+    <script src="/app.js?v=20261231e" defer></script>
     <div id="print-sheet" aria-hidden="true"></div>
 </body>
 </html>

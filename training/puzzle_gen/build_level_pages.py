@@ -904,8 +904,7 @@ def page(title, desc, path, date, version, crumbs, article_attrs, inner):
                 <a href="/daily" {hov}>Daily</a>
                 <a href="/play-sudoku" class="text-indigo-600 font-semibold"{' aria-current="page"' if path == "/play-sudoku" else ''}>Play</a>
                 <a href="/guides" {hov}>Guides</a>
-                <a href="/about" {sm}>About</a>
-                <a href="/contact" {sm}>Contact</a>
+                <a href="/nonogram-maker" class="g-hide-sm hover:text-indigo-600 transition-colors">Maker</a>
             </nav>
         </div>
     </header>
@@ -1147,7 +1146,7 @@ def hub_page(mode, x, txt, alias, args):
                     </div>
                     <div class="pl-rung-progress">
                         <progress class="pl-bar" max="{l.count}" value="0" aria-label="{l.name} collection puzzles solved"></progress>
-                        <span class="pl-count">Collection: 0 of {l.count} solved</span>
+                        <span class="pl-count">Numbered puzzles solved: 0 of {l.count}</span>
                     </div>
                     <a class="g-btn pl-rung-play" href="{game['solver']}#new={l.key}" aria-label="New puzzle, {l.name}">New puzzle</a>
                 </li>""")
@@ -1223,7 +1222,7 @@ def main():
         ap.add_argument("--meta-" + mode)
     ap.add_argument("--out", default=str(ROOT / "web"))
     ap.add_argument("--date", default="2026-12-28", help="dateModified in the structured data")
-    ap.add_argument("--version", default="20261231", help="cache buster for play.css and play.js")
+    ap.add_argument("--version", default="20261231b", help="cache buster for play.css and play.js")
     ap.add_argument("--check", action="store_true", help="build everything, write nothing")
     args = ap.parse_args()
 
