@@ -34,6 +34,15 @@
 /play.js
   Cache-Control: public, max-age=86400
 
+/gen-classic.js
+  Cache-Control: public, max-age=86400
+
+/gen-killer.js
+  Cache-Control: public, max-age=86400
+
+/gen-nonogram.js
+  Cache-Control: public, max-age=86400
+
 /play.css
   Cache-Control: public, max-age=86400
 

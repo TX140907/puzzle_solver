@@ -36,6 +36,16 @@ Lessons from the review of the first Killer grading: the Rule of 45 must use the
 filled cage counts as a smaller cage), otherwise puzzles look harder than they are for a person; and "this cage must
 contain X" is as easy as locked candidates, so it belongs to hard.
 
+## New puzzles in the browser
+`web/gen-classic.js`, `web/gen-killer.js`, `web/gen-nonogram.js` are ports of the three C++ tools below. They run in Web
+Workers; `app.js` starts them for `#new=LEVEL` (several workers, different seeds, first valid puzzle wins) and checks the
+result again. After 8 s (12 s on small phones) a collection puzzle is turned, mirrored or renumbered instead.
+Interface: worker message `{id, cmd:"gen", level, seed, maxMs}` or `{id, cmd:"grade", puzzle}`; without a worker
+`PuzzleGenClassic/Killer/Nonogram.gen(level, seed, maxMs)` and `.grade(puzzle)`. The same seed gives the same puzzle.
+Keep weights, order of techniques and limits in step with the C++ files: `grade` must return the stored `k` and `d` of
+every puzzle in `web/play-packs` (checked for all 640; Master names excepted, see the end). When a gen file changes, raise
+`GEN_SCRIPT_VERSION` in app.js.
+
 ## Files
 - `classic_gen.cpp` generator + grader (`gen LEVEL SEED SECONDS WANT`, `grade`), `build_classic.py` selects the pack.
 - `killer_gen.cpp` generator + grader (`gen LEVEL SEED SECONDS`, `grade`, `trace`).

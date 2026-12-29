@@ -24,7 +24,6 @@
 
     var SVG_NS = "http://www.w3.org/2000/svg";
 
-    var todayLabelEl = document.getElementById("daily-today-label");
     var streakLineEl = document.getElementById("daily-streak-line");
     var streakTextEl = document.getElementById("daily-streak-text");
     var statusEl = document.getElementById("daily-status");
@@ -487,9 +486,6 @@
     };
 
     function renderHeaderAndStreak() {
-        if (todayLabelEl && isValidDateStr(state.todayStr)) {
-            todayLabelEl.textContent = formatFullDate(state.todayStr) + ".";
-        }
         var progressMap = readProgressMap();
         var todayDone = countDoneForDay(progressMap, state.todayStr) > 0;
         var streak = computeStreak(progressMap, state.todayStr);

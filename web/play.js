@@ -1,22 +1,22 @@
 /* Play hubs and level pages (html written by training/puzzle_gen/build_level_pages.py).
- * The page works without this script; the script adds saved progress, the next
- * unsolved puzzle with its board, and the random link.
+ * The page works without this script; the script adds saved progress, any open
+ * draft in the feature panel, suggested levels on hubs, and the random link.
  * Page data: <article data-play="classic" data-levels="easy:60,..." [data-level="hard"]>
  */
 (function () {
     "use strict";
 
     var STORAGE_KEY = "puzzle_solver_levels_v1";
+    var GEN_KEY = "puzzle_solver_gen_v1";
     var DRAFT_KEY = "puzzle_solver_draft_v1"; // written by app.js, only read here
     var DRAFT_TTL_MS = 24 * 60 * 60 * 1000;
-    var PACK_VERSION = "20261230";
+    var PACK_VERSION = "20261231";
     var OLD_SIZES = ["5x5", "10x10", "15x15", "20x20"];
     var SOLVER_PATHS = {
         classic: "/sudoku-solver",
         killer: "/killer-sudoku-solver",
         nonogram: "/nonogram-solver"
     };
-    var LEVEL_SUFFIX = { classic: "-sudoku", killer: "-killer-sudoku", nonogram: "-nonograms" };
     var GAME_NAME = { classic: "Sudoku", killer: "Killer Sudoku", nonogram: "Nonogram" };
 
     // Same cleanup as clearReplacedKillerHardProgress() in app.js: these numbers hold new puzzles since 2026-12-29.
@@ -51,12 +51,21 @@
         eyebrow: find(".pl-eyebrow"),
         title: find(".pl-feature-title"),
         facts: find(".pl-feature-facts"),
-        bar: find(".pl-feature .pl-bar"),
         meta: find(".pl-feature-meta"),
         play: find(".pl-play"),
-        random: find(".pl-random"),
+        second: find(".pl-second"),
         board: find(".pl-board"),
+        bar: find(".pl-collection-bar .pl-bar"),
+        count: find(".pl-collection-bar .pl-count"),
+        random: find(".pl-random"),
         clear: find(".pl-clear")
+    };
+    var exampleTag = find(".pl-example-tag", els.board);
+    var staticText = {
+        eyebrow: els.eyebrow ? els.eyebrow.textContent : "",
+        title: els.title ? els.title.textContent : "",
+        facts: els.facts ? els.facts.textContent : "",
+        play: els.play ? els.play.textContent : ""
     };
 
     /* ---------- storage ---------- */
@@ -90,13 +99,30 @@
         } catch (_err) { /* storage is blocked */ }
     }
 
-    function writeProgress(map) {
+    function writeJson(key, map) {
         try {
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+            window.localStorage.setItem(key, JSON.stringify(map));
             return true;
         } catch (_err) {
             return false;
         }
+    }
+
+    function writeProgress(map) { return writeJson(STORAGE_KEY, map); }
+
+    function genEntry(genStats, levelKey) {
+        var entry = genStats[mode + ":" + levelKey];
+        if (!isObject(entry)) return { n: 0, t: 0 };
+        var n = Math.floor(Number(entry.n));
+        var t = Math.floor(Number(entry.t));
+        return {
+            n: isFinite(n) && n > 0 ? n : 0,
+            t: isFinite(t) && t > 0 ? t : 0
+        };
+    }
+
+    function levelByKey(key) {
+        return levels.filter(function (l) { return l.key === key; })[0] || null;
     }
 
     function entryOf(progress, level, n) {
@@ -129,24 +155,37 @@
     }
 
     /* The board app.js keeps for this game, when it is one of these puzzles:
-     * { level, n, t, open } with open = has moves and is not solved. */
+     * { level, n, gen, t, open, solved } with open = has moves and is not solved. */
     function readDraft() {
         var data = readJson(DRAFT_KEY);
         if (!data || !(Date.now() - Number(data.savedAt) < DRAFT_TTL_MS)) return null;
         var slot = data[mode];
         var key = isObject(slot) ? slot.dailyKey : null;
-        if (!isObject(key) || typeof key.pack !== "string") return null;
-        var id = key.pack + "-" + key.n;
-        if (mode === "nonogram" && OLD_SIZES.indexOf(key.pack) >= 0) {
-            if (packState !== "ready") {
-                loadPack();
-                return null;
+        if (!isObject(key)) return null;
+
+        var level = null;
+        var n = 0;
+        var isGen = false;
+        if (typeof key.gen === "string") {
+            level = levelByKey(key.gen);
+            if (!level) return null;
+            isGen = true;
+        } else if (typeof key.pack === "string") {
+            var id = key.pack + "-" + key.n;
+            if (mode === "nonogram" && OLD_SIZES.indexOf(key.pack) >= 0) {
+                if (packState !== "ready") {
+                    loadPack();
+                    return null;
+                }
+                id = aliasOf(key.pack, key.n);
             }
-            id = aliasOf(key.pack, key.n);
+            var m = /^([a-z]+)-([1-9]\d*)$/.exec(id);
+            level = m ? levelByKey(m[1]) : null;
+            if (!level || Number(m[2]) > level.total) return null;
+            n = Number(m[2]);
+        } else {
+            return null;
         }
-        var m = /^([a-z]+)-([1-9]\d*)$/.exec(id);
-        var level = m ? levels.filter(function (l) { return l.key === m[1]; })[0] : null;
-        if (!level || Number(m[2]) > level.total) return null;
 
         var moves = 0;
         var solved = true;
@@ -164,7 +203,8 @@
         }
         return {
             level: level,
-            n: Number(m[2]),
+            n: n,
+            gen: isGen,
             t: Math.floor((Number(slot.playElapsedMs) || 0) / 1000),
             open: slot.isPlayMode === true && moves > 0 && !solved,
             solved: solved
@@ -434,8 +474,20 @@
         if (el && el.textContent !== value) el.textContent = value;
     }
 
+    function newHref(levelKey) {
+        return SOLVER_PATHS[mode] + "#new=" + levelKey;
+    }
+
     function hrefOf(level, n) {
         return SOLVER_PATHS[mode] + "#play=" + level + "-" + n;
+    }
+
+    function label(draft) {
+        return draft.gen ? draft.level.name + " puzzle" : draft.level.name + " #" + draft.n;
+    }
+
+    function continueHref(draft) {
+        return draft.gen ? SOLVER_PATHS[mode] : hrefOf(draft.level.key, draft.n);
     }
 
     /* First unsolved puzzle after the last solved one, else the first unsolved at all. */
@@ -454,63 +506,57 @@
     }
 
     function countSolved(level, progress) {
-        var stats = { solved: 0, best: 0 };
+        var solved = 0;
         for (var n = 1; n <= level.total; n++) {
-            var entry = entryOf(progress, level.key, n);
-            if (!entry) continue;
-            var t = seconds(entry);
-            stats.solved++;
-            if (t && (!stats.best || t < stats.best)) stats.best = t;
+            if (entryOf(progress, level.key, n)) solved++;
         }
-        return stats;
+        return solved;
     }
 
-    /* First level of the list that still has unsolved puzzles. */
-    function firstOpen(list, stats) {
-        return list.filter(function (l) { return stats[l.key].solved < l.total; })[0] || null;
-    }
-
-    /* Hub, in this order: the level solved last (known while its board is still kept),
-     * the unfinished level with most solved puzzles, the level after the last complete one. */
-    function currentLevel(stats, draft) {
-        if (pageLevel) return firstOpen(scope, stats);
-        if (draft && draft.solved && stats[draft.level.key].solved) {
-            var up = firstOpen(levels.slice(levels.indexOf(draft.level)), stats);
-            if (up) return up;
-        }
-        var most = null;
-        var complete = -1;
-        levels.forEach(function (level, i) {
-            var solved = stats[level.key].solved;
-            if (solved >= level.total) complete = i;
-            else if (solved && (!most || solved >= stats[most.key].solved)) most = level;
+    /* Hub: level of the kept solved draft, else the level with the most solved
+     * (generated + collection), else the first level. */
+    function suggestedLevel(stats, genStats, draft) {
+        if (pageLevel) return scope[0];
+        if (draft && draft.solved) return draft.level;
+        var best = null;
+        var bestSum = 0;
+        levels.forEach(function (level) {
+            var sum = stats[level.key] + genEntry(genStats, level.key).n;
+            if (sum > bestSum) {
+                bestSum = sum;
+                best = level;
+            }
         });
-        return most || firstOpen(levels.slice(complete + 1), stats) || firstOpen(levels, stats);
-    }
-
-    function pickFeature(progress, stats, draft) {
-        if (draft && draft.open && scope.indexOf(draft.level) >= 0) {
-            return { state: "open", level: draft.level, n: draft.n, t: draft.t };
-        }
-        var level = currentLevel(stats, draft);
-        if (!level) return { state: "done", level: scope[0], n: 1 };
-        var any = scope.some(function (l) { return stats[l.key].solved > 0; });
-        return { state: any ? "next" : "new", level: level, n: nextUnsolved(level, progress) };
+        return best || scope[0];
     }
 
     var firstBoard = scope[0].key + "-1"; // drawn in the html
-    var firstFacts = els.facts ? els.facts.textContent : "";
     var shownBoard = firstBoard;
     var emptyBoard = "";
 
-    function renderBoard(level, n) {
+    function setBoardSvg(svgHtml) {
         if (!els.board) return;
+        var prev = find(".pl-svg", els.board);
+        var tmp = document.createElement("div");
+        tmp.innerHTML = svgHtml;
+        var next = tmp.firstChild;
+        if (prev && next) els.board.replaceChild(next, prev);
+        else if (next) els.board.insertBefore(next, els.board.firstChild);
+    }
+
+    function renderBoard(level, n, showTag, dim) {
+        if (!els.board) return;
+        els.board.classList.toggle("is-dim", Boolean(dim));
+        if (exampleTag) exampleTag.hidden = !showTag;
         var id = level + "-" + n;
-        if (id === shownBoard) return;
+        if (id === shownBoard) {
+            els.board.style.visibility = "";
+            return;
+        }
         if (packState === "ready" || packState === "failed") {
             var p = puzzleOf(level, n);
             if (p) {
-                els.board.innerHTML = boardSvg(p);
+                setBoardSvg(boardSvg(p));
                 els.board.style.visibility = "";
                 shownBoard = id;
                 return;
@@ -522,9 +568,15 @@
                         "0000000000", "0000000000", "0000000000", "0000000000", "0000000000"]).replace(/<text.*<\/text>/, "")
                     : sudokuSvg("", []);
             }
-            els.board.innerHTML = emptyBoard;
+            setBoardSvg(emptyBoard);
             els.board.style.visibility = "";
             shownBoard = "";
+            return;
+        }
+        if (dim) {
+            // Keep the static board dimmed while loading rather than flashing blank.
+            els.board.style.visibility = "";
+            loadPack();
             return;
         }
         // Loading: keep the space, hide the board that belongs to another number.
@@ -535,65 +587,93 @@
 
     function factsOf(level, n) {
         var p = puzzleOf(level, n);
-        return p ? puzzleFacts(p) : level + "-" + n === firstBoard ? firstFacts : "";
+        return p ? puzzleFacts(p) : "";
     }
 
-    function renderFeature(pick, solved, total, best, upLevel) {
-        var done = pick.state === "done";
-        var labels = {
-            "new": ["Start here", "Play"],
-            next: ["Next puzzle", "Play"],
-            open: ["In progress" + (pick.t ? ", " + formatTime(pick.t) + " so far" : ""), "Continue"],
-            done: [pageLevel ? "Level complete" : "All levels complete", upLevel ? "Go to " + upLevel.name : "Play again"]
-        }[pick.state];
-        var href = hrefOf(pick.level.key, pick.n);
-        renderBoard(pick.level.key, pick.n);
-        setText(els.eyebrow, labels[0]);
-        setText(els.title, done ? "All " + total + " solved" : pick.level.name + " #" + pick.n);
-        setText(els.facts, done ? "Every puzzle here is solved." : factsOf(pick.level.key, pick.n));
-        setText(els.play, labels[1]);
-        if (els.play) els.play.setAttribute("href", done && upLevel ? "/" + upLevel.key + LEVEL_SUFFIX[mode] : href);
-        if (els.board) els.board.setAttribute("href", href);
-        if (els.bar) {
-            els.bar.max = total;
-            els.bar.value = solved;
+    function newCountText(n, best) {
+        if (!n) return "\u00a0";
+        var s = n + " new " + (n === 1 ? "puzzle" : "puzzles") + " solved";
+        if (pageLevel && best) s += ", best time " + formatTime(best);
+        return s;
+    }
+
+    function renderFeature(draft, stats, genStats) {
+        var open = draft && draft.open && scope.indexOf(draft.level) >= 0;
+        var level;
+        var mainHref;
+        if (open) {
+            level = draft.level;
+            mainHref = continueHref(draft);
+            var freshHref = newHref(level.key);
+            renderBoard(level.key, draft.gen ? 1 : draft.n, false, draft.gen);
+            if (!draft.gen && !puzzleOf(level.key, draft.n) && !packState) loadPack();
+            setText(els.eyebrow, "In progress" + (draft.t ? ", " + formatTime(draft.t) + " so far" : ""));
+            setText(els.title, label(draft));
+            setText(els.facts, draft.gen ? "Made in your browser." : (factsOf(level.key, draft.n) || "\u00a0"));
+            setText(els.play, "Continue");
+            if (els.play) els.play.setAttribute("href", mainHref);
+            if (els.second) {
+                setText(els.second, pageLevel ? "New " + level.name + " puzzle" : "New puzzle");
+                els.second.setAttribute("href", freshHref);
+                els.second.hidden = false;
+            }
+            if (els.board) els.board.setAttribute("href", mainHref);
+        } else {
+            level = suggestedLevel(stats, genStats, draft);
+            mainHref = newHref(level.key);
+            renderBoard(level.key, 1, true, false);
+            setText(els.eyebrow, staticText.eyebrow);
+            setText(els.title, pageLevel ? staticText.title : "New " + level.name + " puzzle");
+            setText(els.facts, staticText.facts);
+            setText(els.play, staticText.play);
+            if (els.play) els.play.setAttribute("href", mainHref);
+            if (els.second) {
+                els.second.hidden = true;
+                els.second.setAttribute("href", mainHref);
+            }
+            if (els.board) els.board.setAttribute("href", mainHref);
         }
-        setText(els.meta, solved + " of " + total + " solved" +
-            (pageLevel && best ? ", best time " + formatTime(best) : ""));
+
+        if (pageLevel) {
+            var g = genEntry(genStats, scope[0].key);
+            setText(els.meta, newCountText(g.n, g.t));
+        } else {
+            var totalGen = 0;
+            scope.forEach(function (l) { totalGen += genEntry(genStats, l.key).n; });
+            setText(els.meta, newCountText(totalGen, 0));
+        }
     }
 
-    function renderRandom(level, progress, pick, upLevel) {
+    function renderRandom(level, progress, target) {
         if (!els.random) return;
-        if (pick.state === "done" && upLevel) {
-            setText(els.random, "Play again");
-            els.random.setAttribute("href", hrefOf(level.key, 1));
-            return;
-        }
         var open = [];
+        var allOpen = [];
         var others = [];
         for (var n = 1; n <= level.total; n++) {
-            if (n === pick.n) continue;
             others.push(n);
-            if (!entryOf(progress, level.key, n)) open.push(n);
+            if (!entryOf(progress, level.key, n)) {
+                allOpen.push(n);
+                if (n !== target) open.push(n);
+            }
         }
-        var pool = open.length ? open : others;
-        setText(els.random, open.length ? "Random unsolved" : "Random puzzle");
+        var pool = open.length ? open : (allOpen.length ? allOpen : others);
+        setText(els.random, allOpen.length ? "Random unsolved" : "Random puzzle");
         if (pool.length) {
             els.random.setAttribute("href", hrefOf(level.key, pool[Math.floor(Math.random() * pool.length)]));
         }
     }
 
-    function renderTiles(level, progress, pick) {
+    function renderTiles(level, progress, openNum, nextNum) {
         var wantsPack = false;
         findAll(".pl-tile[data-n]").forEach(function (tile) {
             var n = Number(tile.getAttribute("data-n"));
             var entry = entryOf(progress, level.key, n);
             findAll(".pl-pic, .pl-t", tile).forEach(function (el) { tile.removeChild(el); });
             tile.classList.toggle("is-done", Boolean(entry));
-            var isNext = n === pick.n && pick.state !== "done";
+            var isNext = openNum ? n === openNum : n === nextNum;
             tile.classList.toggle("is-next", isNext);
             tile.removeAttribute("title");
-            var label = String(n);
+            var labelText = String(n);
             var z = find(".pl-z", tile);
             if (entry) {
                 if (mode === "nonogram") {
@@ -603,7 +683,7 @@
                     if (pic) tile.insertBefore(pic, tile.firstChild);
                     if (p && typeof p.t === "string" && p.t) {
                         tile.setAttribute("title", p.t);
-                        label += ", " + p.t;
+                        labelText += ", " + p.t;
                     }
                 }
                 var time = formatTime(seconds(entry));
@@ -613,31 +693,27 @@
                     span.textContent = time;
                     tile.appendChild(span);
                 }
-                label += time ? ", solved in " + time : ", solved";
+                labelText += time ? ", solved in " + time : ", solved";
             } else if (z) {
-                label += ", " + z.textContent;
+                labelText += ", " + z.textContent;
             }
-            if (isNext) label += pick.state === "open" ? ", in progress" : ", next";
-            tile.setAttribute("aria-label", label);
+            if (isNext) labelText += openNum ? ", in progress" : ", next";
+            tile.setAttribute("aria-label", labelText);
         });
         if (wantsPack) loadPack();
     }
 
-    function renderRungs(progress, stats, pick) {
+    function renderRungs(stats, genStats) {
         findAll(".pl-rung[data-level]").forEach(function (rung) {
-            var level = scope.filter(function (l) { return l.key === rung.getAttribute("data-level"); })[0];
+            var level = levelByKey(rung.getAttribute("data-level"));
             if (!level) return;
-            var solved = stats[level.key].solved;
-            var next = pick.state === "open" && pick.level === level ? pick.n : nextUnsolved(level, progress);
+            var solved = stats[level.key];
+            var genSolved = genEntry(genStats, level.key).n;
             var bar = find(".pl-bar", rung);
-            var play = find(".pl-rung-play", rung);
             if (bar) bar.value = solved;
-            setText(find(".pl-count", rung), solved + " of " + level.total + " solved");
-            if (play) {
-                setText(play, next ? "Play #" + next : "Play again");
-                play.setAttribute("href", hrefOf(level.key, next || 1));
-                play.setAttribute("aria-label", play.textContent + ", " + level.name);
-            }
+            var countText = "Collection: " + solved + " of " + level.total + " solved";
+            if (genSolved) countText = genSolved + " new solved, " + countText;
+            setText(find(".pl-count", rung), countText);
         });
     }
 
@@ -651,33 +727,34 @@
                 loadPack();
             }
         }
+        var genStats = readJson(GEN_KEY) || {};
 
         var stats = {};
-        levels.forEach(function (level) {
-            stats[level.key] = countSolved(level, progress);
-            setText(find('.pl-lv-count[data-count-for="' + level.key + '"]'),
-                stats[level.key].solved + "/" + level.total);
-        });
         var solved = 0;
-        var total = 0;
+        var genSolvedTotal = 0;
         scope.forEach(function (level) {
-            solved += stats[level.key].solved;
-            total += level.total;
+            stats[level.key] = countSolved(level, progress);
+            solved += stats[level.key];
+            genSolvedTotal += genEntry(genStats, level.key).n;
         });
 
         var draft = readDraft();
-        var pick = pickFeature(progress, stats, draft);
-        var upLevel = pageLevel
-            ? firstOpen(levels.slice(levels.indexOf(scope[0]) + 1), stats) || firstOpen(levels, stats)
-            : null;
-        renderFeature(pick, solved, total, stats[scope[0].key].best, upLevel);
+        renderFeature(draft, stats, genStats);
         if (pageLevel) {
-            renderRandom(scope[0], progress, pick, upLevel);
-            renderTiles(scope[0], progress, pick);
+            var level = scope[0];
+            var openNum = draft && draft.open && !draft.gen && draft.level === level ? draft.n : 0;
+            var nextNum = nextUnsolved(level, progress);
+            if (els.bar) {
+                els.bar.max = level.total;
+                els.bar.value = solved;
+            }
+            setText(els.count, solved + " of " + level.total + " solved");
+            renderRandom(level, progress, openNum || nextNum);
+            renderTiles(level, progress, openNum, nextNum);
         } else {
-            renderRungs(progress, stats, pick);
+            renderRungs(stats, genStats);
         }
-        if (els.clear) els.clear.hidden = solved === 0;
+        if (els.clear) els.clear.hidden = (solved + genSolvedTotal) === 0;
     }
 
     if (els.clear) {
@@ -685,11 +762,20 @@
             var what = pageLevel ? "this level" : "all levels on this page";
             if (!window.confirm("Clear your solved puzzles and best times for " + what + "?")) return;
             var progress = readProgress();
-            scope.forEach(function (level) { delete progress[mode + ":" + level.key]; });
+            var genStats = readJson(GEN_KEY) || {};
+            var genChanged = false;
+            scope.forEach(function (level) {
+                delete progress[mode + ":" + level.key];
+                if (Object.prototype.hasOwnProperty.call(genStats, mode + ":" + level.key)) {
+                    delete genStats[mode + ":" + level.key];
+                    genChanged = true;
+                }
+            });
             if (!pageLevel && mode === "nonogram") {
                 OLD_SIZES.forEach(function (size) { delete progress["nonogram:" + size]; });
             }
             writeProgress(progress);
+            if (genChanged) writeJson(GEN_KEY, genStats);
             render();
         });
     }
@@ -715,14 +801,14 @@
             });
             document.body.appendChild(dialog);
         }
-        var name = draft.level.name + " #" + draft.n;
+        var name = label(draft);
         var title = make("h2", "pl-dialog-title", name + " is not finished");
         title.id = "pl-dialog-title";
         var info = make("p", "pl-dialog-text", "Only one " + GAME_NAME[mode] + " board is kept at a time. If you start " +
-            target + ", your moves in " + name + (draft.t ? " (" + formatTime(draft.t) + " so far)" : "") + " are lost.");
+            target + ", your moves in " + (draft.gen ? "the " : "") + name + (draft.t ? " (" + formatTime(draft.t) + " so far)" : "") + " are lost.");
         info.id = "pl-dialog-text";
         var stay = make("a", "g-btn", "Continue " + name);
-        stay.setAttribute("href", hrefOf(draft.level.key, draft.n));
+        stay.setAttribute("href", continueHref(draft));
         var go = make("a", "g-btn-secondary", "Start the new one");
         go.setAttribute("href", href);
         var cancel = make("button", "pl-dialog-cancel", "Cancel");
@@ -737,16 +823,24 @@
     }
 
     article.addEventListener("click", function (e) {
-        var link = e.target.closest ? e.target.closest('a[href*="#play="]') : null;
+        var link = e.target.closest ? e.target.closest('a[href*="#play="], a[href*="#new="]') : null;
         if (!link || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
         if (typeof window.HTMLDialogElement !== "function" || !window.HTMLDialogElement.prototype.showModal) return;
-        var href = link.getAttribute("href");
-        var m = /#play=([a-z]+)-(\d+)$/.exec(href);
-        var draft = m ? readDraft() : null;
-        if (!draft || !draft.open || (draft.level.key === m[1] && draft.n === Number(m[2]))) return;
+        var href = link.getAttribute("href") || "";
+        var mNew = /#new=([a-z]+)$/.exec(href);
+        var mPlay = mNew ? null : /#play=([a-z]+)-(\d+)$/.exec(href);
+        if (!mNew && !mPlay) return;
+        var draft = readDraft();
+        if (!draft || !draft.open) return;
+        if (mPlay && !draft.gen && draft.level.key === mPlay[1] && draft.n === Number(mPlay[2])) return;
         e.preventDefault();
-        var level = levels.filter(function (l) { return l.key === m[1]; })[0];
-        askBeforeReplacing(draft, (level ? level.name : m[1]) + " #" + m[2], href);
+        if (mNew) {
+            var newLevel = levelByKey(mNew[1]);
+            askBeforeReplacing(draft, "a new " + (newLevel ? newLevel.name : mNew[1]) + " puzzle", href);
+        } else {
+            var playLevel = levelByKey(mPlay[1]);
+            askBeforeReplacing(draft, (playLevel ? playLevel.name : mPlay[1]) + " #" + mPlay[2], href);
+        }
     });
 
     window.addEventListener("pageshow", function (e) {
@@ -755,7 +849,7 @@
         render();
     });
     window.addEventListener("storage", function (e) {
-        if (e.key === null || e.key === STORAGE_KEY || e.key === DRAFT_KEY) render();
+        if (e.key === null || e.key === STORAGE_KEY || e.key === GEN_KEY || e.key === DRAFT_KEY) render();
     });
 
     render();

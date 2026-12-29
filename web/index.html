@@ -1059,9 +1059,11 @@
         }
         #sudoku-tools-card.is-solved-view #btn-new-puzzle,
         #sudoku-tools-card.is-solved-view #btn-more-daily-sudoku,
+        #sudoku-tools-card.is-solved-view #btn-new-generated-sudoku,
         #sudoku-tools-card.is-solved-view #btn-next-level-sudoku,
         #nonogram-tools-card.is-solved-view #btn-nonogram-new,
         #nonogram-tools-card.is-solved-view #btn-more-daily-nonogram,
+        #nonogram-tools-card.is-solved-view #btn-new-generated-nonogram,
         #nonogram-tools-card.is-solved-view #btn-next-level-nonogram {
             order: 1;
             grid-column: span 2 / span 2;
@@ -1086,9 +1088,11 @@
         }
         #sudoku-tools-card.is-solved-view #btn-download-sudoku-png:not(.hidden),
         #sudoku-tools-card.is-solved-view #btn-copy-sudoku-text:not(.hidden),
+        #sudoku-tools-card.is-solved-view #btn-print-sudoku:not(.hidden),
         #sudoku-tools-card.is-solved-view #btn-share-sudoku-solved:not(.hidden),
         #nonogram-tools-card.is-solved-view #btn-nonogram-download-png:not(.hidden),
         #nonogram-tools-card.is-solved-view #btn-nonogram-copy-text:not(.hidden),
+        #nonogram-tools-card.is-solved-view #btn-print-nonogram:not(.hidden),
         #nonogram-tools-card.is-solved-view #btn-share-nonogram-solved:not(.hidden) {
             min-height: 40px;
             padding: 0.5rem 0.375rem;
@@ -1347,7 +1351,46 @@
         .banner-action-btn {
             min-height: 40px;
         }
+        .banner-hint-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.375rem;
+            grid-column: 1 / -1;
+            padding: 0.5rem 0.875rem;
+            border-radius: 0.5rem;
+            font-size: 0.75rem;
+            line-height: 1.25;
+            font-weight: 600;
+            white-space: nowrap;
+            background-color: #fffbeb;
+            border: 1px solid #fcd34d;
+            color: #78350f;
+            cursor: pointer;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+        .banner-hint-btn:hover:not(:disabled) {
+            background-color: #fef3c7;
+            border-color: #fbbf24;
+        }
+        .banner-hint-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        .banner-hint-btn:focus-visible {
+            outline: 2px solid #4f46e5;
+            outline-offset: 2px;
+        }
+        .banner-hint-btn svg {
+            width: 15px;
+            height: 15px;
+            flex-shrink: 0;
+        }
         @media (min-width: 640px) {
+            .banner-hint-btn {
+                grid-column: auto;
+                font-size: 0.875rem;
+            }
             #status-banner > #banner-actions:not(.hidden) {
                 display: flex;
                 align-items: center;
@@ -1356,6 +1399,83 @@
             }
             #status-banner > #btn-close-banner {
                 order: 3;
+            }
+        }
+
+        /* Digit remaining count badge on Sudoku play numpad */
+        .numpad-btn {
+            position: relative;
+        }
+        .numpad-btn .numpad-left {
+            position: absolute;
+            top: 2px;
+            right: 4px;
+            font-size: 10px;
+            line-height: 1;
+            font-weight: 600;
+            color: #64748b;
+            pointer-events: none;
+        }
+        .numpad-btn.is-complete {
+            opacity: 0.35;
+        }
+
+        /* Fixed "Back to the board" pill shown after scrolling to the guide */
+        .back-to-board-btn:not(.hidden) {
+            position: fixed;
+            left: 50%;
+            bottom: calc(16px + env(safe-area-inset-bottom));
+            transform: translateX(-50%);
+            z-index: 45;
+            display: inline-flex;
+            align-items: center;
+            gap: 0.375rem;
+            padding: 0.625rem 1.125rem;
+            border: 0;
+            border-radius: 9999px;
+            background-color: #4f46e5;
+            color: #ffffff;
+            font-size: 0.875rem;
+            line-height: 1.25;
+            font-weight: 600;
+            white-space: nowrap;
+            box-shadow: 0 10px 25px -5px rgba(79, 70, 229, 0.45), 0 4px 10px -2px rgba(15, 23, 42, 0.18);
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+        .back-to-board-btn:hover {
+            background-color: #4338ca;
+        }
+        .back-to-board-btn:focus-visible {
+            outline: 2px solid #4f46e5;
+            outline-offset: 2px;
+        }
+        .back-to-board-btn svg {
+            width: 16px;
+            height: 16px;
+            flex-shrink: 0;
+        }
+
+        /* Hide Nonogram status card while playing on all screen sizes */
+        body.is-playing #nonogram-status-card {
+            display: none;
+        }
+
+        /* Wide Nonogram boards on desktop: stack guide/share and keep tool buttons single-line */
+        @media (min-width: 1024px) {
+            #nonogram-workspace.is-wide-board #btn-nonogram-guide,
+            #nonogram-workspace.is-wide-board #btn-share-nonogram {
+                grid-column: 1 / -1;
+            }
+            #nonogram-workspace.is-wide-board #nonogram-tools-card button {
+                white-space: nowrap;
+            }
+        }
+
+        /* Below 1024px: bring Cage Sum directly under the board when a cage is selected or being drawn */
+        @media (max-width: 1023px) {
+            #sudoku-tools-card.has-cage-selected #cage-sum-section {
+                order: 0;
             }
         }
 
@@ -1413,6 +1533,28 @@
             #upload-subtitle {
                 display: none;
             }
+            body.is-playing #sudoku-board-card,
+            body.is-playing #nonogram-board-card {
+                padding: 6px 8px;
+                gap: 4px;
+            }
+            body.is-playing .board-card-header {
+                margin-bottom: 4px;
+            }
+            body.is-playing .board-card-header-top,
+            body.is-playing .board-card-title-group,
+            body.is-playing .board-card-actions {
+                flex-wrap: nowrap;
+            }
+            body.is-playing .board-card-title,
+            body.is-playing .board-card-hint,
+            body.is-playing .play-back-link-text {
+                display: none;
+            }
+            body.is-playing #nonogram-board-scroll {
+                max-height: calc(100vh - 124px);
+                max-height: calc(100dvh - 124px);
+            }
         }
 
         /* Nonogram board: clue strips stay in view while the grid scrolls under them */
@@ -1468,6 +1610,170 @@
             }
         }
 
+        /* New puzzle by level */
+        .np-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.5rem 0.875rem;
+            background-color: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 1rem;
+            box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+            padding: 0.625rem 0.75rem;
+        }
+        body.has-puzzle .np-row {
+            display: none;
+        }
+        .np-row-title {
+            font-size: 0.875rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+        .np-levels {
+            flex: 1 1 100%;
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 0.375rem;
+        }
+        .np-levels[data-count="5"] {
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+        }
+        .np-levels[data-count="6"] {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .np-level {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 40px;
+            border: 1px solid #c7d2fe;
+            border-radius: 0.625rem;
+            background-color: #eef2ff;
+            color: #4338ca;
+            font-size: 0.8125rem;
+            font-weight: 600;
+            transition: background-color 0.15s ease, border-color 0.15s ease;
+        }
+        .np-level:hover {
+            background-color: #e0e7ff;
+            border-color: #818cf8;
+        }
+        .np-level:focus-visible {
+            outline: 2px solid #4f46e5;
+            outline-offset: 2px;
+        }
+        @media (max-width: 359px) {
+            .np-levels[data-count="5"] .np-level {
+                font-size: 0.75rem;
+            }
+        }
+        @media (min-width: 640px) {
+            .np-row {
+                padding: 0.625rem 1.25rem;
+            }
+            .np-levels,
+            .np-levels[data-count="5"],
+            .np-levels[data-count="6"] {
+                flex: 1 1 0%;
+                grid-template-columns: none;
+                grid-auto-flow: column;
+                grid-auto-columns: minmax(0, 1fr);
+            }
+        }
+
+        /* Dialogs: a puzzle is being made, and "lose your moves?" */
+        .np-dialog {
+            position: fixed;
+            inset: 0;
+            margin: auto;
+            width: min(22rem, calc(100vw - 2rem));
+            height: fit-content;
+            border: 1px solid #e2e8f0;
+            border-radius: 1rem;
+            background-color: #ffffff;
+            color: #0f172a;
+            box-shadow: 0 20px 50px -12px rgba(15, 23, 42, 0.35);
+            padding: 1.25rem;
+            text-align: center;
+            z-index: 70;
+        }
+        .np-dialog:not([open]) {
+            display: none;
+        }
+        .np-dialog::backdrop {
+            background-color: rgba(15, 23, 42, 0.45);
+        }
+        .np-dialog h2 {
+            font-size: 1.0625rem;
+            font-weight: 700;
+            line-height: 1.35;
+        }
+        .np-dialog p {
+            margin-top: 0.375rem;
+            font-size: 0.875rem;
+            line-height: 1.5;
+            color: #475569;
+        }
+        .np-dialog-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-top: 1rem;
+        }
+        .np-dialog-actions button {
+            flex: 1 1 auto;
+            min-height: 44px;
+            padding: 0.5rem 0.875rem;
+            border: 1px solid #cbd5e1;
+            border-radius: 0.75rem;
+            background-color: #ffffff;
+            color: #334155;
+            font-size: 0.9375rem;
+            font-weight: 600;
+        }
+        .np-dialog-actions button.is-primary {
+            border-color: #4f46e5;
+            background-color: #4f46e5;
+            color: #ffffff;
+        }
+        .np-dialog-actions button:focus-visible {
+            outline: 2px solid #4f46e5;
+            outline-offset: 2px;
+        }
+        .np-dots {
+            display: grid;
+            grid-template-columns: repeat(3, 14px);
+            gap: 4px;
+            justify-content: center;
+            margin-bottom: 0.875rem;
+        }
+        .np-dots span {
+            height: 14px;
+            border-radius: 3px;
+            background-color: #4f46e5;
+            opacity: 0.2;
+            animation: np-dot 1.35s ease-in-out infinite;
+        }
+        .np-dots span:nth-child(2) { animation-delay: 0.15s; }
+        .np-dots span:nth-child(3) { animation-delay: 0.3s; }
+        .np-dots span:nth-child(4) { animation-delay: 0.45s; }
+        .np-dots span:nth-child(5) { animation-delay: 0.6s; }
+        .np-dots span:nth-child(6) { animation-delay: 0.75s; }
+        .np-dots span:nth-child(7) { animation-delay: 0.9s; }
+        .np-dots span:nth-child(8) { animation-delay: 1.05s; }
+        .np-dots span:nth-child(9) { animation-delay: 1.2s; }
+        @keyframes np-dot {
+            0%, 60%, 100% { opacity: 0.2; }
+            20% { opacity: 1; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .np-dots span {
+                animation: none;
+                opacity: 0.6;
+            }
+        }
+
         /* Killer Sudoku notes: three rows that never print over each other or over the cage sum */
         .killer-notes {
             padding: 2px;
@@ -1517,7 +1823,7 @@
             padding-right: 3px;
         }
 
-        /* Phones: Fill / Cross stays at the bottom edge while the board is in view, an open hint is a bottom sheet */
+        /* Phones and portrait tablets: Fill / Cross stays at the bottom edge while the board is in view, an open hint is a bottom sheet */
         @media (max-width: 639px), (orientation: landscape) and (max-height: 540px) {
             #nonogram-play-toolbar {
                 order: 1;
@@ -1533,12 +1839,58 @@
                 order: 2;
             }
         }
-        @media (max-width: 639px) {
+        @media (max-width: 1023px) and (min-height: 541px) {
+            body.is-playing #nonogram-play-toolbar {
+                position: sticky;
+                bottom: calc(6px + env(safe-area-inset-bottom));
+                z-index: 20;
+                box-shadow: 0 2px 10px rgba(15, 23, 42, 0.14);
+            }
+            body.is-playing #nonogram-hint-panel:not(.is-active) {
+                display: none;
+            }
+            #btn-nono-toolbar-hint {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 0.25rem;
+                min-height: 40px;
+                padding: 0 0.5rem;
+                border-radius: 0.5rem;
+                font-size: 0.75rem;
+                font-weight: 600;
+                white-space: nowrap;
+                flex-shrink: 0;
+                background-color: #fffbeb;
+                border: 1px solid #fcd34d;
+                color: #78350f;
+                transition: background-color 0.15s ease, border-color 0.15s ease;
+            }
+            #btn-nono-toolbar-hint:hover:not(:disabled) {
+                background-color: #fef3c7;
+                border-color: #fbbf24;
+            }
+            #btn-nono-toolbar-hint:disabled {
+                opacity: 0.45;
+                cursor: not-allowed;
+            }
+            #btn-nono-toolbar-hint:focus-visible {
+                outline: 2px solid #4f46e5;
+                outline-offset: 2px;
+            }
+            #btn-nono-toolbar-hint svg {
+                width: 14px;
+                height: 14px;
+                flex-shrink: 0;
+            }
             .hint-panel.is-active {
                 position: fixed;
                 width: auto;
+                max-width: 600px;
                 left: calc(8px + env(safe-area-inset-left));
                 right: calc(8px + env(safe-area-inset-right));
+                margin-left: auto;
+                margin-right: auto;
                 bottom: calc(8px + env(safe-area-inset-bottom));
                 z-index: 40;
                 max-height: 42vh;
@@ -1567,12 +1919,443 @@
             }
         }
 
+        /* Play view & phone play layout */
+        body.is-play-view #hero {
+            display: none;
+        }
+        body.is-play-view.is-library-puzzle .board-card-title {
+            display: none;
+        }
+        body.is-library-puzzle #btn-new-puzzle-top,
+        body.is-library-puzzle #btn-nonogram-new-top {
+            display: none;
+        }
+        #btn-reset-play:disabled,
+        #btn-reset-play-side:disabled,
+        #btn-nonogram-reset-play:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        .play-back-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.125rem;
+            min-height: 36px;
+            padding: 0 0.375rem 0 0;
+            font-size: 0.8125rem;
+            font-weight: 600;
+            color: #4f46e5;
+            white-space: nowrap;
+        }
+        .play-back-link.hidden {
+            display: none;
+        }
+        .play-back-link:hover {
+            text-decoration: underline;
+        }
+        .play-back-link:focus-visible {
+            outline: 2px solid #4f46e5;
+            outline-offset: 2px;
+            border-radius: 6px;
+        }
+        .play-back-link svg {
+            width: 20px;
+            height: 20px;
+            flex-shrink: 0;
+        }
+        .own-puzzle-btn {
+            min-height: 40px;
+            width: 100%;
+            background: transparent;
+            border: 0;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .own-puzzle-btn.hidden {
+            display: none;
+        }
+        #sudoku-tools-card.is-solved-view #btn-own-puzzle-sudoku,
+        #nonogram-tools-card.is-solved-view #btn-own-puzzle-nonogram {
+            order: 6;
+            grid-column: span 2 / span 2;
+        }
+        @media (min-width: 1024px), (min-width: 640px) and (max-height: 540px) {
+            #btn-nono-toolbar-hint {
+                display: none;
+            }
+        }
+        .only-touch,
+        li.only-touch {
+            display: none;
+        }
+        @media (pointer: coarse) {
+            .only-mouse,
+            #nonogram-play-toolbar .play-toolbar-tip {
+                display: none;
+            }
+            .only-touch {
+                display: inline;
+            }
+            li.only-touch {
+                display: list-item;
+            }
+        }
+        .upload-progress {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            width: 100%;
+            margin-top: 0.25rem;
+            padding: 0.625rem 0.75rem;
+            border-radius: 12px;
+            background-color: #eef2ff;
+            border: 1px solid #c7d2fe;
+            color: #4338ca;
+            font-size: 0.875rem;
+            line-height: 1.35;
+            font-weight: 600;
+        }
+        .upload-progress.hidden {
+            display: none;
+        }
+        .upload-progress svg {
+            width: 18px;
+            height: 18px;
+            flex-shrink: 0;
+        }
+        body.has-puzzle .upload-progress {
+            flex-basis: 100%;
+            margin-top: 0.125rem;
+        }
+        body.is-reading .hero-actions {
+            opacity: 0.55;
+            pointer-events: none;
+        }
+        #hero-maker-link {
+            display: none;
+        }
+        #hero[data-mode="nonogram"] #hero-maker-link {
+            display: inline-flex;
+        }
+        /* Phones and portrait tablets: digits in one row right under the board */
+        @media (max-width: 1023px) and (min-height: 541px) {
+            body.is-playing #sudoku-tools-card {
+                display: grid;
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                gap: 8px;
+                padding: 8px;
+                align-content: start;
+            }
+            body.is-playing #sudoku-keypad-section {
+                display: contents;
+            }
+            body.is-playing #numpad-grid:not(.hidden) {
+                order: 1;
+                grid-column: 1 / -1;
+                grid-template-columns: repeat(9, minmax(0, 1fr));
+                gap: 4px;
+            }
+            body.is-playing #numpad-grid .numpad-btn {
+                height: 48px;
+                font-size: 1.25rem;
+                padding: 0;
+            }
+            body.is-playing #classic-hint-panel:not(.hidden):not(.is-active) {
+                order: 2;
+                grid-column: 1;
+                width: auto;
+            }
+            body.is-playing #classic-hint-panel:not(.hidden):not(.is-active) .hint-btn {
+                min-height: 44px;
+                margin: 0;
+                padding: 0 6px;
+                white-space: nowrap;
+                font-size: 0.8125rem;
+                gap: 0.25rem;
+            }
+            body.is-playing #classic-hint-panel:not(.hidden):not(.is-active) .hint-btn-bulb {
+                width: 14px;
+                height: 14px;
+            }
+            body.is-playing #sudoku-input-tools:not(.hidden) {
+                order: 3;
+                grid-column: 2 / span 2;
+                margin: 0;
+                gap: 8px;
+            }
+            body.is-playing #btn-erase-digit,
+            body.is-playing #btn-toggle-note {
+                padding-left: 4px;
+                padding-right: 4px;
+                gap: 4px;
+                font-size: 0.8125rem;
+                white-space: nowrap;
+            }
+            body.is-playing #btn-erase-digit svg,
+            body.is-playing #btn-toggle-note svg {
+                width: 14px;
+                height: 14px;
+            }
+            body.is-playing #note-mode-badge {
+                padding: 1px 4px;
+                font-size: 9px;
+            }
+            body.is-playing #actions-footer:not(.hidden) {
+                order: 4;
+                grid-column: 1 / -1;
+                margin-top: 0;
+                padding-top: 8px;
+            }
+            body.is-playing #sudoku-tools-heading,
+            body.is-playing #keypad-label-row,
+            body.is-playing #btn-numpad-erase,
+            body.is-playing #play-quick-actions {
+                display: none;
+            }
+            body.is-playing #classic-hint-panel.is-active {
+                order: 0;
+                grid-column: 1 / -1;
+            }
+        }
+        @media (max-width: 639px) {
+            body.is-play-view #app-header {
+                position: static;
+            }
+            body.is-play-view .mode-switcher {
+                display: none;
+            }
+            body.is-playing #app-main {
+                padding: 6px 8px;
+                gap: 8px;
+            }
+            body.is-playing #sudoku-workspace:not(.hidden),
+            body.is-playing #nonogram-workspace:not(.hidden) {
+                gap: 8px;
+            }
+            body.is-playing #sudoku-board-card,
+            body.is-playing #nonogram-board-card {
+                padding: 6px 8px 8px;
+                gap: 6px;
+            }
+            body.is-playing #sudoku-board-card .board-card-header {
+                margin-bottom: 6px;
+            }
+            body.is-playing #nonogram-board-card .board-card-header {
+                margin-bottom: 0;
+            }
+            body.is-play-view .board-card-header-top,
+            body.is-play-view .board-card-title-group,
+            body.is-play-view .board-card-actions,
+            body.is-playing .board-card-header-top,
+            body.is-playing .board-card-title-group,
+            body.is-playing .board-card-actions {
+                flex-wrap: nowrap;
+            }
+            body.is-playing .board-card-title,
+            body.is-playing .board-card-hint,
+            body.is-play-view .board-card-title,
+            body.is-play-view .board-card-hint,
+            body.is-play-view .play-back-link-text,
+            body.is-playing #solution-legend,
+            body.is-playing #sudoku-tools-heading,
+            body.is-playing #keypad-label-row,
+            body.is-playing #btn-numpad-erase,
+            body.is-playing #play-quick-actions,
+            body.is-playing #nonogram-play-quick-actions,
+            body.is-playing #nonogram-tools-heading,
+            body.is-playing #nonogram-status-card,
+            body.is-playing #nonogram-tips-details,
+            body.is-playing #nonogram-hint-panel:not(.is-active),
+            body.is-playing .play-back-link-text {
+                display: none;
+            }
+            body.is-playing .play-back-link {
+                padding: 0 0.125rem 0 0;
+                min-width: 32px;
+                justify-content: center;
+            }
+            body.is-playing #nonogram-board-box {
+                padding: 4px;
+            }
+            body.is-playing #nonogram-board-scroll {
+                max-height: calc(100vh - 184px);
+                max-height: calc(100dvh - 184px);
+            }
+            body.is-playing #nonogram-play-toolbar:not(.hidden) {
+                flex-wrap: nowrap;
+                padding: 6px;
+            }
+            body.is-playing #nonogram-play-toolbar > div:first-child {
+                flex-wrap: nowrap;
+                gap: 6px;
+                width: 100%;
+                justify-content: space-between;
+            }
+            .nono-cross-suffix {
+                display: none;
+            }
+            #btn-nono-toolbar-hint {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                gap: 0.25rem;
+                min-height: 40px;
+                padding: 0 0.5rem;
+                border-radius: 0.5rem;
+                font-size: 0.75rem;
+                font-weight: 600;
+                white-space: nowrap;
+                flex-shrink: 0;
+                background-color: #fffbeb;
+                border: 1px solid #fcd34d;
+                color: #78350f;
+                transition: background-color 0.15s ease, border-color 0.15s ease;
+            }
+            #btn-nono-toolbar-hint:hover:not(:disabled) {
+                background-color: #fef3c7;
+                border-color: #fbbf24;
+            }
+            #btn-nono-toolbar-hint:disabled {
+                opacity: 0.45;
+                cursor: not-allowed;
+            }
+            #btn-nono-toolbar-hint:focus-visible {
+                outline: 2px solid #4f46e5;
+                outline-offset: 2px;
+            }
+            #btn-nono-toolbar-hint svg {
+                width: 14px;
+                height: 14px;
+                flex-shrink: 0;
+            }
+            body.is-playing #btn-nono-tool-fill,
+            body.is-playing #btn-nono-tool-cross,
+            body.is-playing #btn-nono-auto-cross,
+            body.is-playing #btn-nono-toolbar-hint {
+                min-height: 40px;
+            }
+            body.is-playing #btn-nono-tool-fill,
+            body.is-playing #btn-nono-tool-cross {
+                padding-left: 0.5rem;
+                padding-right: 0.5rem;
+                gap: 0.25rem;
+                white-space: nowrap;
+            }
+            body.is-playing #btn-nono-auto-cross {
+                padding-left: 0.5rem;
+                padding-right: 0.5rem;
+                gap: 0.25rem;
+                white-space: nowrap;
+            }
+            body.is-playing .toast-host {
+                top: auto;
+                bottom: calc(10px + env(safe-area-inset-bottom));
+            }
+            /* Nonogram: the tools are at the bottom edge, so the message goes over the site header */
+            body.is-playing:has(#nonogram-workspace:not(.hidden)) .toast-host {
+                top: 6px;
+                bottom: auto;
+            }
+            body.is-playing .toast-card {
+                padding: 0.5rem 0.75rem;
+            }
+            body.is-playing .toast-card .notice-icon {
+                display: none;
+            }
+        }
+        @media (max-width: 359px) {
+            body.is-playing #classic-hint-panel:not(.hidden):not(.is-active) .hint-btn {
+                font-size: 0.75rem;
+                padding: 0 4px;
+            }
+            body.is-playing #classic-hint-panel:not(.hidden):not(.is-active) .hint-btn-bulb,
+            body.is-playing #btn-erase-digit svg,
+            body.is-playing #btn-toggle-note svg {
+                display: none;
+            }
+            body.is-playing #btn-erase-digit,
+            body.is-playing #btn-toggle-note {
+                font-size: 0.75rem;
+            }
+            body.is-playing #nonogram-play-toolbar > div:first-child {
+                gap: 4px;
+            }
+            body.is-playing #nonogram-play-toolbar > div:first-child > div:first-child {
+                padding: 2px;
+                gap: 2px;
+            }
+            body.is-playing #btn-nono-tool-fill,
+            body.is-playing #btn-nono-tool-cross,
+            body.is-playing #btn-nono-auto-cross,
+            body.is-playing #btn-nono-toolbar-hint {
+                padding-left: 0.375rem;
+                padding-right: 0.375rem;
+                gap: 0.2rem;
+                font-size: 0.75rem;
+            }
+            body.is-playing #btn-nono-toolbar-hint svg {
+                width: 13px;
+                height: 13px;
+            }
+        }
+
         /* Clearer spacing between Nonogram row clue numbers (setup/solved inputs & play tokens) */
         #nonogram-board-grid input[data-clue-axis="row"] {
             word-spacing: 0.35em;
         }
         #nonogram-board-grid [data-clue-box="row"] {
             gap: calc(0.57em - 2px);
+        }
+        #nonogram-export-actions.is-print-only #btn-print-nonogram {
+            grid-column: 1 / -1;
+        }
+        #print-sheet {
+            display: none;
+        }
+        @media print {
+            @page {
+                margin: 14mm;
+            }
+            body.is-printing-puzzle {
+                background: #fff;
+                padding: 0;
+                min-height: 0;
+            }
+            body.is-printing-puzzle > *:not(#print-sheet) {
+                display: none !important;
+            }
+            body.is-printing-puzzle #print-sheet {
+                display: block !important;
+            }
+            .print-page {
+                break-after: page;
+                page-break-after: always;
+                text-align: center;
+            }
+            .print-page:last-child {
+                break-after: auto;
+                page-break-after: auto;
+            }
+            .print-heading {
+                margin: 0 0 8mm;
+                font-size: 20px;
+                font-weight: 700;
+                color: #0f172a;
+            }
+            .print-page img {
+                display: block;
+                margin: 0 auto;
+                max-width: 100%;
+                max-height: 220mm;
+                height: auto;
+            }
+            .print-footer {
+                margin: 6mm 0 0;
+                font-size: 12px;
+                color: #64748b;
+            }
         }
     </style>
 </head>
@@ -1608,8 +2391,8 @@
                 <a href="/daily" class="hover:text-indigo-600 transition-colors">Daily</a>
                 <a href="/play-sudoku" class="hover:text-indigo-600 transition-colors">Play</a>
                 <a href="/guides" class="hover:text-indigo-600 transition-colors">Guides</a>
+                <a href="/nonogram-maker" class="nav-secondary hover:text-indigo-600 transition-colors">Maker</a>
                 <a href="/about" class="nav-secondary hover:text-indigo-600 transition-colors">About</a>
-                <a href="/contact" class="nav-secondary hover:text-indigo-600 transition-colors">Contact</a>
             </nav>
         </div>
     </header>
@@ -1651,6 +2434,13 @@
                                     Try a Sample
                                 </button>
                             </div>
+                            <div id="upload-progress" class="hidden upload-progress" role="status" aria-live="polite">
+                                <svg class="animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                </svg>
+                                <span id="upload-progress-text">Reading your puzzle&hellip;</span>
+                            </div>
                             <div class="hero-trust-row">
                                 <p class="hero-trust">Free &middot; No sign-up &middot; Images are deleted after reading</p>
                                 <a id="hero-daily-link" href="#daily" class="hero-daily-link">
@@ -1661,6 +2451,12 @@
                                         <line x1="3" y1="10" x2="21" y2="10"></line>
                                     </svg>
                                     <span>Play today&rsquo;s puzzle</span>
+                                </a>
+                                <a id="hero-maker-link" href="/nonogram-maker" class="hero-daily-link">
+                                    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path>
+                                    </svg>
+                                    <span>Make your own Nonogram</span>
                                 </a>
                             </div>
                             <p id="upload-subtitle" class="hero-hint">Drop, paste (<kbd class="px-1.5 py-0.5 text-[11px] bg-slate-100 border border-slate-300 rounded">Ctrl+V</kbd>) or browse &middot; JPG, PNG, WEBP</p>
@@ -1768,9 +2564,26 @@
                         class="banner-action-btn inline-flex items-center justify-center bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-lg shadow-sm transition-colors whitespace-nowrap">
                     Play Puzzle
                 </button>
+                <button id="btn-banner-hint" type="button" class="banner-action-btn banner-hint-btn">
+                    <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+                    </svg>
+                    <span>Just a hint</span>
+                </button>
             </div>
             <button id="btn-close-banner" type="button" aria-label="Dismiss notification" class="notice-close">&times;</button>
         </div>
+
+        <!-- New puzzle by level (only while the board is empty; app.js fills in the current game) -->
+        <nav id="new-puzzle-row" class="np-row" aria-labelledby="new-puzzle-row-title" data-mode="">
+            <span id="new-puzzle-row-title" class="np-row-title">New Killer Sudoku</span>
+            <div id="new-puzzle-row-links" class="np-levels" data-count="4">
+                <a class="np-level" href="/killer-sudoku-solver#new=easy">Easy</a>
+                <a class="np-level" href="/killer-sudoku-solver#new=medium">Medium</a>
+                <a class="np-level" href="/killer-sudoku-solver#new=hard">Hard</a>
+                <a class="np-level" href="/killer-sudoku-solver#new=expert">Expert</a>
+            </div>
+        </nav>
 
         <!-- MAIN WORKSPACE: Sudoku Board & Tools -->
         <div id="sudoku-workspace" class="grid grid-cols-1 lg:grid-cols-[1.5fr_1fr] gap-3 sm:gap-5 lg:gap-6 items-start">
@@ -1780,6 +2593,12 @@
                 <div class="board-card-header mb-2.5 sm:mb-4">
                     <div class="board-card-header-top">
                         <div class="board-card-title-group">
+                            <a id="sudoku-back-link" href="/play-sudoku" class="hidden play-back-link">
+                                <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path>
+                                </svg>
+                                <span class="play-back-link-text"></span>
+                            </a>
                             <h2 class="board-card-title text-base sm:text-lg font-semibold text-slate-800">Sudoku Board (9&times;9)</h2>
                             <span id="sudoku-daily-pill" class="hidden daily-pill"></span>
                             <button id="sudoku-play-timer" type="button" class="hidden timer-chip" title="Hide timer" aria-label="Hide timer" aria-pressed="false">
@@ -2060,7 +2879,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"></path>
                         </svg>
                     </a>
-                    <div id="sudoku-export-actions" class="hidden col-span-2 grid grid-cols-2 gap-2.5 pt-1">
+                    <div id="sudoku-export-actions" class="hidden col-span-2 grid grid-cols-3 gap-2.5 pt-1">
                         <button id="btn-download-sudoku-png" type="button"
                                 class="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs transition-colors whitespace-nowrap">
                             Save PNG
@@ -2068,6 +2887,10 @@
                         <button id="btn-copy-sudoku-text" type="button"
                                 class="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs transition-colors">
                             Copy Grid
+                        </button>
+                        <button id="btn-print-sudoku" type="button"
+                                class="bg-white hover:bg-slate-50 border border-slate-300 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs transition-colors">
+                            Print
                         </button>
                         <button id="btn-share-sudoku-solved" type="button"
                                 class="hidden share-btn bg-white hover:bg-slate-50 border border-slate-300 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs transition-colors inline-flex items-center justify-center gap-1">
@@ -2080,10 +2903,22 @@
                             <span id="btn-share-sudoku-solved-label">Share</span>
                         </button>
                     </div>
+                    <button id="btn-new-generated-sudoku" type="button"
+                            class="hidden col-span-2 bg-white hover:bg-indigo-50 border border-slate-300 hover:border-indigo-400 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 hover:text-indigo-700 font-semibold py-2.5 px-3 rounded-xl transition-colors shadow-sm text-sm">
+                        New puzzle
+                    </button>
                     <a id="link-all-levels-sudoku" href="/play-sudoku"
                        class="hidden pack-all-levels-link col-span-2 text-center text-xs font-semibold text-indigo-600 hover:underline py-1">
                         All puzzles by level
                     </a>
+                    <button id="btn-own-puzzle-sudoku" type="button"
+                            class="hidden own-puzzle-btn col-span-2 text-center text-xs font-semibold text-indigo-600 hover:underline py-1">
+                        Solve my own puzzle
+                    </button>
+                    <button id="btn-toggle-mistakes" type="button" aria-pressed="true"
+                            class="hidden own-puzzle-btn col-span-2 text-center text-xs font-semibold text-slate-600 hover:text-indigo-600 hover:underline py-1">
+                        Show mistakes: On
+                    </button>
                 </div>
             </section>
         </div>
@@ -2096,6 +2931,12 @@
                 <div class="board-card-header">
                     <div class="board-card-header-top">
                         <div class="board-card-title-group">
+                            <a id="nonogram-back-link" href="/play-nonograms" class="hidden play-back-link">
+                                <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"></path>
+                                </svg>
+                                <span class="play-back-link-text"></span>
+                            </a>
                             <h2 id="nonogram-board-title" class="board-card-title text-base sm:text-lg font-semibold text-slate-800">Nonogram Board (10&times;10)</h2>
                             <span id="nonogram-daily-pill" class="hidden daily-pill"></span>
                             <button id="nonogram-play-timer" type="button" class="hidden timer-chip" title="Hide timer" aria-label="Hide timer" aria-pressed="false">
@@ -2142,7 +2983,7 @@
                             <button id="btn-nono-tool-cross" type="button"
                                     class="px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 flex items-center gap-1.5 transition-all">
                                 <span class="font-bold text-sm leading-none">&times;</span>
-                                <span>Cross (&times;)</span>
+                                <span>Cross<span class="nono-cross-suffix"> (&times;)</span></span>
                             </button>
                         </div>
                         <button id="btn-nono-auto-cross" type="button" aria-pressed="true"
@@ -2151,6 +2992,12 @@
                             <span id="nono-auto-cross-dot" class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
                             <span>Auto-&times;</span>
                         </button>
+                        <button id="btn-nono-toolbar-hint" type="button">
+                            <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+                            </svg>
+                            <span>Hint</span>
+                        </button>
                     </div>
                     <span class="play-toolbar-tip text-[11px] sm:text-xs text-slate-500">
                         Right-click for &times; &middot; <kbd class="px-1 bg-white border border-slate-300 rounded font-semibold">X</kbd> to switch &middot; Click clues to cross
@@ -2158,7 +3005,7 @@
                 </div>
 
                 <!-- Scrollable Nonogram Board Area -->
-                <div class="w-full bg-slate-50 rounded-xl border border-slate-100 p-2 sm:p-4 relative">
+                <div id="nonogram-board-box" class="w-full bg-slate-50 rounded-xl border border-slate-100 p-2 sm:p-4 relative">
                     <div id="nonogram-board-scroll" class="w-full max-h-[58vh] sm:max-h-[640px] overflow-auto">
                         <div id="nonogram-board-grid" class="block w-max mx-auto select-none"></div>
                     </div>
@@ -2200,7 +3047,7 @@
 
             <!-- RIGHT COLUMN: Play, Hint, Solve & Result Information -->
             <section id="nonogram-tools-card" class="bg-white rounded-2xl shadow-sm border border-slate-200 p-3.5 sm:p-6 flex flex-col gap-3.5 sm:gap-5">
-                <div>
+                <div id="nonogram-tools-heading">
                     <h2 id="nonogram-tools-title" class="text-lg font-semibold text-slate-800 mb-1">Play, Hint &amp; Solve</h2>
                     <p id="nonogram-tools-subtitle" class="text-sm text-slate-500">Upload a screenshot above or enter clues, then click Play Puzzle to solve step-by-step or Solve Puzzle for the full answer.</p>
                 </div>
@@ -2309,7 +3156,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"></path>
                         </svg>
                     </a>
-                    <div id="nonogram-export-actions" class="hidden col-span-2 grid grid-cols-2 gap-2.5">
+                    <div id="nonogram-export-actions" class="hidden col-span-2 grid grid-cols-3 gap-2.5">
                         <button id="btn-nonogram-download-png" type="button"
                                 class="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs transition-colors whitespace-nowrap">
                             Save PNG
@@ -2317,6 +3164,10 @@
                         <button id="btn-nonogram-copy-text" type="button"
                                 class="bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs transition-colors">
                             Copy Result
+                        </button>
+                        <button id="btn-print-nonogram" type="button"
+                                class="bg-white hover:bg-slate-50 border border-slate-300 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs transition-colors">
+                            Print
                         </button>
                         <button id="btn-share-nonogram-solved" type="button"
                                 class="hidden share-btn bg-white hover:bg-slate-50 border border-slate-300 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 font-semibold py-2 px-3 rounded-xl text-xs transition-colors inline-flex items-center justify-center gap-1">
@@ -2329,10 +3180,18 @@
                             <span id="btn-share-nonogram-solved-label">Share</span>
                         </button>
                     </div>
+                    <button id="btn-new-generated-nonogram" type="button"
+                            class="hidden col-span-2 bg-white hover:bg-indigo-50 border border-slate-300 hover:border-indigo-400 disabled:opacity-45 disabled:cursor-not-allowed text-slate-700 hover:text-indigo-700 font-semibold py-2.5 px-3 rounded-xl transition-colors shadow-sm text-sm">
+                        New puzzle
+                    </button>
                     <a id="link-all-levels-nonogram" href="/play-nonograms"
                        class="hidden pack-all-levels-link col-span-2 text-center text-xs font-semibold text-indigo-600 hover:underline py-1">
                         All puzzles by level
                     </a>
+                    <button id="btn-own-puzzle-nonogram" type="button"
+                            class="hidden own-puzzle-btn col-span-2 text-center text-xs font-semibold text-indigo-600 hover:underline py-1">
+                        Solve my own puzzle
+                    </button>
                 </div>
 
                 <!-- Validation & Result Info Card -->
@@ -2342,21 +3201,10 @@
                         <span id="nonogram-status-badge" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700">Input Ready</span>
                     </div>
 
-                    <div class="grid grid-cols-2 gap-3 text-sm">
-                        <div class="bg-white rounded-lg border border-slate-200 p-2.5">
-                            <div class="text-[11px] font-medium text-slate-400">Solve Time</div>
-                            <div id="nonogram-solve-time" class="text-base font-bold text-slate-800 mt-0.5">&mdash;</div>
-                        </div>
-                        <div class="bg-white rounded-lg border border-slate-200 p-2.5">
-                            <div class="text-[11px] font-medium text-slate-400">Solver Steps</div>
-                            <div id="nonogram-solve-steps" class="text-base font-bold text-slate-800 mt-0.5">&mdash;</div>
-                        </div>
-                    </div>
-
                     <!-- Row vs Col Total Black Cells Indicator -->
                     <div class="bg-white rounded-lg border border-slate-200 p-3 flex items-center justify-between gap-2">
                         <div>
-                            <div class="text-[11px] font-medium text-slate-400">Clue Cell Totals (Rows / Cols)</div>
+                            <div class="text-[11px] font-medium text-slate-400">Filled squares: by rows / by columns</div>
                             <div id="nonogram-sum-text" class="text-sm font-bold text-slate-800 mt-0.5">0 / 0</div>
                         </div>
                         <span id="nonogram-sum-badge" class="px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Matched</span>
@@ -2373,8 +3221,10 @@
                     <summary class="font-semibold text-slate-700 cursor-pointer select-none">Tips &amp; Color Legend</summary>
                     <ul class="mt-2 space-y-1 list-disc list-inside">
                         <li>Leave blank or <code class="px-1 bg-slate-200/70 rounded">0</code> for empty rows/cols; press <kbd class="px-1 bg-white border border-slate-300 rounded">Space</kbd> or arrows to move.</li>
-                        <li><strong>Play Puzzle</strong>: Click or drag to fill &blacksquare;, right-click (or <kbd class="px-1 bg-white border border-slate-300 rounded">X</kbd>) to mark &times;. Satisfied clues cross out automatically when wrapped with &times; (or click any clue to cross manually), and <strong>Auto-&times;</strong> marks remaining cells when a line is complete.</li>
-                        <li><strong>Hint</strong>: Click once to spotlight the best row/col, click again for the technique, a third time for exact cells, then <strong>Apply Hint</strong> if you want auto-fill.</li>
+                        <li class="only-mouse"><strong>Play Puzzle</strong>: Click or drag to fill &blacksquare;, right-click (or <kbd class="px-1 bg-white border border-slate-300 rounded">X</kbd>) to mark &times;. Satisfied clues cross out automatically when wrapped with &times; (or click any clue to cross manually), and <strong>Auto-&times;</strong> marks remaining cells when a line is complete.</li>
+                        <li class="only-touch"><strong>Play Puzzle</strong>: Tap or drag to fill &blacksquare;, switch to Cross to mark &times;. Satisfied clues cross out automatically when wrapped with &times; (or tap any clue to cross manually), and <strong>Auto-&times;</strong> marks remaining cells when a line is complete.</li>
+                        <li class="only-mouse"><strong>Hint</strong>: Click once to spotlight the best row/col, click again for the technique, a third time for exact cells, then <strong>Apply Hint</strong> if you want auto-fill.</li>
+                        <li class="only-touch"><strong>Hint</strong>: Tap once to spotlight the best row/col, tap again for the technique, a third time for exact cells, then <strong>Apply Hint</strong> if you want auto-fill.</li>
                         <li><span class="inline-block w-2.5 h-2.5 rounded-sm bg-rose-400 align-middle mr-1"></span>Red border: clue/board contradiction. <span class="inline-block w-2.5 h-2.5 rounded-sm bg-amber-400 align-middle mx-1"></span>Yellow: uncertain OCR read.</li>
                     </ul>
                 </details>
@@ -2993,6 +3843,13 @@
         </div>
     </footer>
 
+    <button id="btn-back-to-board" type="button" class="hidden back-to-board-btn">
+        <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"></path>
+        </svg>
+        <span>Back to the board</span>
+    </button>
+
     <div id="toast" role="status" aria-live="polite" aria-hidden="true" class="toast-host">
         <div id="toast-card" data-tone="indigo" class="notice-card toast-card">
             <div class="notice-main">
@@ -3006,6 +3863,25 @@
         </div>
     </div>
 
-    <script src="/app.js?v=20261230" defer></script>
+    <!-- Dialogs of the puzzle generator -->
+    <dialog id="gen-wait-dialog" class="np-dialog" aria-labelledby="gen-wait-title" aria-describedby="gen-wait-text">
+        <div class="np-dots" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+        <h2 id="gen-wait-title">Making a new puzzle&hellip;</h2>
+        <p id="gen-wait-text" aria-live="polite"></p>
+        <div class="np-dialog-actions">
+            <button id="btn-gen-cancel" type="button">Cancel</button>
+        </div>
+    </dialog>
+    <dialog id="gen-confirm-dialog" class="np-dialog" aria-labelledby="gen-confirm-title" aria-describedby="gen-confirm-text">
+        <h2 id="gen-confirm-title">Start a new puzzle?</h2>
+        <p id="gen-confirm-text">Your moves on this board will be lost.</p>
+        <div class="np-dialog-actions">
+            <button id="btn-gen-keep" type="button">Keep playing</button>
+            <button id="btn-gen-confirm" type="button" class="is-primary">New puzzle</button>
+        </div>
+    </dialog>
+
+    <script src="/app.js?v=20261231c" defer></script>
+    <div id="print-sheet" aria-hidden="true"></div>
 </body>
 </html>

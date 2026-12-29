@@ -1084,6 +1084,9 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             "/daily.js": ("daily.js", "application/javascript; charset=utf-8", False),
             "/printable.js": ("printable.js", "application/javascript; charset=utf-8", False),
             "/play.js": ("play.js", "application/javascript; charset=utf-8", False),
+            "/gen-classic.js": ("gen-classic.js", "application/javascript; charset=utf-8", False),
+            "/gen-killer.js": ("gen-killer.js", "application/javascript; charset=utf-8", False),
+            "/gen-nonogram.js": ("gen-nonogram.js", "application/javascript; charset=utf-8", False),
             "/nonogram-maker.js": ("nonogram-maker.js", "application/javascript; charset=utf-8", False),
             "/styles.css": ("styles.css", "text/css; charset=utf-8", False),
             "/guide.css": ("guide.css", "text/css; charset=utf-8", False),
@@ -1305,8 +1308,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                             "success": False,
                             "suggested_mode": "nonogram",
                             "error": (
-                                "This image looks like a Nonogram puzzle rather than a 9x9 Sudoku board. "
-                                "Click the button below to switch to Nonogram mode and solve it!"
+                                "This looks like a Nonogram, not a Sudoku."
                             ),
                         },
                     )
@@ -1347,8 +1349,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                                 "success": False,
                                 "suggested_mode": "killer",
                                 "error": (
-                                    "This looks like a Killer Sudoku board (with dashed cages and few or no given digits). "
-                                    "Switch to Killer Sudoku mode!"
+                                    "This looks like a Killer Sudoku (dashed cages and few digits)."
                                 ),
                             },
                         )
@@ -1360,8 +1361,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                                 "success": False,
                                 "suggested_mode": "nonogram",
                                 "error": (
-                                    "This image looks like a Nonogram puzzle rather than Classic Sudoku. "
-                                    "Switch to Nonogram mode!"
+                                    "This looks like a Nonogram, not a Classic Sudoku."
                                 ),
                             },
                         )
@@ -1402,7 +1402,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                         find_conflicting_cells(given_grid, []) if err_msg else [],
                     )
                     warn_msg = (
-                        f"Detected digits contain a conflict ({err_msg}). Review the yellow-highlighted cells on the board."
+                        f"Some digits clash ({err_msg}). Please check the cells marked in yellow."
                         if err_msg
                         else None
                     )
@@ -1429,7 +1429,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                         400,
                         {
                             "success": False,
-                            "error": f"Detected digits contain a conflict ({err_msg}). Review the yellow-highlighted cells on the board and fix them directly.",
+                            "error": f"Some digits clash ({err_msg}). Please correct the cells marked in yellow on the board.",
                             "given_grid": given_grid.astype(int).tolist(),
                             "uncertain_cells": merged_uncertain,
                             "cages": [],
@@ -1515,8 +1515,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                             "success": False,
                             "suggested_mode": "classic",
                             "error": (
-                                "This looks like a Classic Sudoku board without dashed cages. "
-                                "Click below to switch to Classic Sudoku mode and solve it!"
+                                "This looks like a Classic Sudoku without dashed cages."
                             ),
                         },
                     )
@@ -1528,8 +1527,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                             "success": False,
                             "suggested_mode": "nonogram",
                             "error": (
-                                "This looks like a Nonogram puzzle rather than Killer Sudoku. "
-                                "Click below to switch to Nonogram mode and solve it!"
+                                "This looks like a Nonogram, not a Killer Sudoku."
                             ),
                         },
                     )
@@ -1539,8 +1537,8 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                     {
                         "success": False,
                         "error": (
-                            "This image does not appear to be a valid Killer Sudoku board "
-                            "(it may be a Classic Sudoku without dashed cage borders, or the dashed lines are too blurry)."
+                            "We could not find the dashed cages. "
+                            "Try a sharper, straighter photo with the whole grid in the frame."
                         ),
                     },
                 )
@@ -1550,13 +1548,12 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
             if invalid_sum_cages > 3 or total_cage_sum < 200:
                 payload_err: Dict[str, Any] = {
                     "success": False,
-                    "error": "Could not read the cage sum clues cleanly. Please ensure this is a sharp Killer Sudoku screenshot.",
+                    "error": "We could not read the small cage sums. Please try a sharper photo or a screenshot.",
                 }
                 if int(np.sum(given_grid > 0)) >= 15:
                     payload_err["suggested_mode"] = "classic"
                     payload_err["error"] = (
-                        "Could not read dashed cage sums, and this board has many given digits like a Classic Sudoku. "
-                        "Click below to switch to Classic Sudoku mode and solve it!"
+                        "This board has many digits and no readable cage sums, like a Classic Sudoku."
                     )
                 self._send_json(400, payload_err)
                 return
@@ -1578,16 +1575,16 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                 warn_msg = None
                 if bad_cage_heads:
                     warn_msg = (
-                        f"Detected {len(bad_cage_heads)} cage(s) with missing or unreasonable sums "
-                        "(highlighted in yellow). Please verify and edit them before solving."
+                        f"{len(bad_cage_heads)} cage {'sum is' if len(bad_cage_heads) == 1 else 'sums are'} missing or cannot be right "
+                        "(marked in yellow). Please check the small corner numbers before solving."
                     )
                 elif total_cage_sum != 405:
                     warn_msg = (
-                        f"Detected {len(cages)} cages, total sum was {total_cage_sum}/405 "
-                        f"(off by {total_cage_sum - 405:+d}). Inspect or edit cage sums before solving."
+                        f"The cage sums add up to {total_cage_sum}, but a full board always makes 405. "
+                        "Please check the small corner numbers before solving."
                     )
                 elif conflicting_cells:
-                    warn_msg = "Detected possible digit/cage conflicts (highlighted in yellow). Please review before solving."
+                    warn_msg = "Some digits do not fit their cage (marked in yellow). Please check them before solving."
                 self._send_json(
                     200,
                     {
@@ -1616,19 +1613,18 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                 uncertain_cells = _merge_coords(uncertain_cells, bad_cage_heads, conflicting_cells)
                 if bad_cage_heads:
                     err_msg = (
-                        f"Detected {len(cages)} cages ({total_cage_sum}/405), with {len(bad_cage_heads)} cage(s) "
-                        "having missing or impossible corner sums highlighted in yellow. Please fix them manually."
+                        f"{len(bad_cage_heads)} cage {'sum is' if len(bad_cage_heads) == 1 else 'sums are'} missing or cannot be right "
+                        "(marked in yellow). Please correct the small corner numbers."
                     )
                 elif total_cage_sum != 405:
                     err_msg = (
-                        f"Detected {len(cages)} cages, but the sum of clues was {total_cage_sum}/405 "
-                        f"(off by {total_cage_sum - 405:+d} due to blur or glare). "
-                        "You can inspect and fix the misread cage sum directly on the board."
+                        f"The cage sums add up to {total_cage_sum}, but a full board always makes 405. "
+                        "One corner number was probably misread. You can correct it on the board."
                     )
                 else:
                     err_msg = (
-                        f"Detected {len(cages)} cages (total = 405/405), "
-                        "but no valid solution was found. Please check the cages and sums on the board."
+                        "The cage sums add up, but the puzzle has no solution as read. "
+                        "Please check the cages, sums and digits on the board."
                     )
                 self._send_json(
                     200,
@@ -1832,8 +1828,7 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
                                 "success": False,
                                 "suggested_mode": alt_mode,
                                 "error": (
-                                    f"This image looks like a {label} board rather than a Nonogram. "
-                                    f"Click below to switch to {label} mode and solve it!"
+                                    f"This looks like a {label}, not a Nonogram."
                                 ),
                             },
                         )
@@ -1906,11 +1901,11 @@ class KillerSudokuHandler(BaseHTTPRequestHandler):
 
             reasons: List[str] = []
             if uncertain_rows or uncertain_cols:
-                reasons.append("some clues had low OCR confidence (highlighted in yellow)")
+                reasons.append("some clues were hard to read (marked in yellow)")
             if not is_valid and err_msg:
                 reasons.append(err_msg)
             warning_msg = (
-                "Needs manual review before solving: " + "; ".join(reasons) + "."
+                "Please check before solving: " + "; ".join(reasons) + "."
                 if reasons
                 else None
             )

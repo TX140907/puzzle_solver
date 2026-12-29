@@ -167,7 +167,7 @@ class Level:
             self.cages = rng(self.cmin, self.cmax)
             one = sum(any(len(c) == 2 for c in p["c"]) for p in puzzles)
             self.one_cell = "" if not one else (
-                ("Every puzzle here has" if one == self.count else f"In {one} of the {self.count} puzzles there is")
+                ("Every puzzle in the collection has" if one == self.count else f"In {one} of the {self.count} collection puzzles there is")
                 + " at least one cage with a single cell: its sum is its digit.")
 
     def top(self, n=1):
@@ -406,7 +406,7 @@ def size_section(lv):
         rows.append(f"                        <tr><td>{size_text(size)}</td><td>{n}</td><td>{span}</td><td>{typical(q)}</td></tr>")
     return f"""
                 <h2>Sizes and length</h2>
-                <p>A pass means reading every row and column once and writing down all you find.</p>
+                <p>For the {lv.count} puzzles in the collection. A pass means reading every row and column once and writing down all you find.</p>
                 <table class="g-table pl-sizes">
                     <thead><tr><th scope="col">Size</th><th scope="col">Puzzles</th><th scope="col">Passes</th><th scope="col">Typical</th></tr></thead>
                     <tbody>
@@ -445,7 +445,7 @@ def text_classic(x):
         "easy": {
             "hub": "One certain cell after another, with plenty of open moves.",
             "lead": "Many digits are given, and there is nearly always more than one cell you can fill in for certain.",
-            "desc": f"{e.count} easy Sudoku puzzles to play online, each with {e.givens} givens and one solution. You can solve them without pencil marks.",
+            "desc": "New easy Sudoku puzzles made on the spot, one solution each. You can solve them without pencil marks.",
             "body": [
                 ("What an easy grid asks of you", [
                     f"Two moves cover everything here. Either only one digit still fits in a cell (a naked single), or a digit has only one cell left in its row, column or box (a hidden single). With {e.givens} givens, almost half the grid is filled before you start, so there is little to keep in your head."]),
@@ -464,7 +464,7 @@ def text_classic(x):
         "medium": {
             "hub": "Still singles only, but fewer of them are open at a time.",
             "lead": f"The moves are the same as in Easy, with {m.givens} givens instead of {e.givens}. The work is in finding the next single.",
-            "desc": f"{m.count} medium Sudoku puzzles online with {m.givens} givens and one solution each. Solved with singles alone, but you have to search for them.",
+            "desc": "New medium Sudoku puzzles made on the spot, one solution each. Solved with singles alone, but you have to search for them.",
             "body": [
                 ("Same logic, thinner grid", [
                     "Nothing on this page goes beyond naked and hidden singles. What changes is the supply. In an easy grid nearly every corner gives you something. Here a whole box can stay silent until a digit lands on the other side of the board."]),
@@ -484,7 +484,7 @@ def text_classic(x):
         "hard": {
             "hub": "Singles run out. Locked candidates or pairs reopen the grid.",
             "lead": "Singles stop partway through. To get going again you have to rule digits out with locked candidates or a pair.",
-            "desc": f"{h.count} hard Sudoku puzzles online, one solution each. Every grid needs locked candidates or pairs, so pencil marks matter from here on.",
+            "desc": "New hard Sudoku puzzles made on the spot, one solution each. Every grid needs locked candidates or pairs, so pencil marks matter from here on.",
             "body": [
                 ("The step up from Medium", [
                     "This is the first level where some moves place no digit at all. You find a pattern, erase a candidate or two, and only then does a new single show. That is why notes stop being optional: a pair is invisible if the candidates are not written down."]),
@@ -504,7 +504,7 @@ def text_classic(x):
         "expert": {
             "hub": "Pairs are not enough. Look for triples, fish and wings.",
             "lead": "Pairs and locked candidates get you only so far. Each grid hides at least one triple, fish or wing that you have to find.",
-            "desc": f"{ex.count} expert Sudoku puzzles online with one solution each. Practise triples, X-Wings and other patterns that need full pencil marks.",
+            "desc": "New expert Sudoku puzzles made on the spot, one solution each. Practise triples, X-Wings and other patterns that need full pencil marks.",
             "body": [
                 ("Patterns that span the board", [
                     "Up to Hard, everything you need sits inside one row, column or box. Here the clue may be spread over cells in several boxes. You will not stumble over it; you have to look for it on purpose, one digit or one group of cells at a time."]),
@@ -515,7 +515,7 @@ def text_classic(x):
                     f"If you lose track of which candidates are still valid, go back to {h.link} for a while: clean notes are the real skill. When you can name the pattern before the hint does, move up to {ma.link}, which adds larger wings and short chains. The <a href=\"{T}#x-wing\">X-Wing example</a> is the best place to begin."]),
             ],
             "faq": [
-                ("Do I need to know every technique on the list?", f"No. As the hardest step of a puzzle, the {ex.top(2)[0]} comes up most often on this page, followed by the {ex.top(2)[1]}. Those two are a good start."),
+                ("Do I need to know every technique on the list?", f"No. As the hardest step of a puzzle, the {ex.top(2)[0]} comes up most often in the collection, followed by the {ex.top(2)[1]}. Those two are a good start."),
                 ("Is it normal to go many minutes without placing a digit?", "Yes. In these grids several eliminations can come before the next digit. As long as your notes get shorter, you are making progress."),
             ],
             "guide": (f"{T}#x-wing", "X-Wing"),
@@ -523,10 +523,10 @@ def text_classic(x):
         "master": {
             "hub": "Larger wings and short chains: if this is false, that must be true.",
             "lead": "Larger wings and short chains. You reason &ldquo;if not this, then that&rdquo; until a candidate has nowhere left to stand.",
-            "desc": f"{ma.count} master Sudoku puzzles online, one solution each. They need an XYZ-Wing, a W-Wing or a short chain, and never a guess.",
+            "desc": "New master Sudoku puzzles made on the spot, one solution each. They need an XYZ-Wing, a W-Wing or a short chain, and never a guess.",
             "body": [
                 ("Wings first, then chains", [
-                    f"An XYZ-Wing and a W-Wing have a fixed shape you can learn to spot. Try those before any chain: they are the hardest step in {ma.tech['XYZ-Wing'] + ma.tech['W-Wing']} of the {ma.count} puzzles here. The rest need a chain, and a chain has no fixed shape.",
+                    f"An XYZ-Wing and a W-Wing have a fixed shape you can learn to spot. Try those before any chain: they are the hardest step in {ma.tech['XYZ-Wing'] + ma.tech['W-Wing']} of the {ma.count} puzzles in the collection. The rest need a chain, and a chain has no fixed shape.",
                     f"A strong link joins two candidates of which at least one must be true: the two places for a digit in a row, or the two digits in a cell. A weak link joins two that cannot both be true. String them together in turn, and any candidate that both ends rule out can go. The chains here use at most {links} strong links, so you can still trace them with a finger."]),
                 ("How to find a chain", [
                     "Start from cells with two candidates; they are the hinges of most chains. Pick one, suppose it is not the first digit, and write down what follows. Stop when the trail meets a cell that sees your starting point. If nothing comes of it, try the other digit before you change cells."]),
@@ -544,7 +544,7 @@ def text_classic(x):
         "extreme": {
             "hub": "Long chains, or testing one candidate until the board breaks.",
             "lead": "The hardest grids on this site. Expect long chains, or testing one candidate until it leads to an impossible board.",
-            "desc": f"{xt.count} extreme Sudoku puzzles online, one solution each. They need long chains or a contradiction chain. For patient, experienced solvers.",
+            "desc": "New extreme Sudoku puzzles made on the spot, one solution each. They need long chains or a contradiction chain. For patient, experienced solvers.",
             "body": [
                 ("What you are getting into", [
                     "Every technique from the lower levels gets stuck on these grids. What remains is either a chain longer than those in Master, or a contradiction chain: assume one candidate is true, follow only the singles that result, and arrive at a cell with no digit or a unit with no place for one. The assumption was wrong, so that candidate can be erased."]),
@@ -556,7 +556,7 @@ def text_classic(x):
             ],
             "faq": [
                 ("Do extreme puzzles require guessing?", "They require testing, which is close to it but not the same. You assume one candidate and look for a contradiction. If you find one, you have proof. You never need a guess inside a guess."),
-                ("How do I know a grid really has one solution?", "Each puzzle was checked with a solver before it was published, and has exactly one."),
+                ("How do I know a grid really has one solution?", "Each puzzle is checked with a solver when it is made, and has exactly one."),
                 ("Do fewer givens make a puzzle extreme?", f"No. These grids have {xt.givens} givens, and hard ones have {h.givens}. What counts is the hardest step you cannot avoid."),
             ],
             "guide": (f"{T}#order-of-attack", "Order of attack"),
@@ -578,7 +578,7 @@ def text_killer(x):
         "easy": {
             "hub": "A few digits are given. Cage sums do the rest.",
             "lead": f"You start with {e.givens} given digits, so you can learn how cages work without facing an empty grid.",
-            "desc": f"{e.count} easy Killer Sudoku puzzles online with {e.givens} given digits, dashed cages and one solution each. A good place to learn cage sums.",
+            "desc": "New easy Killer Sudoku puzzles made on the spot, one solution each. Given digits and dashed cages make it a good place to learn cage sums.",
             "body": [
                 ("What is new compared with Sudoku", [
                     "The rows, columns and boxes work as usual. On top of that, the digits in a dashed cage add up to the small number in its corner, and no digit repeats inside a cage. The sums replace most of the givens you would get in a normal grid."]),
@@ -597,7 +597,7 @@ def text_killer(x):
         "medium": {
             "hub": "No givens. Cage sums and the Rule of 45 on one row, column or box.",
             "lead": "No digits are printed. Cage sums and the Rule of 45 on a single row, column or box are all you need.",
-            "desc": f"{m.count} medium Killer Sudoku puzzles online. No given digits: solve them with cage combinations and the Rule of 45 on one row, column or box.",
+            "desc": "New medium Killer Sudoku puzzles made on the spot, one solution each. No givens: use cage combinations and the Rule of 45 on one row, column or box.",
             "body": [
                 ("Where the first digits come from", [
                     f"Without printed digits, your first move comes from the cages. {m.one_cell} Each grid has {m.cages} cages, and some of the others are narrow enough to settle early. The rest opens up through the Rule of 45, used on one house (a row, a column or a box) at a time."]),
@@ -608,7 +608,7 @@ def text_killer(x):
                     f"If you miss having something to hold on to, {e.link} gives you starting digits. If you now add up boxes without thinking about it, go on to {h.link}, where one house at a time often runs dry. The guide explains both cases, <a href=\"{R}#innies\">innies</a> and <a href=\"{R}#outies\">outies</a>, with drawings."]),
             ],
             "faq": [
-                ("How can a grid without givens have one solution?", "The cage sums carry the information. Each puzzle here was checked and has exactly one solution."),
+                ("How can a grid without givens have one solution?", "The cage sums carry the information. Each puzzle is checked and has exactly one solution."),
                 ("What is an innie and what is an outie?", "An innie is a cell in a house that is left over when you add up the cages lying fully inside. An outie is a cell just outside the house that belongs to a cage reaching into it."),
                 ("Do I need notes?", "Yes, at least for the cages you have narrowed down. Write the possible digits into all cells of the cage, then remove what the rows and boxes forbid."),
             ],
@@ -617,7 +617,7 @@ def text_killer(x):
         "hard": {
             "hub": "The Rule of 45 across several lines, a digit a cage must contain, or a pair.",
             "lead": "The Rule of 45 on one house often runs dry. Then you add up two or three rows or columns together, or clear candidates first.",
-            "desc": f"{h.count} hard Killer Sudoku puzzles online, no given digits. Expect the Rule of 45 across two or three lines, forced cage digits or pairs.",
+            "desc": "New hard Killer Sudoku puzzles made on the spot, one solution each. No givens: Rule of 45 across several lines, forced cage digits or pairs.",
             "body": [
                 ("When single houses run dry", [
                     f"No digits are printed. {h.one_cell} One row, column or box at a time still gets you started, but at some point too many cells stick out of each of them. Put two or three rows side by side, and many of those crossings end up inside the area, leaving a cell you can work out.",
@@ -637,7 +637,7 @@ def text_killer(x):
         "expert": {
             "hub": "Everything from Hard runs out. You need virtual cages, triples or wings.",
             "lead": "Bands, forced cage digits and pairs all run out here. You build cages of your own from leftover cells, or find a triple or a wing.",
-            "desc": f"{ex.count} expert Killer Sudoku puzzles online, no given digits. Combine virtual cages with triples, wings and other Sudoku logic.",
+            "desc": "New expert Killer Sudoku puzzles made on the spot, one solution each. No givens: combine virtual cages with triples, wings and Sudoku logic.",
             "body": [
                 ("Two kinds of logic, one grid", [
                     f"No digits are printed. {ex.one_cell} From there the steps of the lower levels carry you some way, but every grid here has a point where none of them moves anything. The way on is a sum you have to work out yourself, or a larger Sudoku pattern such as a triple or a wing."]),
@@ -670,14 +670,14 @@ def text_nonogram(x):
     need(e.tight > 1.5 * m.tight > 2 * h.tight and h.tight < 0.08, "nonogram: the text says fewer lines are fixed by their clue on each level")
     need(1.5 <= median(h.passes) / median(m.passes) <= 2.2, "nonogram/hard: the text says about twice as many passes as Medium")
     pct = lambda lv: f"{100 * lv.tight:.0f}%"
-    start = "" if not ins.untouched else f" In {word(ins.untouched)} of the {ins.count} grids you need the first lookahead before you can mark a single cell."
+    start = "" if not ins.untouched else f" In {word(ins.untouched)} of the {ins.count} collection grids you need the first lookahead before you can mark a single cell."
     look_ex, look_ins = ex.meta["lookaheads"], ins.meta["lookaheads"]
     N = "/how-to-solve-nonograms"
     return {
         "easy": {
             "hub": "Small grids. Some lines can be finished straight from the clue.",
             "lead": f"Small grids where about one line in {word(round(1 / e.tight))} can be finished straight from its clue. A good first contact with Nonograms.",
-            "desc": f"{e.count} easy Nonograms to play online, {e.size_range.replace('&times;', 'x')}, each hiding a small picture. Line logic only, with one solution.",
+            "desc": f"New easy Nonograms made on the spot, one solution each. Small {e.size_range.replace('&times;', 'x')} grids solved by line logic only.",
             "body": [
                 ("How the clues work", [
                     "The numbers beside a row tell you how long its blocks of filled cells are, in order, with at least one empty cell between blocks. The numbers above a column do the same from top to bottom. Every cell belongs to one row and one column, so each line you finish helps another."]),
@@ -689,14 +689,14 @@ def text_nonogram(x):
             ],
             "faq": [
                 ("What does a clue of 0 mean?", "The line has no filled cells. Cross out the whole line right away; it is the best start you can get."),
-                ("Why can I not see what the picture is?", "The name and the picture appear only after you solve the grid. The clues are all you need, and you never have to guess from the shape."),
+                ("Why can I not see what the picture is?", "The picture appears only after you solve the grid, and collection puzzles also show their name. The clues are all you need, and you never have to guess from the shape."),
             ],
             "guide": (f"{N}#rules", "The rules"),
         },
         "medium": {
             "hub": "Larger grids with fewer sure lines. Edges and gaps matter.",
             "lead": "Larger grids where fewer lines can be finished at first sight. You work in from the edges and use every cross.",
-            "desc": f"{m.count} medium Nonograms online, {m.size_range.replace('&times;', 'x')}, one solution each. Work one line at a time with overlap, edges and crosses.",
+            "desc": f"New medium Nonograms made on the spot, one solution each. {m.size_range.replace('&times;', 'x')} grids, solved one line at a time with overlap, edges and crosses.",
             "body": [
                 ("What changes from Easy", [
                     f"In Easy, {pct(e)} of the lines are fixed by their clue alone; here it is {pct(m)}. The others have slack: the line length minus the blocks and the gaps between them. On a line of 15, the clue <code>3 1 6</code> takes 12 cells, so its slack is 3. Only a block longer than the slack gives you certain cells. The 6 gives three, the 3 and the 1 give nothing."]),
@@ -716,10 +716,10 @@ def text_nonogram(x):
         "hard": {
             "hub": "Still one line at a time, but a much longer solve with hardly a sure line.",
             "lead": "The same logic as Medium for about twice as long, and almost no line can be finished from its clue alone.",
-            "desc": f"{h.count} hard Nonograms online, {h.size_range.replace('&times;', 'x')}, one solution each. Pure line logic, but about twice as many passes through the grid as Medium.",
+            "desc": f"New hard Nonograms made on the spot, one solution each. {h.size_range.replace('&times;', 'x')} grids, pure line logic, about twice as many passes as Medium.",
             "body": [
                 ("Hard without tricks", [
-                    f"There is no new technique on this page. What changes is the length of the solve. Call it a pass when you read every row and column once and write down all you find. A typical grid here takes {typical(h.passes)} passes, against {typical(m.passes)} in Medium, and the longest takes {max(h.passes)}. The start is slower too: only {pct(h)} of the lines are fixed by their clue alone, against {pct(m)} in Medium."]),
+                    f"There is no new technique on this page. What changes is the length of the solve. Call it a pass when you read every row and column once and write down all you find. A typical grid here takes {typical(h.passes)} passes, against {typical(m.passes)} in Medium, and the longest in the collection takes {max(h.passes)}. The start is slower too: only {pct(h)} of the lines are fixed by their clue alone, against {pct(m)} in Medium."]),
                 ("Keeping a long solve moving", [
                     "Keep a list in your head, or on paper, of the lines that changed since you last read them. Every new cell puts one row or column on that list. When it is empty and the grid is not finished, you have overlooked something in a line you called done.",
                     "For a crowded line, push all blocks as far left as the marks allow, then as far right. Where the same block covers a cell in both positions, fill it. Where no block can reach, put a cross. If one cell still looks doubtful, ask whether the clue fits at all with that cell filled, then with it empty."]),
@@ -735,11 +735,11 @@ def text_nonogram(x):
         "expert": {
             "hub": "Line logic gets stuck. A few lookaheads break it open.",
             "lead": "At some point no single line helps any more. Then you assume one cell and look for a contradiction.",
-            "desc": f"{ex.count} expert Nonograms online, {ex.size_range.replace('&times;', 'x')}, one solution each. Line logic stalls, so you assume one cell and look for a contradiction.",
+            "desc": f"New expert Nonograms made on the spot, one solution each. {ex.size_range.replace('&times;', 'x')} grids: line logic stalls, so assume a cell and look for a contradiction.",
             "body": [
                 ("The step line logic cannot take", [
                     "On this level there are moments when every row and every column, read on its own, has nothing left to say. The way on is a lookahead. Assume that one cell is filled, follow the lines from there, and watch for a line that can no longer be completed. If that happens, the cell is empty, and that is a fact, not a guess.",
-                    f"Our solver used {look_ex[0]} to {look_ex[2]} lookaheads per grid here, typically {look_ex[1]:g}. Your count may differ, because it depends on which cell you test."]),
+                    f"Our solver used {look_ex[0]} to {look_ex[2]} lookaheads per grid in the collection, typically {look_ex[1]:g}. Your count may differ, because it depends on which cell you test."]),
                 ("Choosing the cell to test", [
                     "Make sure first that line logic is really exhausted, since a lookahead costs far more time. Then pick a cell where the assumption bites at once: next to a border, beside a finished block, or in a line with little slack. A filled cell in the outer row forces a whole block, which makes the consequences quick to check.",
                     "Follow the effects for a few lines only. If nothing breaks, take the marks back and try another cell, or the opposite value. After each proof go back to plain line logic; one cell is often enough to open a large area."]),
@@ -756,10 +756,10 @@ def text_nonogram(x):
         "insane": {
             "hub": f"{ins.size_range} grids that need one lookahead after another.",
             "lead": f"Big {ins.size_range} grids that stall again and again. Plan for many lookaheads, one assumed cell at a time.",
-            "desc": f"{ins.count} insane {ins.size_range.replace('&times;', 'x')} Nonograms online, one solution each. They need many lookaheads, always with one assumed cell, never a nested guess.",
+            "desc": f"New insane Nonograms made on the spot, one solution each. {ins.size_range.replace('&times;', 'x')} grids needing many lookaheads, one assumed cell at a time, never nested.",
             "body": [
                 ("What makes these insane", [
-                    f"It is not only the size. A {ins.size_range} grid gives you {2 * side(ins.sizes[0])} lines to keep in view, and line logic runs dry again and again. Our solver used {look_ins[0]} to {look_ins[2]} lookaheads per grid, typically {look_ins[1]:g}; your count depends on which cells you test.{start}"]),
+                    f"It is not only the size. A {ins.size_range} grid gives you {2 * side(ins.sizes[0])} lines to keep in view, and line logic runs dry again and again. Our solver used {look_ins[0]} to {look_ins[2]} lookaheads per grid in the collection, typically {look_ins[1]:g}; your count depends on which cells you test.{start}"]),
                 ("How to survive one", [
                     "Work in areas. Pick the corner or edge with the most marks and stay there, because an assumption shows its effect soonest where the lines are already half solved. Early on, a cell in the open middle rarely tells you anything.",
                     "Test both values when you can. If filled leads to a contradiction, the cell is empty; if both values force the same cell somewhere else, that cell is settled too. And take breaks between areas. A wrong mark that you find an hour later is hard to trace, so check a line against its clue each time you complete it."]),
@@ -789,8 +789,8 @@ def hub_text(mode, x):
         return {
             "h1": "Play Sudoku online",
             "title": f"Play Sudoku Online: {len(lv)} Levels, {first.name} to {last.name}",
-            "desc": f"Play {total} free Sudoku puzzles in {len(lv)} levels, from easy singles to extreme chains. One solution each, with notes, undo, hints and saved times.",
-            "lead": f"{total} puzzles on {len(lv)} levels. Every grid has exactly one solution.",
+            "desc": f"New Sudoku puzzles in {len(lv)} levels, made on the spot, plus a {total}-puzzle fixed collection. One solution each, with notes, undo, hints and saved times.",
+            "lead": "Pick a level and get a new puzzle, made on the spot. Every grid has exactly one solution.",
             "rating": [
                 "We solve each puzzle the way a person would, always with the simplest step that works. The hardest technique it cannot do without decides the level: singles for Easy and Medium, locked candidates and pairs for Hard, triples, fish and small wings for Expert, larger wings and short chains for Master, long chains or a contradiction for Extreme.",
                 "Inside that frame, two things count: how many steps the solve takes, and how few moves are open at a time. That is what separates Easy from Medium, which use the same technique.",
@@ -804,8 +804,8 @@ def hub_text(mode, x):
         return {
             "h1": "Play Killer Sudoku online",
             "title": f"Play Killer Sudoku Online: {len(lv)} Levels | PuzzleSolver",
-            "desc": f"Play {total} free Killer Sudoku puzzles in {len(lv)} levels, {first.name} to {last.name}. One solution each, with notes, undo, hints and saved times.",
-            "lead": f"{total} puzzles on {len(lv)} levels. Every grid has exactly one solution.",
+            "desc": f"New Killer Sudoku puzzles in {len(lv)} levels, made on the spot, plus a {total}-puzzle fixed collection. One solution each, with notes, undo, hints and saved times.",
+            "lead": "Pick a level and get a new Killer Sudoku puzzle, made on the spot. Every grid has exactly one solution.",
             "rating": [
                 "Each puzzle is solved step by step, always with the simplest move that works. The hardest move it cannot do without decides the level: cage sums for Easy; the Rule of 45 on one house for Medium; the Rule of 45 on several lines, a digit a cage must contain, or a pair for Hard; virtual cages, triples or wings for Expert.",
                 "Within a level, puzzles still differ in the number of steps and in how few moves are open at a time.",
@@ -816,8 +816,8 @@ def hub_text(mode, x):
     return {
         "h1": "Play Nonograms online",
         "title": f"Play Nonograms Online: {len(lv)} Levels | PuzzleSolver",
-        "desc": f"Play {total} free Nonograms in {len(lv)} levels, from {first.sizes[0]} warm-ups to {last.sizes[-1]} grids. One solution each, with hints and saved times.",
-        "lead": f"{total} picture puzzles on {len(lv)} levels, from {first.smin} to {last.smax}. Every grid has exactly one solution.",
+        "desc": f"New Nonograms in {len(lv)} levels, made on the spot, plus a {total}-puzzle fixed collection from {first.sizes[0]} to {last.sizes[-1]}. One solution each, with hints and saved times.",
+        "lead": f"Pick a level and get a new picture puzzle, made on the spot, from {first.smin} to {last.smax}. Every grid has exactly one solution.",
         "rating": [
             "The first question is what kind of logic a grid needs. Easy, Medium and Hard can be solved by reading one row or column at a time. In Expert and Insane that gets stuck, and you have to assume one cell and look for a contradiction: a few times in Expert, many times in Insane.",
             f"For the first three levels, the length of the solve decides. Call it a pass when you read every line once: a typical grid takes {typical(x['easy'].passes)} passes in Easy, {typical(x['medium'].passes)} in Medium and {typical(x['hard'].passes)} in Hard. For the other two we count lookaheads: typically {x['expert'].meta['lookaheads'][1]:g} in Expert and {x['insane'].meta['lookaheads'][1]:g} in Insane.",
@@ -949,27 +949,33 @@ def page(title, desc, path, date, version, crumbs, article_attrs, inner):
 """
 
 
-def feature(mode, lv, total, compact):
+def feature(mode, lv, compact):
     solver = GAMES[mode]["solver"]
     p = lv.puzzles[0]
-    href = f"{solver}#play={lv.key}-1"
-    rnd = "" if compact else (
-        f'\n                    <a class="g-btn-secondary pl-random" href="{solver}#play={lv.key}-{lv.count // 2 + 1}">Random unsolved</a>')
+    href = f"{solver}#new={lv.key}"
+    if compact:
+        eyebrow = "Start here"
+        facts = "Pick any level below, or start with this one."
+        play_label = "Play"
+        second_label = "New puzzle"
+    else:
+        eyebrow = "New every time"
+        facts = "Made in your browser when you press the button. One solution, checked."
+        play_label = f"New {lv.name} puzzle"
+        second_label = f"New {lv.name} puzzle"
     return f"""
             <section class="pl-feature{' pl-feature-sm' if compact else ''}" data-mode="{mode}" aria-labelledby="next-heading">
                 <div class="pl-feature-copy">
-                    <p class="pl-eyebrow">Start here</p>
-                    <h2 class="pl-feature-title" id="next-heading">{lv.name} #1</h2>
-                    <p class="pl-feature-facts">{puzzle_facts(mode, p)}</p>
+                    <p class="pl-eyebrow">{eyebrow}</p>
+                    <h2 class="pl-feature-title" id="next-heading">New {lv.name} puzzle</h2>
+                    <p class="pl-feature-facts">{facts}</p>
                 </div>
                 <div class="pl-actions">
-                    <a class="g-btn pl-play" href="{href}">Play</a>{rnd}
+                    <a class="g-btn pl-play" href="{href}">{play_label}</a>
+                    <a class="g-btn-secondary pl-second" hidden href="{href}">{second_label}</a>
                 </div>
-                <div class="pl-feature-progress">
-                    <progress class="pl-bar" max="{total}" value="0" aria-label="Solved {'on all levels' if compact else 'on this level'}"></progress>
-                    <p class="pl-feature-meta">0 of {total} solved</p>
-                </div>
-                <a class="pl-board" href="{href}" tabindex="-1" aria-hidden="true">{board_svg(mode, p)}</a>
+                <p class="pl-feature-meta" aria-live="off">&nbsp;</p>
+                <a class="pl-board" href="{href}" tabindex="-1" aria-hidden="true">{board_svg(mode, p)}<span class="pl-example-tag">Example</span></a>
             </section>
 """
 
@@ -1003,7 +1009,7 @@ def tech_section(lv):
                     f'<span class="pl-tech-bar" aria-hidden="true"><span style="width:{min(100, 100 * n / top):.0f}%"></span></span></li>')
     return f"""
                 <h2>Hardest step in each puzzle</h2>
-                <p>Solve each of the {lv.count} puzzles with the simplest step that works at every point, and this is the hardest one you meet:</p>
+                <p>For the {lv.count} puzzles in the collection: solve each one with the simplest step that works at every point, and this is the hardest one you meet:</p>
                 <ul class="pl-tech">
 {chr(10).join(rows)}
                 </ul>
@@ -1034,13 +1040,10 @@ def tail(mode, scope, related):
 def level_page(mode, lv, x, txt, args):
     game = GAMES[mode]
     adj = f"{lv.name} {game['name']}"
-    size = f"{lv.sizes[0]} " if mode == "nonogram" and len(lv.sizes) == 1 else ""
-    title = f"{adj} Online: {lv.count} Free {size}Puzzles | PuzzleSolver"
-    if len(title) > 60:
-        title = f"{adj}: {lv.count} Free {size}Puzzles | PuzzleSolver"
+    title = f"{adj}: A New Puzzle Every Time | PuzzleSolver"
     levels = "\n".join(
         f'                <a href="{o.path}"{" aria-current=" + chr(34) + "page" + chr(34) if o is lv else ""}>'
-        f'<span class="pl-lv-name">{o.name}</span> <span class="pl-lv-count" data-count-for="{o.key}">0/{o.count}</span></a>'
+        f'<span class="pl-lv-name">{o.name}</span></a>'
         for o in x.values())
     multi = mode == "nonogram" and len(lv.sizes) > 1
     tiles = []
@@ -1075,10 +1078,15 @@ def level_page(mode, lv, x, txt, args):
             <nav class="pl-levels" data-levels="{len(x)}" aria-label="{game['noun']} levels">
 {levels}
             </nav>
-{feature(mode, lv, lv.count, False)}
+{feature(mode, lv, False)}
             <section class="pl-level" aria-labelledby="all-heading">
-                <h2 id="all-heading">All {lv.count} {lv.key} {what}</h2>
-                <p>{lv.intro()} Solved puzzles get a check mark and your best time{', and show their picture' if mode == 'nonogram' else ''}.</p>
+                <h2 id="all-heading">Puzzle collection</h2>
+                <p>{lv.count} fixed {lv.key} {what}, the same for everyone. {lv.intro()} Solved puzzles get a check mark and your best time{', and show their picture' if mode == 'nonogram' else ''}.</p>
+                <div class="pl-collection-bar">
+                    <progress class="pl-bar" max="{lv.count}" value="0" aria-label="{lv.name} collection puzzles solved"></progress>
+                    <p class="pl-count">0 of {lv.count} solved</p>
+                    <a class="g-btn-secondary pl-random" href="{game['solver']}#play={lv.key}-{lv.count // 2 + 1}">Random unsolved</a>
+                </div>
                 <div class="pl-grid" data-mode="{mode}" data-level="{lv.key}" data-total="{lv.count}">
 {chr(10).join(tiles)}
                 </div>
@@ -1135,15 +1143,25 @@ def hub_page(mode, x, txt, alias, args):
                     <div class="pl-rung-copy">
                         <h3><a href="{l.path}">{l.name}</a></h3>
                         <p>{txt[l.key]['hub']}</p>
-                        <p class="pl-rung-facts">{l.count} puzzles &middot; {l.facts()}</p>
+                        <p class="pl-rung-facts">{l.facts()}</p>
                     </div>
                     <div class="pl-rung-progress">
-                        <progress class="pl-bar" max="{l.count}" value="0" aria-label="{l.name} puzzles solved"></progress>
-                        <span class="pl-count">0 of {l.count} solved</span>
+                        <progress class="pl-bar" max="{l.count}" value="0" aria-label="{l.name} collection puzzles solved"></progress>
+                        <span class="pl-count">Collection: 0 of {l.count} solved</span>
                     </div>
-                    <a class="g-btn-secondary pl-rung-play" href="{game['solver']}#play={l.key}-1" aria-label="Play #1, {l.name}">Play #1</a>
+                    <a class="g-btn pl-rung-play" href="{game['solver']}#new={l.key}" aria-label="New puzzle, {l.name}">New puzzle</a>
                 </li>""")
     rating = "\n".join(f"                <p>{q}</p>" for q in t["rating"])
+    nonogram_origin = (
+        '\n                <p>New Nonograms show shapes drawn by the program and have no name. The named pictures are in the collection.</p>'
+        if mode == "nonogram" else ""
+    )
+    maker_cta = "" if mode != "nonogram" else """
+            <aside class="g-cta">
+                <p>Have a picture in mind? Turn it into a puzzle and send it to a friend.</p>
+                <a class="g-btn-secondary" href="/nonogram-maker">Make your own Nonogram</a>
+            </aside>
+"""
     inner = f"""
             <h1>{t['h1']}</h1>
             <p class="g-lead pl-lead">{t['lead']}</p>
@@ -1151,17 +1169,21 @@ def hub_page(mode, x, txt, alias, args):
             <nav class="pl-switch" aria-label="Choose puzzle type">
 {switch}
             </nav>
-{feature(mode, lv[0], total, True)}
+{feature(mode, lv[0], True)}
             <section class="pl-ladder-wrap" aria-labelledby="levels-heading">
                 <h2 id="levels-heading">Choose a level</h2>
                 <ol class="pl-ladder">
 {chr(10).join(cards)}
                 </ol>
             </section>
-
+{maker_cta}
             <section class="pl-info" aria-labelledby="rating-heading">
                 <h2 id="rating-heading">How levels are decided</h2>
 {rating}
+                <h2>Where the puzzles come from</h2>
+                <p>When you pick a level, your browser builds a grid and solves it step by step, the way a person would. The grid is kept only if it has exactly one solution and needs the kind of step its level promises. This usually takes less than a second.</p>
+                <p>If your device takes too long, you get a puzzle from the collection that has been turned, mirrored or renumbered, so it still fits the level.</p>
+                <p>The collection on each level page holds fixed puzzles that everyone gets, handy for comparing times with a friend.</p>{nonogram_origin}
                 <h2>Your progress</h2>
                 <p>Solved puzzles and best times are stored in this browser only. They do not move to other devices, and clearing the browser data removes them. The timer can be hidden while you play.</p>
             </section>
@@ -1201,7 +1223,7 @@ def main():
         ap.add_argument("--meta-" + mode)
     ap.add_argument("--out", default=str(ROOT / "web"))
     ap.add_argument("--date", default="2026-12-28", help="dateModified in the structured data")
-    ap.add_argument("--version", default="20261230", help="cache buster for play.css and play.js")
+    ap.add_argument("--version", default="20261231", help="cache buster for play.css and play.js")
     ap.add_argument("--check", action="store_true", help="build everything, write nothing")
     args = ap.parse_args()
 
