@@ -48,6 +48,7 @@
     function findAll(sel, root) { return Array.prototype.slice.call((root || article).querySelectorAll(sel)); }
 
     var els = {
+        feature: find(".pl-feature"),
         eyebrow: find(".pl-eyebrow"),
         title: find(".pl-feature-title"),
         facts: find(".pl-feature-facts"),
@@ -605,6 +606,9 @@
             level = draft.level;
             mainHref = continueHref(draft);
             var freshHref = newHref(level.key);
+            if (els.feature) els.feature.hidden = false;
+            // A generated puzzle has no picture here: the dimmed board is only a stand-in
+            if (els.board) els.board.classList.toggle("is-example", Boolean(draft.gen));
             renderBoard(level.key, draft.gen ? 1 : draft.n, false, draft.gen);
             if (!draft.gen && !puzzleOf(level.key, draft.n) && !packState) loadPack();
             setText(els.eyebrow, "In progress" + (draft.t ? ", " + formatTime(draft.t) + " so far" : ""));
@@ -621,7 +625,9 @@
         } else {
             level = suggestedLevel(stats, genStats, draft);
             mainHref = newHref(level.key);
-            renderBoard(level.key, 1, true, false);
+            if (els.feature) els.feature.hidden = !pageLevel;
+            if (els.board) els.board.classList.add("is-example");
+            if (pageLevel) renderBoard(level.key, 1, true, false);
             setText(els.eyebrow, staticText.eyebrow);
             setText(els.title, pageLevel ? staticText.title : "New " + level.name + " puzzle");
             setText(els.facts, staticText.facts);
@@ -709,6 +715,8 @@
             if (!level) return;
             var solved = stats[level.key];
             var genSolved = genEntry(genStats, level.key).n;
+            var progressWrap = find(".pl-rung-progress", rung);
+            if (progressWrap) progressWrap.hidden = (solved + genSolved) === 0;
             var bar = find(".pl-bar", rung);
             if (bar) bar.value = solved;
             var countText = "Numbered puzzles solved: " + solved + " of " + level.total;

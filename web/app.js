@@ -1,4 +1,5 @@
 // ======================== TRẠNG THÁI ỨNG DỤNG ========================
+window.__APP_VERSION = '20261231f';
 const state = {
     gameMode: 'killer',     // 'killer' | 'classic' | 'nonogram'
     givenGrid: createEmptyGrid(),
@@ -298,6 +299,7 @@ const nonogramExportActionsEl = document.getElementById('nonogram-export-actions
 const btnNonogramDownloadPngEl = document.getElementById('btn-nonogram-download-png');
 const btnNonogramCopyTextEl = document.getElementById('btn-nonogram-copy-text');
 const btnPrintNonogramEl = document.getElementById('btn-print-nonogram');
+const nonogramStatusCardEl = document.getElementById('nonogram-status-card');
 const nonogramStatusBadgeEl = document.getElementById('nonogram-status-badge');
 const nonogramSumRowEl = document.getElementById('nonogram-sum-row');
 const nonogramSumTextEl = document.getElementById('nonogram-sum-text');
@@ -569,6 +571,52 @@ function canAutoSwitchMode(suggestedMode, currentMode, autoSwitchedFrom) {
     return true;
 }
 
+let _guideCloseCleanup = null;
+
+function cancelPendingGuideClose() {
+    if (_guideCloseCleanup) {
+        _guideCloseCleanup();
+        _guideCloseCleanup = null;
+    }
+}
+
+function closeGuideAfterScroll() {
+    cancelPendingGuideClose();
+    if (!document.body.classList.contains('is-playing') || !document.body.classList.contains('is-guide-open')) {
+        return;
+    }
+    let done = false;
+    let idleTimer = null;
+    let maxTimer = null;
+    const finish = () => {
+        if (done) return;
+        done = true;
+        cancelPendingGuideClose();
+        if (document.body.classList.contains('is-playing')) {
+            document.body.classList.remove('is-guide-open');
+        }
+    };
+    const onScroll = () => {
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(finish, 120);
+    };
+    const onScrollEnd = () => {
+        finish();
+    };
+    _guideCloseCleanup = () => {
+        clearTimeout(idleTimer);
+        clearTimeout(maxTimer);
+        window.removeEventListener('scroll', onScroll);
+        window.removeEventListener('scrollend', onScrollEnd);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    if ('onscrollend' in window) {
+        window.addEventListener('scrollend', onScrollEnd, { once: true });
+    }
+    idleTimer = setTimeout(finish, prefersReducedMotion() ? 50 : 180);
+    maxTimer = setTimeout(finish, 2000);
+}
+
 function hideBackToBoard() {
     _backToBoardSawLeave = false;
     if (_boardObserver) {
@@ -578,10 +626,13 @@ function hideBackToBoard() {
     if (btnBackToBoardEl) {
         btnBackToBoardEl.classList.add('hidden');
     }
+    if (document.body.classList.contains('is-playing') && document.body.classList.contains('is-guide-open')) {
+        closeGuideAfterScroll();
+    }
 }
 
 function showBackToBoard() {
-    if (!btnBackToBoardEl || !document.body.classList.contains('has-puzzle')) return;
+    if (!btnBackToBoardEl || isCurrentModeEmptyForSample()) return;
     _backToBoardSawLeave = false;
     btnBackToBoardEl.classList.remove('hidden');
     if (_boardObserver) {
@@ -2265,6 +2316,8 @@ function loadValidatedPuzzleIntoState(decoded, options = {}) {
     }
 
     const targetMode = decoded.mode;
+    cancelPendingGuideClose();
+    document.body.classList.remove('is-guide-open');
     _isRestoredHomeDraft = false;
     _completedInThisVisit[targetMode] = false;
     _solvedInThisVisit[targetMode] = false;
@@ -3830,9 +3883,12 @@ async function scrollToGameGuide(mode) {
     const panel = await showGuidePanel(mode);
     const targetEl = panel || puzzleGuidesEl;
     if (targetEl) {
+        cancelPendingGuideClose();
+        document.body.classList.add('is-guide-open');
+        void targetEl.offsetHeight;
         const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         targetEl.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
-        if (document.body.classList.contains('has-puzzle')) {
+        if (!isCurrentModeEmptyForSample()) {
             showBackToBoard();
         }
     }
@@ -3853,6 +3909,8 @@ function setGuideDemoStep(demoName, step) {
 function switchGameMode(newMode, preserveBoard = false) {
     if (state.isLoading || state.gameMode === newMode) return;
     cancelNewPuzzle();
+    cancelPendingGuideClose();
+    document.body.classList.remove('is-guide-open');
     closeAllPlayMore();
     hideBackToBoard();
     flushPlayTimerTick();
@@ -4284,7 +4342,7 @@ function updateControlsUI() {
 
     if (heroEl) heroEl.setAttribute('data-mode', state.gameMode);
     const hasPuzzleNow = !isCurrentModeEmptyForSample();
-    document.body.classList.toggle('has-puzzle', hasPuzzleNow);
+    document.body.classList.toggle('has-puzzle', hasPuzzleNow || Boolean(_manualEntry[state.gameMode]));
     if (!hasPuzzleNow) hideBackToBoard();
     updateNewPuzzleRow();
 
@@ -4300,6 +4358,9 @@ function updateControlsUI() {
 
     sudokuWorkspaceEl.classList.toggle('hidden', isNonogram);
     nonogramWorkspaceEl.classList.toggle('hidden', !isNonogram);
+    if (!isNonogram && nonogramBoardCardEl) {
+        nonogramBoardCardEl.classList.remove('is-edge-board');
+    }
     syncBodyPlayClasses();
 
     if (uploadSubtitleEl) {
@@ -4341,8 +4402,11 @@ function updateControlsUI() {
         if (nonogramSumRowEl) {
             nonogramSumRowEl.classList.toggle('hidden', !hasNonogramClues);
         }
+        if (nonogramStatusCardEl) {
+            nonogramStatusCardEl.classList.toggle('hidden', !hasNonogramClues);
+        }
         if (nonogramBoardHintEl) {
-            nonogramBoardHintEl.classList.toggle('hidden', ng.isSolved);
+            nonogramBoardHintEl.classList.toggle('hidden', ng.isSolved || isPlay);
             nonogramBoardHintEl.textContent = pointerText(ng.isSolved
                 ? (isNonogramPack
                     ? `Puzzle solved! ${ngDk.gen ? 'Start a new one' : 'Go to the next puzzle'} when you are ready.`
@@ -4350,7 +4414,7 @@ function updateControlsUI() {
                         ? 'Puzzle solved! Toggle Hide Solution to see the empty grid.'
                         : 'Puzzle solved! Toggle Hide Solution or click Solve another puzzle to start again.'))
                 : (isPlay
-                    ? 'Clues are locked.'
+                    ? ''
                     : 'Enter space-separated clues per row/column. Leave empty or enter 0 for blank lines.'));
         }
         if (nonogramToolsTitleEl) {
@@ -4437,7 +4501,7 @@ function updateControlsUI() {
         }
 
         btnNonogramSolveEl.classList.toggle('hidden', ng.isSolved);
-        btnNonogramSolveEl.disabled = locked;
+        btnNonogramSolveEl.disabled = locked || !hasNonogramClues;
         const nonoSolveLabelEl = btnNonogramSolveEl.querySelector('span');
         if (nonoSolveLabelEl) {
             nonoSolveLabelEl.textContent = isPlay ? 'Show the solution' : 'Solve Puzzle';
@@ -4623,7 +4687,7 @@ function updateControlsUI() {
     }
     keypadLabelEl.textContent = showDrawActions
         ? 'Cage Actions'
-        : (state.isPlayMode && state.isNoteMode ? 'Note mode (1–9)' : 'Enter or Clear Digit');
+        : (state.isPlayMode && state.isNoteMode ? 'Note mode (1–9)' : 'Digits');
     if (numpadGridEl) {
         numpadGridEl.setAttribute('aria-label', state.isPlayMode && state.isNoteMode ? 'Note pad' : 'Digit pad');
     }
@@ -4904,7 +4968,7 @@ function updateControlsUI() {
 
     // Solve / Solve New visibility
     btnSolveManualEl.classList.toggle('hidden', state.isSolvedView);
-    btnSolveManualEl.disabled = locked || state.isDrawingMode;
+    btnSolveManualEl.disabled = locked || state.isDrawingMode || !hasSudokuData;
     const skSolveLabelEl = btnSolveManualEl.querySelector('span');
     if (skSolveLabelEl) {
         skSolveLabelEl.textContent = showSudokuPlayMore ? 'Show the solution' : 'Solve Puzzle';
@@ -4996,7 +5060,7 @@ function updateControlsUI() {
     }
 
     if (boardHintEl) {
-        boardHintEl.classList.toggle('hidden', showSudokuResultLayout);
+        boardHintEl.classList.toggle('hidden', showSudokuResultLayout || state.isPlayMode);
     }
     if (isClassic) {
         if (!state.isPlayMode && !state.isSolvedView) {
@@ -5004,7 +5068,7 @@ function updateControlsUI() {
         }
         uploadTitleEl.textContent = 'Upload a Classic Sudoku Screenshot';
         boardHintEl.textContent = pointerText(state.isPlayMode
-            ? 'Black digits are locked.'
+            ? ''
             : (state.isSolvedView
                 ? 'Full solution displayed. Click "Solve another puzzle" to enter or upload another puzzle.'
                 : 'Select a cell to enter given digits, then click Play Puzzle or Solve Puzzle.'));
@@ -5014,7 +5078,7 @@ function updateControlsUI() {
         }
         uploadTitleEl.textContent = 'Upload a Killer Sudoku Screenshot';
         boardHintEl.textContent = pointerText(state.isPlayMode
-            ? 'Black digits are locked.'
+            ? ''
             : (state.isDrawingMode
                 ? 'Draw Cage mode: Tap or swipe adjacent cells to add, tap a selected cell to remove, then press ✓.'
                 : (state.isSolvedView
@@ -5715,6 +5779,8 @@ async function startPlayMode(options = {}) {
         }
 
         state.solutionGrid = solutionGrid;
+        cancelPendingGuideClose();
+        document.body.classList.remove('is-guide-open');
         _isRestoredHomeDraft = false;
         _completedInThisVisit[state.gameMode] = false;
         _solvedInThisVisit[state.gameMode] = false;
@@ -8621,7 +8687,7 @@ function getNonogramCellSizePx(rows, cols) {
 }
 
 // Clue strips: wide enough for the longest clue, and on phones no wider, because they stay in view while the grid scrolls
-function getNonogramHeaderSizesPx(rowTexts, colTexts, metrics, maxDim, isEditing) {
+function getNonogramHeaderSizesPx(rowTexts, colTexts, metrics, maxDim, isEditing, cols = 0) {
     const { rowHdr, colHdr, fontCls } = metrics;
     const fontMatch = /\[(\d+)px\]/.exec(fontCls);
     const font = fontMatch ? Number(fontMatch[1]) : (fontCls === 'text-sm' ? 14 : 12);
@@ -8643,11 +8709,16 @@ function getNonogramHeaderSizesPx(rowTexts, colTexts, metrics, maxDim, isEditing
     rowNeed = Math.ceil(rowNeed);
     colNeed = Math.ceil(colNeed) + 8;
     const hasClues = rowTexts.some(t => String(t).trim());
-    if (getNonogramViewportMode() === 'desktop') {
+    const vpMode = getNonogramViewportMode();
+    if (vpMode === 'desktop') {
         return { rowHdr: Math.max(hasClues && maxDim > 15 ? 110 : rowHdr, rowNeed), colHdr: Math.max(colHdr, colNeed), isTight: false };
     }
-    const roomForRows = 0.4 * (nonogramBoardScrollEl.clientWidth || window.innerWidth - 64) - 4;
-    const isTight = rowNeed > roomForRows;
+    const scrollW = nonogramBoardScrollEl.clientWidth || window.innerWidth - 64;
+    const roomForRows = 0.4 * scrollW - 4;
+    const maxRowForFit = (!isEditing && vpMode === 'mobile-portrait' && cols >= 11 && cols <= 15)
+        ? scrollW - 8 - cols * 18
+        : Infinity;
+    const isTight = rowNeed > roomForRows || rowNeed > maxRowForFit;
     // While the clues are being edited there must be room for longer ones
     const minRow = isEditing ? Math.min(rowHdr, Math.floor(roomForRows)) : 48;
     const minCol = isEditing ? colHdr : 48;
@@ -8891,9 +8962,12 @@ function validateNonogramState(updateStatusMessage = true) {
     }
 
     // Update sum comparison UI
+    const hasAnyClues = ng.rowTexts.some(t => t.trim() !== '') || ng.colTexts.some(t => t.trim() !== '');
     if (nonogramSumRowEl) {
-        const hasAnyClues = ng.rowTexts.some(t => t.trim() !== '') || ng.colTexts.some(t => t.trim() !== '');
         nonogramSumRowEl.classList.toggle('hidden', !hasAnyClues);
+    }
+    if (nonogramStatusCardEl) {
+        nonogramStatusCardEl.classList.toggle('hidden', !hasAnyClues);
     }
     nonogramSumTextEl.textContent = `${rowTotal} / ${colTotal}`;
     const sumsMatch = rowTotal === colTotal;
@@ -9680,16 +9754,24 @@ function buildNonogramBoardDOM() {
     const ng = state.nonogram;
     _dropNonogramDrag();
     syncBodyPlayClasses();
+    const vpMode = getNonogramViewportMode();
+    if (nonogramBoardCardEl) {
+        nonogramBoardCardEl.classList.toggle('is-edge-board', vpMode === 'mobile-portrait' && ng.cols >= 11 && ng.cols <= 15);
+    }
     const metrics = getNonogramCellSizePx(ng.rows, ng.cols);
     let { cell, fontCls } = metrics;
     const isEditing = !ng.isPlayMode && !ng.isSolved;
-    const { rowHdr, colHdr, isTight } = getNonogramHeaderSizesPx(ng.rowTexts, ng.colTexts, metrics, Math.max(ng.rows, ng.cols), isEditing);
-    if (getNonogramViewportMode() === 'mobile-portrait' && !isEditing && ng.cols <= 15 && nonogramBoardScrollEl.clientWidth > 0) {
+    const { rowHdr, colHdr, isTight } = getNonogramHeaderSizesPx(ng.rowTexts, ng.colTexts, metrics, Math.max(ng.rows, ng.cols), isEditing, ng.cols);
+    if (vpMode === 'mobile-portrait' && ng.cols <= 15 && nonogramBoardScrollEl.clientWidth > 0) {
         const avail = nonogramBoardScrollEl.clientWidth - (rowHdr + 4) - 4;
         const fit = Math.floor(avail / ng.cols);
-        if (ng.cols <= 10) {
+        if (isEditing) {
+            if (ng.cols <= 10) {
+                cell = Math.max(18, Math.min(24, fit));
+            }
+        } else if (ng.cols <= 10) {
             cell = Math.max(window.innerWidth < 350 ? 18 : 21, Math.min(34, fit));
-        } else if (fit >= 19) {
+        } else if (fit >= 18) {
             cell = Math.min(26, fit);
         }
     }
@@ -10110,6 +10192,8 @@ async function startNonogramPlayMode(options = {}) {
             document.activeElement.blur();
         }
         ng.isPlayMode = true;
+        cancelPendingGuideClose();
+        document.body.classList.remove('is-guide-open');
         _isRestoredHomeDraft = false;
         _completedInThisVisit.nonogram = false;
         _solvedInThisVisit.nonogram = false;
@@ -12758,3 +12842,4 @@ window.addEventListener('pageshow', (e) => {
     if (e.persisted && window.location.hash.startsWith(NEW_PUZZLE_HASH_PREFIX)) handleCurrentHash(true);
 });
 window.addEventListener('hashchange', () => handleCurrentHash(false));
+window.__APP_READY = true;

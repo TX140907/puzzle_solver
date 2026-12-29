@@ -954,19 +954,23 @@ def feature(mode, lv, compact):
     href = f"{solver}#new={lv.key}"
     if compact:
         eyebrow = "Start here"
+        title = f"New {lv.name} puzzle"
         facts = "Pick any level below, or start with this one."
         play_label = "Play"
         second_label = "New puzzle"
+        hidden_attr = " hidden"
     else:
         eyebrow = "New every time"
-        facts = "Made in your browser when you press the button. One solution, checked."
-        play_label = f"New {lv.name} puzzle"
+        title = f"Play a new {lv.name} puzzle"
+        facts = "Made for you in a moment. Always exactly one solution."
+        play_label = "Play"
         second_label = f"New {lv.name} puzzle"
+        hidden_attr = ""
     return f"""
-            <section class="pl-feature{' pl-feature-sm' if compact else ''}" data-mode="{mode}" aria-labelledby="next-heading">
+            <section class="pl-feature{' pl-feature-sm' if compact else ''}"{hidden_attr} data-mode="{mode}" aria-labelledby="next-heading">
                 <div class="pl-feature-copy">
                     <p class="pl-eyebrow">{eyebrow}</p>
-                    <h2 class="pl-feature-title" id="next-heading">New {lv.name} puzzle</h2>
+                    <h2 class="pl-feature-title" id="next-heading">{title}</h2>
                     <p class="pl-feature-facts">{facts}</p>
                 </div>
                 <div class="pl-actions">
@@ -974,7 +978,7 @@ def feature(mode, lv, compact):
                     <a class="g-btn-secondary pl-second" hidden href="{href}">{second_label}</a>
                 </div>
                 <p class="pl-feature-meta" aria-live="off">&nbsp;</p>
-                <a class="pl-board" href="{href}" tabindex="-1" aria-hidden="true">{board_svg(mode, p)}<span class="pl-example-tag">Example</span></a>
+                <a class="pl-board is-example" href="{href}" tabindex="-1" aria-hidden="true">{board_svg(mode, p)}<span class="pl-example-tag">Example</span></a>
             </section>
 """
 
@@ -1144,11 +1148,11 @@ def hub_page(mode, x, txt, alias, args):
                         <p>{txt[l.key]['hub']}</p>
                         <p class="pl-rung-facts">{l.facts()}</p>
                     </div>
-                    <div class="pl-rung-progress">
+                    <div class="pl-rung-progress" hidden>
                         <progress class="pl-bar" max="{l.count}" value="0" aria-label="{l.name} collection puzzles solved"></progress>
                         <span class="pl-count">Numbered puzzles solved: 0 of {l.count}</span>
                     </div>
-                    <a class="g-btn pl-rung-play" href="{game['solver']}#new={l.key}" aria-label="New puzzle, {l.name}">New puzzle</a>
+                    <a class="g-btn pl-rung-play" href="{game['solver']}#new={l.key}">Play {l.name}</a>
                 </li>""")
     rating = "\n".join(f"                <p>{q}</p>" for q in t["rating"])
     nonogram_origin = (
@@ -1222,7 +1226,7 @@ def main():
         ap.add_argument("--meta-" + mode)
     ap.add_argument("--out", default=str(ROOT / "web"))
     ap.add_argument("--date", default="2026-12-28", help="dateModified in the structured data")
-    ap.add_argument("--version", default="20261231b", help="cache buster for play.css and play.js")
+    ap.add_argument("--version", default="20261231c", help="cache buster for play.css and play.js")
     ap.add_argument("--check", action="store_true", help="build everything, write nothing")
     args = ap.parse_args()
 

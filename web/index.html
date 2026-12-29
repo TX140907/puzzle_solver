@@ -2358,6 +2358,37 @@
             }
         }
 
+        /* Below 1024px in setup mode: the digit pad already has an erase key (keep Erase on short landscape where #btn-numpad-erase is hidden) */
+        @media (max-width: 1023px) and (min-height: 541px) {
+            body:not(.is-playing) #sudoku-input-tools {
+                display: none;
+            }
+        }
+
+        /* Hide the guide while playing unless opened via "How to Play" */
+        body.is-playing:not(.is-guide-open) #puzzle-guides {
+            display: none;
+        }
+
+        /* Edge-to-edge 11-15 col Nonogram boards on mobile portrait */
+        @media (max-width: 639px) {
+            #nonogram-board-card.is-edge-board,
+            body.is-playing #nonogram-board-card.is-edge-board {
+                padding-left: 4px;
+                padding-right: 4px;
+            }
+            #nonogram-board-card.is-edge-board #nonogram-board-box {
+                padding-left: 0;
+                padding-right: 0;
+                border-left-width: 0;
+                border-right-width: 0;
+            }
+            body.is-playing #app-main:has(.is-edge-board) {
+                padding-left: 4px;
+                padding-right: 4px;
+            }
+        }
+
         /* Start state: hide empty board and tools until user uploads, picks a level, or enters by hand */
         body.is-start #sudoku-workspace,
         body.is-start #nonogram-workspace {
@@ -2897,7 +2928,7 @@
                 <!-- Number Pad 1-9 / Confirm & Cancel during Draw Cage mode -->
                 <div id="sudoku-keypad-section" class="order-1 lg:order-2">
                     <div id="keypad-label-row" class="flex items-center justify-between mb-1.5 sm:mb-2">
-                        <label id="keypad-label" class="block text-xs sm:text-sm font-medium text-slate-700">Enter or Clear Digit</label>
+                        <label id="keypad-label" class="block text-xs sm:text-sm font-medium text-slate-700">Digits</label>
                     </div>
 
                     <div id="sudoku-input-tools" class="grid grid-cols-2 gap-2 sm:gap-2.5 mb-2 sm:mb-2.5">
@@ -4073,7 +4104,91 @@
         </div>
     </dialog>
 
-    <script src="/app.js?v=20261231e" defer></script>
+    <script src="/app.js?v=20261231f" defer></script>
+    <script>
+        (function () {
+            var want = '20261231f';
+            var key = 'puzzle_solver_reload_v1';
+            var needle = "__APP_VERSION = '" + want + "'";
+            var tries = 0;
+            var maxTries = 60;
+            var timer = null;
+            var notice = null;
+            var busy = false;
+
+            function cleanup() {
+                if (timer !== null) {
+                    clearInterval(timer);
+                    timer = null;
+                }
+                if (notice && notice.parentNode) {
+                    notice.parentNode.removeChild(notice);
+                }
+                notice = null;
+            }
+
+            window.addEventListener('load', function () {
+                if (window.__APP_VERSION === want) {
+                    try { sessionStorage.removeItem(key); } catch (e) {}
+                    return;
+                }
+                if (typeof fetch !== 'function') return;
+                try {
+                    if ((parseInt(sessionStorage.getItem(key) || '0', 10) || 0) >= 2) return;
+                } catch (e) {
+                    return;
+                }
+
+                notice = document.createElement('div');
+                notice.setAttribute('role', 'status');
+                notice.setAttribute('aria-live', 'polite');
+                notice.textContent = 'Loading the latest version\u2026';
+                notice.style.cssText = 'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9999;background:#0f172a;color:#ffffff;padding:10px 16px;border-radius:9999px;font-family:Inter,system-ui,sans-serif;font-size:13px;font-weight:600;line-height:1.25;box-shadow:0 10px 25px -5px rgba(15,23,42,0.35);white-space:nowrap;';
+                if (document.body) document.body.appendChild(notice);
+
+                function check() {
+                    if (tries >= maxTries) {
+                        cleanup();
+                        return;
+                    }
+                    if (busy) return;
+                    tries++;
+                    busy = true;
+                    fetch('/app.js?v=' + want, { cache: 'reload' })
+                        .then(function (res) {
+                            return res && res.ok ? res.text() : '';
+                        })
+                        .then(function (text) {
+                            busy = false;
+                            if (text && text.indexOf(needle) !== -1) {
+                                var count = 0;
+                                try {
+                                    count = parseInt(sessionStorage.getItem(key) || '0', 10) || 0;
+                                    if (count >= 2) {
+                                        cleanup();
+                                        return;
+                                    }
+                                    sessionStorage.setItem(key, String(count + 1));
+                                } catch (e) {
+                                    cleanup();
+                                    return;
+                                }
+                                cleanup();
+                                window.location.reload();
+                            } else if (tries >= maxTries) {
+                                cleanup();
+                            }
+                        })
+                        .catch(function () {
+                            busy = false;
+                            if (tries >= maxTries) cleanup();
+                        });
+                }
+
+                timer = setInterval(check, 4000);
+            });
+        })();
+    </script>
     <div id="print-sheet" aria-hidden="true"></div>
 </body>
 </html>

@@ -72,7 +72,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="/styles.css?v=20261202">
     <link rel="stylesheet" href="/guide.css?v=20261229">
-    <link rel="stylesheet" href="/play.css?v=20261231b">
+    <link rel="stylesheet" href="/play.css?v=20261231c">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
 <body class="text-slate-800 antialiased min-h-screen flex flex-col">
@@ -112,7 +112,7 @@
                 <a href="/play-nonograms">Nonogram</a>
             </nav>
 
-            <section class="pl-feature pl-feature-sm" data-mode="killer" aria-labelledby="next-heading">
+            <section class="pl-feature pl-feature-sm" hidden data-mode="killer" aria-labelledby="next-heading">
                 <div class="pl-feature-copy">
                     <p class="pl-eyebrow">Start here</p>
                     <h2 class="pl-feature-title" id="next-heading">New Easy puzzle</h2>
@@ -123,7 +123,7 @@
                     <a class="g-btn-secondary pl-second" hidden href="/killer-sudoku-solver#new=easy">New puzzle</a>
                 </div>
                 <p class="pl-feature-meta" aria-live="off">&nbsp;</p>
-                <a class="pl-board" href="/killer-sudoku-solver#new=easy" tabindex="-1" aria-hidden="true"><svg class="pl-svg" viewBox="0 0 364 364" aria-hidden="true" focusable="false"><path class="pl-s-given" d="M42 2h40v40h-40zM162 2h40v40h-40zM282 2h40v40h-40zM42 42h40v40h-40zM162 42h40v40h-40zM322 42h40v40h-40zM162 122h40v40h-40zM42 162h40v40h-40zM162 162h40v40h-40zM282 202h40v40h-40zM322 202h40v40h-40zM42 242h40v40h-40zM82 242h40v40h-40zM202 242h40v40h-40z"/><path class="pl-s-thin" d="M42 2V362M2 42H362M82 2V362M2 82H362M162 2V362M2 162H362M202 2V362M2 202H362M282 2V362M2 282H362M322 2V362M2 322H362"/><path class="pl-s-thick" d="M2 1V363M1 2H363M122 1V363M1 122H363M242 1V363M1 242H363M362 1V363M1 362H363"/><path class="pl-s-cage" d="M6 6H38M6 6V42M38 6V46M46 6H82M46 38H82M46 6V38M82 6H118M82 38H118M118 6V38M126 6H162M126 38H166M126 6V38M162 6H198M198 6V42M206 6H242M206 38H242M206 6V38M242 6H278M242 38H278M278 6V38M286 6H322M286 38H326M286 6V38M322 6H358M358 6V42M6 78H42M6 42V78M38 46H78M42 78H78M78 46V78M86 46H118M86 46V86M118 46V82M126 46H158M126 46V82M158 46V86M166 78H198M166 38V78M198 42V78M206 46H238M206 46V82M238 46V82M246 46H282M246 78H282M246 46V78M282 46H318M282 78H318M318 46V78M326 78H358M326 38V78M358 42V78M6 86H38M6 86V122M38 86V122M46 86H86M46 118H82M46 86V118M82 118H118M118 82V118M126 118H162M126 82V118M158 86H198M162 118H198M198 86V118M206 82V122M238 82V122M246 86H282M246 118H282M246 86V118M282 86H318M282 118H318M318 86V118M326 86H358M326 86V122M358 86V122M6 158H38M6 122V158M38 122V158M46 126H82M46 158H82M46 126V158M82 126H118M82 158H118M118 126V158M126 126H162M126 158H166M126 126V158M162 126H198M198 126V162M206 158H238M206 122V158M238 122V158M246 126H282M246 158H282M246 126V158M282 126H318M282 158H318M318 126V158M326 122V162M358 122V162M6 166H42M6 198H42M6 166V198M42 166H78M42 198H78M78 166V198M86 166H122M86 198H122M86 166V198M122 166H158M122 198H158M158 166V198M166 198H198M166 158V198M198 162V198M206 166H242M206 198H242M206 166V198M242 166H282M242 198H282M282 166H318M282 198H318M318 166V198M326 198H358M326 162V198M358 162V198M6 206H38M6 206V242M38 206V242M46 206H82M46 238H82M46 206V238M82 206H118M82 238H118M118 206V238M126 206H162M126 238H162M126 206V238M162 206H198M162 238H198M198 206V238M206 206H238M206 206V242M238 206V242M246 206H278M246 206V242M278 206V242M286 206H318M286 206V242M318 206V242M326 206H358M326 206V242M358 206V242M6 278H38M6 242V278M38 242V278M46 246H82M46 246V282M82 246H118M78 278H118M118 246V278M126 246H158M126 246V282M158 246V282M166 246H198M166 246V282M198 246V282M206 242V282M238 242V282M246 278H278M246 242V278M278 242V278M286 278H318M286 242V278M318 242V278M326 278H358M326 242V278M358 242V278M6 286H38M6 286V322M38 286V322M46 318H78M46 282V318M78 278V318M86 286H118M86 286V326M118 286V322M126 282V322M158 282V322M166 318H198M166 282V318M198 282V318M206 318H238M206 282V318M238 282V318M246 286H282M246 318H282M246 286V318M282 286H322M282 318H322M322 286H358M322 318H358M358 286V318M6 358H38M6 322V358M38 322V358M46 326H86M46 358H82M46 326V358M82 358H118M118 322V358M126 358H158M126 322V358M158 322V358M166 326H202M166 358H202M166 326V358M202 326H242M202 358H242M242 326H278M242 358H278M278 326V358M286 326H322M286 358H322M286 326V358M322 326H358M322 358H358M358 326V358"/><g class="pl-s-sum"><text x="8" y="17">16</text><text x="48" y="17">4</text><text x="128" y="17">18</text><text x="208" y="17">11</text><text x="288" y="17">18</text><text x="88" y="57">19</text><text x="128" y="57">10</text><text x="208" y="57">9</text><text x="248" y="57">14</text><text x="8" y="97">10</text><text x="248" y="97">4</text><text x="328" y="97">18</text><text x="48" y="137">12</text><text x="128" y="137">15</text><text x="248" y="137">11</text><text x="8" y="177">9</text><text x="88" y="177">15</text><text x="208" y="177">12</text><text x="8" y="217">5</text><text x="48" y="217">9</text><text x="128" y="217">15</text><text x="208" y="217">17</text><text x="248" y="217">12</text><text x="288" y="217">10</text><text x="328" y="217">10</text><text x="48" y="257">14</text><text x="128" y="257">17</text><text x="168" y="257">8</text><text x="8" y="297">17</text><text x="88" y="297">11</text><text x="248" y="297">14</text><text x="168" y="337">14</text><text x="288" y="337">7</text></g><g class="pl-s-digit"><text x="65" y="35">3</text><text x="185" y="35">8</text><text x="305" y="35">6</text><text x="65" y="75">4</text><text x="185" y="75">3</text><text x="345" y="75">8</text><text x="185" y="155">9</text><text x="65" y="195">8</text><text x="185" y="195">4</text><text x="305" y="235">9</text><text x="345" y="235">1</text><text x="65" y="275">7</text><text x="105" y="275">6</text><text x="225" y="275">4</text></g></svg><span class="pl-example-tag">Example</span></a>
+                <a class="pl-board is-example" href="/killer-sudoku-solver#new=easy" tabindex="-1" aria-hidden="true"><svg class="pl-svg" viewBox="0 0 364 364" aria-hidden="true" focusable="false"><path class="pl-s-given" d="M42 2h40v40h-40zM162 2h40v40h-40zM282 2h40v40h-40zM42 42h40v40h-40zM162 42h40v40h-40zM322 42h40v40h-40zM162 122h40v40h-40zM42 162h40v40h-40zM162 162h40v40h-40zM282 202h40v40h-40zM322 202h40v40h-40zM42 242h40v40h-40zM82 242h40v40h-40zM202 242h40v40h-40z"/><path class="pl-s-thin" d="M42 2V362M2 42H362M82 2V362M2 82H362M162 2V362M2 162H362M202 2V362M2 202H362M282 2V362M2 282H362M322 2V362M2 322H362"/><path class="pl-s-thick" d="M2 1V363M1 2H363M122 1V363M1 122H363M242 1V363M1 242H363M362 1V363M1 362H363"/><path class="pl-s-cage" d="M6 6H38M6 6V42M38 6V46M46 6H82M46 38H82M46 6V38M82 6H118M82 38H118M118 6V38M126 6H162M126 38H166M126 6V38M162 6H198M198 6V42M206 6H242M206 38H242M206 6V38M242 6H278M242 38H278M278 6V38M286 6H322M286 38H326M286 6V38M322 6H358M358 6V42M6 78H42M6 42V78M38 46H78M42 78H78M78 46V78M86 46H118M86 46V86M118 46V82M126 46H158M126 46V82M158 46V86M166 78H198M166 38V78M198 42V78M206 46H238M206 46V82M238 46V82M246 46H282M246 78H282M246 46V78M282 46H318M282 78H318M318 46V78M326 78H358M326 38V78M358 42V78M6 86H38M6 86V122M38 86V122M46 86H86M46 118H82M46 86V118M82 118H118M118 82V118M126 118H162M126 82V118M158 86H198M162 118H198M198 86V118M206 82V122M238 82V122M246 86H282M246 118H282M246 86V118M282 86H318M282 118H318M318 86V118M326 86H358M326 86V122M358 86V122M6 158H38M6 122V158M38 122V158M46 126H82M46 158H82M46 126V158M82 126H118M82 158H118M118 126V158M126 126H162M126 158H166M126 126V158M162 126H198M198 126V162M206 158H238M206 122V158M238 122V158M246 126H282M246 158H282M246 126V158M282 126H318M282 158H318M318 126V158M326 122V162M358 122V162M6 166H42M6 198H42M6 166V198M42 166H78M42 198H78M78 166V198M86 166H122M86 198H122M86 166V198M122 166H158M122 198H158M158 166V198M166 198H198M166 158V198M198 162V198M206 166H242M206 198H242M206 166V198M242 166H282M242 198H282M282 166H318M282 198H318M318 166V198M326 198H358M326 162V198M358 162V198M6 206H38M6 206V242M38 206V242M46 206H82M46 238H82M46 206V238M82 206H118M82 238H118M118 206V238M126 206H162M126 238H162M126 206V238M162 206H198M162 238H198M198 206V238M206 206H238M206 206V242M238 206V242M246 206H278M246 206V242M278 206V242M286 206H318M286 206V242M318 206V242M326 206H358M326 206V242M358 206V242M6 278H38M6 242V278M38 242V278M46 246H82M46 246V282M82 246H118M78 278H118M118 246V278M126 246H158M126 246V282M158 246V282M166 246H198M166 246V282M198 246V282M206 242V282M238 242V282M246 278H278M246 242V278M278 242V278M286 278H318M286 242V278M318 242V278M326 278H358M326 242V278M358 242V278M6 286H38M6 286V322M38 286V322M46 318H78M46 282V318M78 278V318M86 286H118M86 286V326M118 286V322M126 282V322M158 282V322M166 318H198M166 282V318M198 282V318M206 318H238M206 282V318M238 282V318M246 286H282M246 318H282M246 286V318M282 286H322M282 318H322M322 286H358M322 318H358M358 286V318M6 358H38M6 322V358M38 322V358M46 326H86M46 358H82M46 326V358M82 358H118M118 322V358M126 358H158M126 322V358M158 322V358M166 326H202M166 358H202M166 326V358M202 326H242M202 358H242M242 326H278M242 358H278M278 326V358M286 326H322M286 358H322M286 326V358M322 326H358M322 358H358M358 326V358"/><g class="pl-s-sum"><text x="8" y="17">16</text><text x="48" y="17">4</text><text x="128" y="17">18</text><text x="208" y="17">11</text><text x="288" y="17">18</text><text x="88" y="57">19</text><text x="128" y="57">10</text><text x="208" y="57">9</text><text x="248" y="57">14</text><text x="8" y="97">10</text><text x="248" y="97">4</text><text x="328" y="97">18</text><text x="48" y="137">12</text><text x="128" y="137">15</text><text x="248" y="137">11</text><text x="8" y="177">9</text><text x="88" y="177">15</text><text x="208" y="177">12</text><text x="8" y="217">5</text><text x="48" y="217">9</text><text x="128" y="217">15</text><text x="208" y="217">17</text><text x="248" y="217">12</text><text x="288" y="217">10</text><text x="328" y="217">10</text><text x="48" y="257">14</text><text x="128" y="257">17</text><text x="168" y="257">8</text><text x="8" y="297">17</text><text x="88" y="297">11</text><text x="248" y="297">14</text><text x="168" y="337">14</text><text x="288" y="337">7</text></g><g class="pl-s-digit"><text x="65" y="35">3</text><text x="185" y="35">8</text><text x="305" y="35">6</text><text x="65" y="75">4</text><text x="185" y="75">3</text><text x="345" y="75">8</text><text x="185" y="155">9</text><text x="65" y="195">8</text><text x="185" y="195">4</text><text x="305" y="235">9</text><text x="345" y="235">1</text><text x="65" y="275">7</text><text x="105" y="275">6</text><text x="225" y="275">4</text></g></svg><span class="pl-example-tag">Example</span></a>
             </section>
 
             <section class="pl-ladder-wrap" aria-labelledby="levels-heading">
@@ -136,11 +136,11 @@
                         <p>A few digits are given. Cage sums do the rest.</p>
                         <p class="pl-rung-facts">30 to 36 cages and 10 to 14 givens</p>
                     </div>
-                    <div class="pl-rung-progress">
+                    <div class="pl-rung-progress" hidden>
                         <progress class="pl-bar" max="40" value="0" aria-label="Easy collection puzzles solved"></progress>
                         <span class="pl-count">Numbered puzzles solved: 0 of 40</span>
                     </div>
-                    <a class="g-btn pl-rung-play" href="/killer-sudoku-solver#new=easy" aria-label="New puzzle, Easy">New puzzle</a>
+                    <a class="g-btn pl-rung-play" href="/killer-sudoku-solver#new=easy">Play Easy</a>
                 </li>
                 <li class="pl-rung" id="medium" data-level="medium" data-total="40">
                     <span class="pl-meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i><i></i></span>
@@ -149,11 +149,11 @@
                         <p>No givens. Cage sums and the Rule of 45 on one row, column or box.</p>
                         <p class="pl-rung-facts">29 to 33 cages and no givens</p>
                     </div>
-                    <div class="pl-rung-progress">
+                    <div class="pl-rung-progress" hidden>
                         <progress class="pl-bar" max="40" value="0" aria-label="Medium collection puzzles solved"></progress>
                         <span class="pl-count">Numbered puzzles solved: 0 of 40</span>
                     </div>
-                    <a class="g-btn pl-rung-play" href="/killer-sudoku-solver#new=medium" aria-label="New puzzle, Medium">New puzzle</a>
+                    <a class="g-btn pl-rung-play" href="/killer-sudoku-solver#new=medium">Play Medium</a>
                 </li>
                 <li class="pl-rung" id="hard" data-level="hard" data-total="40">
                     <span class="pl-meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i></span>
@@ -162,11 +162,11 @@
                         <p>The Rule of 45 across several lines, a digit a cage must contain, or a pair.</p>
                         <p class="pl-rung-facts">25 to 30 cages and no givens</p>
                     </div>
-                    <div class="pl-rung-progress">
+                    <div class="pl-rung-progress" hidden>
                         <progress class="pl-bar" max="40" value="0" aria-label="Hard collection puzzles solved"></progress>
                         <span class="pl-count">Numbered puzzles solved: 0 of 40</span>
                     </div>
-                    <a class="g-btn pl-rung-play" href="/killer-sudoku-solver#new=hard" aria-label="New puzzle, Hard">New puzzle</a>
+                    <a class="g-btn pl-rung-play" href="/killer-sudoku-solver#new=hard">Play Hard</a>
                 </li>
                 <li class="pl-rung" id="expert" data-level="expert" data-total="40">
                     <span class="pl-meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span>
@@ -175,11 +175,11 @@
                         <p>Everything from Hard runs out. You need virtual cages, triples or wings.</p>
                         <p class="pl-rung-facts">24 to 28 cages and no givens</p>
                     </div>
-                    <div class="pl-rung-progress">
+                    <div class="pl-rung-progress" hidden>
                         <progress class="pl-bar" max="40" value="0" aria-label="Expert collection puzzles solved"></progress>
                         <span class="pl-count">Numbered puzzles solved: 0 of 40</span>
                     </div>
-                    <a class="g-btn pl-rung-play" href="/killer-sudoku-solver#new=expert" aria-label="New puzzle, Expert">New puzzle</a>
+                    <a class="g-btn pl-rung-play" href="/killer-sudoku-solver#new=expert">Play Expert</a>
                 </li>
                 </ol>
             </section>
@@ -237,6 +237,6 @@
         </div>
     </footer>
 
-    <script src="/play.js?v=20261231b" defer></script>
+    <script src="/play.js?v=20261231c" defer></script>
 </body>
 </html>
