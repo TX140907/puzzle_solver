@@ -12,6 +12,8 @@ PACKAGE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PACKAGE_DIR not in sys.path:
     sys.path.insert(0, PACKAGE_DIR)
 
+from ocr.board_locator import NonogramBoardLocator, straighten_board
+from ocr.clue_ensemble import ClueEnsemble, fuse_ensemble
 from ocr.clue_reader import ClueStripReader, FusionResult, _doubtful_lines, fuse_clues, greedy_decode
 from ocr.deskew import refit_printed_lattice, straighten_board_image
 from ocr.digit_cnn import NonogramDigitCNN, prepare_cnn_digit_canvas
@@ -26,6 +28,10 @@ from ocr.layout_detector import get_layout_detector
 NONOGRAM_MODEL_PATH = os.path.join(os.path.dirname(DEFAULT_MODEL_PATH), "nonogram_digit_model.npz")
 NONOGRAM_CLUE_ROWS_PATH = os.path.join(os.path.dirname(DEFAULT_MODEL_PATH), "nonogram_clue_rows.onnx")
 NONOGRAM_CLUE_COLS_PATH = os.path.join(os.path.dirname(DEFAULT_MODEL_PATH), "nonogram_clue_cols.onnx")
+NONOGRAM_CORNER_PATH = os.path.join(os.path.dirname(DEFAULT_MODEL_PATH), "nonogram_corner.onnx")
+NONOGRAM_LINES_PATH = os.path.join(os.path.dirname(DEFAULT_MODEL_PATH), "nonogram_lines.onnx")
+NONOGRAM_CLUE2_ROWS_PATH = os.path.join(os.path.dirname(DEFAULT_MODEL_PATH), "nonogram_clue2_rows.onnx")
+NONOGRAM_CLUE2_COLS_PATH = os.path.join(os.path.dirname(DEFAULT_MODEL_PATH), "nonogram_clue2_cols.onnx")
 # Time budget for trying other grid positions when the first reading does not hold together (0 = never retry)
 GRID_RETRY_SECONDS = float(os.environ.get("NONOGRAM_GRID_RETRY_SECONDS", "4.0"))
 NONOGRAM_SOLVER_BIN = os.path.join(
@@ -2399,6 +2405,22 @@ def _load_clue_reader() -> Optional[ClueStripReader]:
         return None
 
 
+def _load_board_reader(
+    first_reader: Optional[ClueStripReader],
+) -> Optional[Tuple[NonogramBoardLocator, ClueEnsemble]]:
+    """Neural board locator and two-reader clue ensemble, or None when any model or onnxruntime is unavailable."""
+    paths = (NONOGRAM_CORNER_PATH, NONOGRAM_LINES_PATH, NONOGRAM_CLUE2_ROWS_PATH, NONOGRAM_CLUE2_COLS_PATH)
+    if first_reader is None or not all(os.path.isfile(p) for p in paths):
+        return None
+    try:
+        locator = NonogramBoardLocator(NONOGRAM_CORNER_PATH, NONOGRAM_LINES_PATH)
+        second_reader = ClueStripReader(NONOGRAM_CLUE2_ROWS_PATH, NONOGRAM_CLUE2_COLS_PATH)
+        return locator, ClueEnsemble([second_reader, first_reader])
+    except Exception as exc:
+        sys.stderr.write(f"[WARN] Nonogram neural board reader unavailable: {exc!r}\n")
+        return None
+
+
 class NonogramOCR:
     """
     Multi-font template OCR specialized for Nonogram clues (both 1-digit and 2-digit numbers,
@@ -2420,6 +2442,7 @@ class NonogramOCR:
             self.neural_clf = TrainedDigitClassifier(model_path=model_path)
             self.cnn_clf = NonogramDigitCNN()
         self.clue_reader = _load_clue_reader() if use_neural_model else None
+        self.board_reader = _load_board_reader(self.clue_reader)
 
     def _apply_strip_reader(
         self,
@@ -3761,11 +3784,40 @@ class NonogramOCR:
         cost = _doubtful_lines(row_lp, fused.rows, None)[2] + _doubtful_lines(col_lp, fused.cols, None)[2]
         return cost, fused
 
+    def _read_board_neural(self, bgr: np.ndarray) -> Optional[FusionResult]:
+        """Try the neural board locator and clue ensemble; return a confident or first solvable result."""
+        if self.board_reader is None:
+            return None
+        locator, ensemble = self.board_reader
+        try:
+            gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
+            first_solvable: Optional[FusionResult] = None
+            for board in locator.locate(bgr)[:4]:
+                rows, cols = board.lattice.shape[0] - 1, board.lattice.shape[1] - 1
+                if not (4 <= rows <= 55 and 4 <= cols <= 55):
+                    continue
+                fused = fuse_ensemble(*ensemble.log_probs(straighten_board(gray, board)), _can_solve_nonogram)
+                if fused.confident:
+                    return fused
+                if fused.solvable and first_solvable is None:
+                    first_solvable = fused
+            return first_solvable
+        except Exception as exc:
+            sys.stderr.write(f"[WARN] Nonogram neural board reader failed: {exc!r}\n")
+            return None
+
     def extract_clues(self, img_path: str, retry_grid: bool = True) -> Dict[str, Any]:
-        """Read all clues. `retry_grid` allows a few more seconds to find another grid when the first one reads badly."""
+        """Read all clues, trying the neural board reader first and falling back to the existing pipeline.
+
+        `retry_grid` allows a few more seconds to find another grid when the fallback reads badly.
+        """
         bgr = cv2.imread(img_path)
         if bgr is None:
             return {"success": False, "error": "Could not read the uploaded image."}
+
+        neural = self._read_board_neural(bgr)
+        if neural is not None and neural.confident:
+            return self._fused_result(neural)
 
         started = time.monotonic()
         board, reg = locate_nonogram_board(bgr)
@@ -3774,7 +3826,14 @@ class NonogramOCR:
         if retry_grid and self.clue_reader is not None and GRID_RETRY_SECONDS > 0:
             if reg is None:
                 board, _ = straighten_board_image(bgr)
-            return self._retry_other_grids(board, reg, result, locate_seconds)
+            result = self._retry_other_grids(board, reg, result, locate_seconds)
+        if neural is not None:
+            # A Sudoku grid is 9x9 and must stay rejected on a failed read so the app can suggest the right mode.
+            if result.get("success"):
+                if _can_solve_nonogram(result["row_clues"], result["col_clues"]) is False:
+                    return self._fused_result(neural)
+            elif len(neural.rows) % 5 == 0 and len(neural.cols) % 5 == 0:
+                return self._fused_result(neural)
         return result
 
     def _extract_clues_from_region(self, bgr: np.ndarray, reg: Optional[Dict[str, Any]]) -> Dict[str, Any]:
